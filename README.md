@@ -138,6 +138,21 @@ docker compose --env-file .env -f deploy\docker\compose.yaml config --quiet
 
 The tests use small fixtures and fake embeddings/models; they do not prove real-model answer quality. For an opt-in end-to-end check, run the setup above against the simulator, ask the questions in the [evaluation guide](docs/evaluation.md), inspect citations, then restart the stack and verify persistence.
 
+The [Validate workflow](.github/workflows/ci.yml) runs workflow lint, Python,
+Compose and presentation validation in parallel. Its required **Build and test**
+check succeeds only when all four jobs succeed; failed, cancelled or skipped
+jobs fail the gate. It runs for pull requests, pushes to `main` and manual
+dispatches. Superseded pull-request runs are cancelled; pushes and manual runs
+remain independent. Job timeouts are 10 minutes for workflow lint, 30 for Python,
+45 for Compose, 15 for presentation and 5 for the final gate.
+
+The Compose job validates configuration, builds the application image and runs
+a five-minute startup smoke test. The smoke test starts only the application,
+with Hugging Face offline mode and an ephemeral loopback port, checks Streamlit's
+health endpoint, prints container logs and removes its isolated containers and
+volumes. It does not start Ollama, download models, exercise a browser session,
+or verify indexing, answers or full-stack integration.
+
 The Compose image bundles the pinned Mermaid renderer. For a direct Streamlit
 run, install and build that asset first:
 
