@@ -1,0 +1,15 @@
+# Documentation
+
+- [Technical documentation](technical/README.md)
+- [Iterative search implementation](technical/iterative-search.md)
+- [Original project plan](plans/plan.md) (historical)
+- [Incremental index refresh specification](plans/incremental-indexing-spec.md) (proposed)
+- [Search modes and iterative retrieval specification](plans/search-modes-spec.md)
+- [MCP integration specification](plans/mcp-integration-spec.md) (proposed)
+- [Answer-model selection behavior and verification](plans/model-selection-spec.md)
+- [UX design references](ux/README.md)
+- [Presentation source](../src/presentation/slides.md)
+- [Manual evaluation](evaluation.md)
+- [Deployment modes and GPU acceleration](deployment.md)
+- [Container installation](../deploy/readme-docker.md)
+- [Setup and usage](../README.md)

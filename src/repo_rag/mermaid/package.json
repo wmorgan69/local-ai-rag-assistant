@@ -1,0 +1,11 @@
+{
+  "name": "repo-rag-mermaid-renderer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node copy-asset.mjs"
+  },
+  "dependencies": {
+    "mermaid": "12.4.1"
+  }
+}

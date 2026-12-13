@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 620" role="img" aria-labelledby="title description">
+  <title id="title">Local Docker Compose architecture</title>
+  <desc id="description">A browser reaches the Streamlit app through a loopback-only port. The app reads the repository through a read-only mount and talks to Ollama over a private Compose network. FAISS, embeddings and Ollama models persist in separate volumes.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#9fb4ca"/>
+    </marker>
+    <style>
+      .heading { fill: #f8fafc; font: 700 22px 'Segoe UI', sans-serif; letter-spacing: 1.4px; }
+      .label { fill: #f8fafc; font: 700 26px 'Segoe UI', sans-serif; }
+      .detail { fill: #cbd5e1; font: 18px 'Segoe UI', sans-serif; }
+      .panel { stroke-width: 2; rx: 18; }
+      .arrow { fill: none; stroke: #9fb4ca; stroke-width: 3; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1400" height="620" rx="28" fill="#111827"/>
+
+  <rect x="330" y="48" width="1035" height="530" rx="24" fill="#111827" stroke="#64748b" stroke-width="2" stroke-dasharray="10 9"/>
+  <rect x="370" y="32" width="270" height="34" rx="10" fill="#111827"/>
+  <text x="390" y="57" class="heading">LOCAL DOCKER COMPOSE</text>
+
+  <rect x="38" y="135" width="250" height="120" class="panel" fill="#1e293b" stroke="#60a5fa"/>
+  <text x="163" y="183" text-anchor="middle" class="label">Browser</text>
+  <text x="163" y="220" text-anchor="middle" class="detail">localhost:8501</text>
+  <path d="M293 195 H375" class="arrow"/>
+
+  <rect x="38" y="370" width="250" height="130" class="panel" fill="#1e293b" stroke="#2dd4bf"/>
+  <text x="163" y="419" text-anchor="middle" class="label">Git repository</text>
+  <text x="163" y="457" text-anchor="middle" class="detail">read-only mount</text>
+  <path d="M293 430 H355 V300 H375" class="arrow"/>
+
+  <rect x="385" y="120" width="415" height="230" class="panel" fill="#172554" stroke="#60a5fa"/>
+  <text x="592" y="178" text-anchor="middle" class="label">Streamlit app</text>
+  <text x="592" y="217" text-anchor="middle" class="detail">scan · embed · retrieve</text>
+  <text x="592" y="249" text-anchor="middle" class="detail">show answers + citations</text>
+  <path d="M805 235 H885" class="arrow"/>
+  <text x="845" y="215" text-anchor="middle" class="detail">private</text>
+
+  <rect x="900" y="120" width="415" height="230" class="panel" fill="#3f1d2e" stroke="#fb7185"/>
+  <text x="1107" y="178" text-anchor="middle" class="label">Ollama</text>
+  <text x="1107" y="217" text-anchor="middle" class="detail">local language model</text>
+  <text x="1107" y="249" text-anchor="middle" class="detail">no host-published API</text>
+
+  <path d="M592 355 V405" class="arrow"/>
+  <rect x="385" y="420" width="415" height="112" class="panel" fill="#1e293b" stroke="#a78bfa"/>
+  <text x="592" y="466" text-anchor="middle" class="label">Persistent app data</text>
+  <text x="592" y="501" text-anchor="middle" class="detail">FAISS index + embedding cache</text>
+
+  <path d="M1107 355 V405" class="arrow"/>
+  <rect x="900" y="420" width="415" height="112" class="panel" fill="#1e293b" stroke="#fbbf24"/>
+  <text x="1107" y="466" text-anchor="middle" class="label">Persistent model volume</text>
+  <text x="1107" y="501" text-anchor="middle" class="detail">downloaded Ollama models</text>
+</svg>

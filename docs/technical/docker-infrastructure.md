@@ -1,0 +1,217 @@
+# Docker Infrastructure
+
+The application runs through Docker Compose from
+[deploy/docker/compose.yaml](../../deploy/docker/compose.yaml).
+The default configuration provides the Streamlit application and an Ollama
+model server on a private Compose network.
+
+## Base topology
+
+```mermaid
+flowchart LR
+    Browser[Browser on localhost] -->|127.0.0.1:8501| App
+    Repository[Local Git repository mount] -->|Read-only| App
+
+    subgraph Compose[Compose project: repo-rag]
+        App[app container<br/>Streamlit, scanner, embeddings, FAISS]
+        Ollama[ollama container<br/>Ollama model server]
+        Index[(index-data volume)]
+        Embeddings[(embedding-models volume)]
+        Models[(ollama-models volume)]
+
+        App <-->|Private HTTP network| Ollama
+        App --- Index
+        App --- Embeddings
+        Ollama --- Models
+    end
+```
+
+The services communicate over the Compose network; it is not configured as an
+`internal: true` network. Ollama is not published to the host. The application
+publishes only port `8501` on `127.0.0.1`; an optional `APP_PORT` changes the
+host port.
+
+## Application image
+
+The application image is defined by
+[deploy/docker/Dockerfile](../../deploy/docker/Dockerfile).
+It is based on `python:3.11.11-slim-bookworm` and installs:
+
+- Git.
+- Python dependencies from `requirements.txt`.
+- CPU Torch wheels from the PyTorch CPU index.
+- The pinned Mermaid browser renderer, built in a separate Node stage and served
+  only from the app's local static directory.
+- The `src/repo_rag` package.
+- Streamlit configuration.
+
+The container sets `PYTHONPATH=/app/src`, disables Python bytecode writes and
+starts:
+
+```text
+streamlit run src/repo_rag/app.py
+```
+
+The image does not execute repository code. It also does not download the
+configured embedding or Ollama models while building; model setup happens at
+runtime or through explicit model operations.
+
+## Base Compose services
+
+### `app`
+
+The `app` service builds the application image and sets:
+
+- `REPOSITORY_ROOT=/repository`
+- `INDEX_DIR=/data/index`
+- `HF_HOME=/models/huggingface`
+- `OLLAMA_URL=http://ollama:11434`
+- `EMBEDDING_MODEL`
+- `EMBEDDING_CPU_TUNE`
+- `EMBEDDING_REUSE`
+- `OLLAMA_MODEL`
+
+It mounts:
+
+- The configured repository at `/repository` as read-only.
+- `index-data` at `/data`.
+- `embedding-models` at `/models`.
+
+The bind mount source comes from `REPOSITORY_PATH`. Compose creates no host
+directory when that path is missing because `create_host_path` is disabled.
+
+The app waits for the Ollama container to start, but this does not prove that
+the requested model exists. The startup helper separately waits for Ollama's
+API and ensures `OLLAMA_MODEL` and any `OLLAMA_MODELS` entries are available
+before its final app-start command. Raw Compose commands do not pull models;
+the UI checks model availability before allowing questions.
+
+### `ollama`
+
+The `ollama` service uses `ollama/ollama:0.40.21` and stores downloaded models in
+the `ollama-models` named volume at `/root/.ollama`. Compose passes
+`OLLAMA_MODEL` and the optional comma-separated `OLLAMA_MODELS` list to the app,
+and passes the additional-model list to the service as
+`REPO_RAG_OLLAMA_MODELS` for the startup helper's model checks.
+The internal name avoids overriding Ollama's own `OLLAMA_MODELS` model-directory
+setting, so models remain in the persistent volume.
+
+The service is reachable from `app` through the Compose hostname `ollama`.
+It is not host-published in the base configuration.
+
+## Named volumes
+
+| Volume | Container location | Purpose |
+|---|---|---|
+| `index-data` | `/data` | FAISS generations and index metadata |
+| `embedding-models` | `/models` | Hugging Face cache |
+| `ollama-models` | `/root/.ollama` | Downloaded Ollama models |
+
+The volumes persist across `docker compose down` and container restarts.
+`docker compose down --volumes` deletes all volumes declared by the project,
+including index and model data.
+
+These volumes and the local index can contain repository source text or model
+downloads. Treat them as sensitive and restrict access to the Docker host.
+
+## Managed repository mode
+
+[deploy/docker/compose.git.yaml](../../deploy/docker/compose.git.yaml)
+adds a separate `repository-sync` service and replaces the host bind mount with
+the `repository-data` named volume.
+
+The override changes the app to:
+
+- `REPOSITORY_LABEL=<REPOSITORY_URL>`
+- `REPOSITORY_URL=<REPOSITORY_URL>`
+- `REPOSITORY_URLS=<REPOSITORY_URLS>` when list mode is configured
+- `INDEX_DIR=/data/git-index`
+
+This keeps the local-mount index separate from the managed-clone index.
+
+The sync service:
+
+- Uses the same application image.
+- Runs `python -m repo_rag.repository`.
+- Targets `/repository`.
+- Writes the `repository-data` volume.
+- Runs only when explicitly invoked or by its profile.
+- Uses a separate `repository-fetch` network.
+- Runs with a read-only root filesystem.
+- Drops Linux capabilities and disables privilege escalation.
+
+The app mount remains read-only. A managed clone is not fetched or updated
+during app startup or while answering a question.
+
+## GPU overrides
+
+### Docker Desktop or Docker Engine
+
+[deploy/docker/compose.gpu.yaml](../../deploy/docker/compose.gpu.yaml)
+adds an NVIDIA device reservation to the Ollama service:
+
+```yaml
+count: all
+capabilities: [gpu]
+```
+
+This affects Ollama model inference only. The embedding model continues to run
+on CPU in the application container.
+
+An unavailable NVIDIA runtime or device causes container creation to fail;
+Compose does not silently fall back to CPU. For CPU operation, omit this
+override.
+
+### Podman
+
+[deploy/docker/compose.podman-gpu.yaml](../../deploy/docker/compose.podman-gpu.yaml)
+requests `nvidia.com/gpu=all` through CDI. It is intended for the Podman setup
+and must not be combined with the Docker NVIDIA override.
+
+## Network and security boundaries
+
+- The application UI uses loopback host binding.
+- The application and Ollama communicate on the private Compose network.
+- Ollama has no host-published port.
+- The repository bind mount is read-only.
+- Managed repository writes are restricted to the explicit sync service.
+- Sync does not accept private repositories or credentials.
+- Sync disables credential prompts and Git hooks.
+- Repository source is untrusted, but the app does not execute it.
+- The UI is unauthenticated and must not be exposed to an untrusted network.
+
+Exclusions, mount protections and validation reduce risk but do not form a
+complete secret or code-security boundary.
+
+## Persistence and recovery
+
+Use one consistent Compose configuration for subsequent `up`, `stop`, `exec`,
+and `down` operations.
+
+Typical local/CPU startup:
+
+```powershell
+docker compose --env-file .env -f deploy\docker\compose.yaml up -d --build
+# Replace this with OLLAMA_MODEL from .env for direct Compose use.
+docker compose --env-file .env -f deploy\docker\compose.yaml exec ollama ollama pull qwen2.5-coder
+```
+
+The startup helper starts Ollama, waits up to 30 seconds for its API, checks
+`OLLAMA_MODEL` and optional comma-separated `OLLAMA_MODELS`, and pulls missing
+models before starting the app. Pull progress and errors are shown in the
+terminal. `OLLAMA_MODEL` defaults to `qwen2.5-coder`; `OLLAMA_MODELS` is an
+optional comma-separated list of additional models to ensure. The application
+lists only models configured through `OLLAMA_MODEL` and `OLLAMA_MODELS`, and
+checks those names against installed Ollama models; direct Compose startup does
+not pull models.
+
+Additional files are stacked after the base Compose file for Git or GPU mode:
+
+```text
+compose.yaml
++ compose.git.yaml
++ compose.gpu.yaml
+```
+
+Use the same combination for later commands. Managed-clone updates should stop
+the app, run the sync service, restart the app and rebuild the index explicitly.
