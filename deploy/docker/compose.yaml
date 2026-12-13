@@ -1,0 +1,44 @@
+name: repo-rag
+
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    environment:
+      REPOSITORY_ROOT: /repository
+      REPOSITORY_LABEL: ${REPOSITORY_PATH:-Local repository not configured}
+      INDEX_DIR: /data/index
+      HF_HOME: /models/huggingface
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      EMBEDDING_CPU_TUNE: ${EMBEDDING_CPU_TUNE:-0}
+      EMBEDDING_REUSE: ${EMBEDDING_REUSE:-1}
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5-coder}
+      OLLAMA_MODELS: ${OLLAMA_MODELS:-}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8501}:8501"
+    volumes:
+      - type: bind
+        source: ${REPOSITORY_PATH:-/repository-path-not-configured}
+        target: /repository
+        read_only: true
+        bind:
+          create_host_path: false
+      - index-data:/data
+      - embedding-models:/models
+    depends_on:
+      - ollama
+  ollama:
+    image: ollama/ollama:0.40.21
+    environment:
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5-coder}
+      REPO_RAG_OLLAMA_MODELS: ${OLLAMA_MODELS:-}
+    volumes:
+      - ollama-models:/root/.ollama
+
+volumes:
+  index-data:
+  embedding-models:
+  ollama-models:

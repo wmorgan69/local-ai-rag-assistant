@@ -1,0 +1,162 @@
+name: Validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  workflow-lint:
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check GitHub Actions workflows
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl --fail --silent --show-error --location \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$archive"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -shellcheck= -pyflakes=
+  python:
+    name: Python validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: Install CPU PyTorch
+        run: python -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Install development dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Lint Python
+        run: python -m ruff check .
+      - name: Check Python formatting
+        run: python -m ruff format --check .
+      - name: Test Python
+        run: python -m pytest
+  compose:
+    name: Compose validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      REPOSITORY_PATH: ${{ github.workspace }}
+      REPOSITORY_URL: https://github.com/wmorgan69/light-controller-simulator.git
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test Docker development startup script
+        run: bash tests/deployment/docker-dev-start.test.sh
+      - name: Validate CPU Compose configuration
+        run: docker compose -f deploy/docker/compose.yaml config --quiet
+      - name: Validate managed Git Compose configuration
+        run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml config --quiet
+      - name: Validate NVIDIA Compose configuration
+        run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.gpu.yaml config --quiet
+      - name: Validate managed Git NVIDIA Compose configuration
+        run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml -f deploy/docker/compose.gpu.yaml config --quiet
+      - name: Validate Podman NVIDIA Compose configuration
+        run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.podman-gpu.yaml config --quiet
+      - name: Validate managed Git Podman NVIDIA Compose configuration
+        run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml -f deploy/docker/compose.podman-gpu.yaml config --quiet
+      - name: Build application image
+        run: docker compose -p repo-rag-ci-smoke -f deploy/docker/compose.yaml build app
+      - name: Smoke test application startup and health
+        timeout-minutes: 5
+        shell: bash
+        env:
+          APP_PORT: "0"
+          HF_HUB_OFFLINE: "1"
+        run: |
+          set -euo pipefail
+          compose=(docker compose -p repo-rag-ci-smoke -f deploy/docker/compose.yaml)
+          cleanup() {
+            status=$?
+            trap - EXIT
+            "${compose[@]}" logs --no-color || status=1
+            "${compose[@]}" down --volumes --remove-orphans || status=1
+            exit "$status"
+          }
+          trap cleanup EXIT
+          "${compose[@]}" up --no-build --no-deps --detach app
+          address=$("${compose[@]}" port app 8501)
+          if [[ ! "$address" =~ ^127\.0\.0\.1:[0-9]+$ ]]; then
+            echo "::error::Expected a loopback-only application port, got: $address"
+            exit 1
+          fi
+          health=$(curl --fail --silent --show-error --retry 30 --retry-delay 1 \
+            --retry-all-errors --retry-max-time 90 --max-time 5 \
+            "http://$address/_stcore/health")
+          if [ "$health" != ok ]; then
+            echo "::error::Unexpected Streamlit health response: $health"
+            exit 1
+          fi
+  slides:
+    name: Presentation validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Install presentation dependencies
+        run: npm ci
+        working-directory: src/presentation
+      - name: Build slides
+        run: npm run slides
+        working-directory: src/presentation
+      - name: Test presentation
+        run: npm test
+        working-directory: src/presentation
+  build-test:
+    name: Build and test
+    needs: [workflow-lint, python, compose, slides]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all validation jobs to succeed
+        shell: bash
+        env:
+          WORKFLOW_LINT_RESULT: ${{ needs.workflow-lint.result }}
+          PYTHON_RESULT: ${{ needs.python.result }}
+          COMPOSE_RESULT: ${{ needs.compose.result }}
+          SLIDES_RESULT: ${{ needs.slides.result }}
+        run: |
+          printf 'Workflow lint: %s\nPython: %s\nCompose: %s\nPresentation: %s\n' \
+            "$WORKFLOW_LINT_RESULT" "$PYTHON_RESULT" "$COMPOSE_RESULT" "$SLIDES_RESULT"
+          for result in "$WORKFLOW_LINT_RESULT" "$PYTHON_RESULT" "$COMPOSE_RESULT" "$SLIDES_RESULT"; do
+            if [ "$result" != success ]; then
+              echo "::error::All validation jobs must succeed."
+              exit 1
+            fi
+          done

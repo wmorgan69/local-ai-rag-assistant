@@ -1,0 +1,37 @@
+services:
+  app:
+    environment:
+      REPOSITORY_LABEL: ${REPOSITORY_URL:-Managed repositories}
+      REPOSITORY_URL: ${REPOSITORY_URL:-}
+      REPOSITORY_URLS: ${REPOSITORY_URLS:-}
+      INDEX_DIR: /data/git-index
+    volumes: !override
+      - type: volume
+        source: repository-data
+        target: /repository
+        read_only: true
+      - index-data:/data
+      - embedding-models:/models
+  repository-sync:
+    profiles: ["sync"]
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    networks: ["repository-fetch"]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    environment:
+      REPOSITORY_URL: ${REPOSITORY_URL:-}
+      REPOSITORY_URLS: ${REPOSITORY_URLS:-}
+      REPOSITORY_SYNC_URL: ${REPOSITORY_SYNC_URL:-}
+    volumes:
+      - repository-data:/repository
+    entrypoint: ["python", "-m", "repo_rag.repository"]
+    command: ["/repository"]
+
+volumes:
+  repository-data:
+
+networks:
+  repository-fetch:

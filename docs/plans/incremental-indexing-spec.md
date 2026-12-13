@@ -1,0 +1,119 @@
+# Incremental index refresh specification
+
+**Status:** Proposed; not implemented or benchmarked.
+
+## Goal
+
+Reduce work during an explicit index refresh by reusing chunks for unchanged
+files, while retaining the existing chunk-vector reuse and safe publication of
+a complete replacement index. Measure the benefit before committing to an
+implementation; hashing still requires reading file contents, and scanning or
+writing the complete index may dominate the remaining time.
+
+Today [indexing.py](../../src/repo_rag/indexing.py) reuses vectors for
+matching chunk text in a compatible index, but refresh still scans and chunks
+the repository and constructs and writes a new FAISS index.
+[scanner.py](../../src/repo_rag/scanner.py) reads and hashes source contents
+on builds, applies exclusions and secret detection, and checks for observed
+changes during scanning. Question-time freshness checks normally use
+filesystem metadata and can miss metadata-preserving edits. Refresh remains
+the way to check contents explicitly.
+
+## User experience
+
+- Keep the existing initial build and explicit **Build / refresh index**
+  behavior. Do not fetch repositories or refresh automatically.
+- Report refresh progress and a concise, clearly labeled completion summary:
+  current indexed files with unchanged content, new or modified files, and
+  previously indexed files removed or no longer eligible. Counts are per file,
+  not per chunk. A rename counts as a removal and an addition.
+- Continue to display skipped-file warnings and build errors. Do not expose
+  content, hashes, or secret values in progress or summary messages.
+- A first build or a refresh without a usable manifest reports a normal full
+  scan and chunking pass, not a misleading reuse count. Preserve existing
+  stale-index and **All repositories** readiness rules.
+
+## Refresh design
+
+1. Select the current candidate paths using the existing Git listing, ignore
+   rules and exclusions. Apply the existing file, path, symlink, size, encoding,
+   binary and secret checks on every refresh. Read eligible candidate content
+   and hash its bytes; do not use timestamps alone as proof of unchanged content.
+   Preserve repository-wide secret redaction of skipped-file details, including
+   when a secret occurs in a different file.
+2. Store a versioned per-file manifest with the published index generation.
+   For each indexed file, record its repository-relative path, content hash and
+   ordered chunk association. Store no secret values or additional copies of
+   source text; chunks remain in the existing index metadata. Validate manifest
+   structure, bounds, paths and chunk associations before reuse.
+3. If an eligible file has the same path and hash as a manifest entry, reuse its
+   ordered chunks and source line ranges. Otherwise split its current text and
+   use its current path and lines. A rename is treated as removed plus added;
+   existing text-based vector reuse may still avoid embedding identical chunks.
+4. Build the new chunk sequence deterministically from the current eligible
+   files. Never carry forward chunks for deleted, ignored, excluded, unreadable,
+   oversized, binary, secret-containing or otherwise skipped files. Continue
+   applying repository and index resource limits to the full new snapshot,
+   including reused data.
+5. Reuse compatible vectors by chunk text as today; embed only chunks without a
+   reusable vector. `EMBEDDING_REUSE=0` continues to force full re-embedding,
+   even when file chunks can be reused. Model contents changing under the same
+   identifier still require that setting.
+6. Construct the complete new FAISS index and metadata, including the manifest,
+   in a new generation. Verify the repository state and publish the pointer
+   only after all files are written successfully. A failed or interrupted build
+   leaves the previously published generation usable. Retain the existing
+   locking and generation storage limits; do not mutate a live index in place.
+
+The manifest is an optimization, not authority to bypass the current scan
+policy. In particular, cached chunks must not bypass checks whose results or
+redaction depend on other files. The index volume remains trusted local state;
+this feature does not authenticate persisted indexes.
+
+## Compatibility and failure handling
+
+- Reuse chunks only for the same repository and compatible manifest format,
+  scan policy and chunking settings. Continue existing vector compatibility
+  checks for the embedding model and dimensions; never mix incompatible
+  vectors.
+- An older index without a manifest remains readable under existing rules.
+  Its next refresh performs a full scan and chunking pass, can still reuse
+  compatible vectors, and publishes a manifest for later refreshes.
+- A missing, invalid or incompatible manifest prevents chunk reuse, not the
+  safety checks. Report the reason through the existing warning/logging
+  mechanisms and perform a full scan and chunking pass; do not silently claim
+  incremental reuse. Preserve existing behavior for an incompatible or
+  unreadable prior vector index.
+- Maintain the current content fingerprint and freshness behavior. The
+  before/after filesystem-state checks detect observed concurrent changes but
+  are not a guarantee against metadata-preserving races; document that
+  limitation rather than claiming a transactional filesystem snapshot.
+- Do not add a separate shared cache, background watcher, direct FAISS
+  mutation, new dependency or configuration switch as part of this proposal.
+
+## Verification and acceptance
+
+- Compare incremental refresh against a clean full build for the same snapshot:
+  indexed paths, chunk text and order, line citations, skipped-file reporting,
+  content fingerprint and retrieval results must agree, using deterministic
+  fake embeddings.
+- Test no changes, one edited file, added and deleted files, rename, ignore-rule
+  changes, changed chunk boundaries and line numbers, and a file becoming
+  binary, oversized, unreadable, a symlink or secret-containing. Verify that
+  removed and newly ineligible content cannot be retrieved.
+- Test cross-file secret redaction and changes to scan policy, chunk settings,
+  embedding model and `EMBEDDING_REUSE`. Verify older indexes, malformed or
+  mismatched manifests, and vector reuse failures have the specified behavior.
+- Test observed changes during scanning and before publication, failed writes,
+  storage limits and interruption. The old published index must remain
+  loadable; never publish partial metadata, manifest or vectors.
+- Verify progress and counts, including first build, no changes, skipped files
+  and rename, without revealing sensitive values. Check the summary on desktop
+  and mobile layouts.
+- Benchmark the existing and proposed refresh on representative repositories
+  with no changes and with a small document edit, using the same environment
+  and embedding model. Record file and chunk counts, bytes, scan, chunking,
+  embedding and index-writing times, total time and memory or storage impact.
+  Compare repeated runs and report the method and limitations; do not promise a
+  speedup. If chunk reuse yields no meaningful benefit, reconsider the feature
+  before adding the persistent manifest.
