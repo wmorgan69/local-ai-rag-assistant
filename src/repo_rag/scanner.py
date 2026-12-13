@@ -85,6 +85,7 @@ _REQUIREMENTS_SECRET_PATTERNS = (
 class SourceFile:
     path: str
     text: str
+    content_hash: str = ""
 
 
 @dataclass(frozen=True)
@@ -264,14 +265,25 @@ def scan_repository(repository: Path) -> ScanResult:
             ):
                 skipped.append(f"{name}: symbolic link")
                 continue
-            if not path.is_file():
+            before = path.lstat()
+            if not stat.S_ISREG(before.st_mode):
                 skipped.append(f"{name}: missing or not a regular file")
                 continue
-            if path.stat().st_size > MAX_FILE_BYTES:
+            if before.st_size > MAX_FILE_BYTES:
                 skipped.append(f"{name}: exceeds {MAX_FILE_BYTES} bytes")
                 continue
-            with path.open("rb") as source:
+            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(path, flags)
+            with os.fdopen(descriptor, "rb") as source:
                 data = source.read(MAX_FILE_BYTES + 1)
+                opened = os.fstat(source.fileno())
+            if (
+                not stat.S_ISREG(opened.st_mode)
+                or (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino)
+                or opened.st_size != before.st_size
+            ):
+                skipped.append(f"{name}: file changed while reading")
+                continue
             if len(data) > MAX_FILE_BYTES:
                 skipped.append(f"{name}: exceeds {MAX_FILE_BYTES} bytes")
                 continue
@@ -306,7 +318,7 @@ def scan_repository(repository: Path) -> ScanResult:
         normalized = relative.as_posix()
         digest.update(normalized.encode("utf-8", "surrogateescape") + b"\0")
         digest.update(hashlib.sha256(data).digest())
-        files.append(SourceFile(normalized, text))
+        files.append(SourceFile(normalized, text, hashlib.sha256(data).hexdigest()))
     if repository_state(root) != file_state:
         raise RuntimeError("Repository changed while scanning; retry after file changes finish.")
     if len(suspected_values) > MAX_REDACTION_VALUES:
