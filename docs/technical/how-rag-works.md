@@ -4,6 +4,19 @@ This project uses retrieval-augmented generation (RAG) to answer questions
 about one or more local Git repositories. It combines per-repository FAISS
 indexes with a local Ollama language model.
 
+## Key terms
+
+- **RAG (retrieval-augmented generation):** retrieves relevant repository text
+  first, then gives those excerpts to a language model to help answer a question.
+- **Chunk:** a bounded piece of source text. The index retains its repository
+  path and source line range.
+- **Embedding:** a vector representation of text that makes semantic similarity
+  searches possible.
+- **FAISS:** a library for searching vectors by similarity. This project uses
+  it to find indexed chunks with embeddings similar to a question.
+- **Ollama:** the local model server used to run the selected language model
+  that generates answers.
+
 ## End-to-end flow
 
 ```mermaid
@@ -87,6 +100,35 @@ compatible index; changed chunks are embedded again. A different model,
 repository, scan policy or chunk configuration prevents reuse. Interrupted
 builds do not save partial embedding progress.
 
+Refreshes also use a versioned per-file manifest to reuse the ordered chunk
+objects and line ranges for unchanged files. The manifest is stored with each
+published index generation and does not bypass the repository scan policy:
+every refresh still lists and safety-checks the current candidates. A missing or
+invalid manifest causes a full scan and chunking pass. Renames are reported as
+removals and additions, and deleted or newly skipped files are excluded from the
+replacement snapshot.
+
+```mermaid
+flowchart TD
+    Start[Explicit refresh] --> Scan[Scan and safety-check every candidate]
+    Scan --> Hash[Read eligible bytes and hash content]
+    Hash --> Match{Manifest path and hash match?}
+    Match -->|Yes| ReuseChunks[Reuse ordered chunks and line ranges]
+    Match -->|No| Chunk[Chunk current text]
+    Scan -->|Skipped or removed| Exclude[Exclude from new snapshot]
+    ReuseChunks --> Snapshot[Build deterministic chunk sequence]
+    Chunk --> Snapshot
+    Exclude --> Snapshot
+    Snapshot --> VectorReuse{Compatible unchanged text?}
+    VectorReuse -->|Yes| ReuseVectors[Reuse vectors]
+    VectorReuse -->|No| Embed[Embed unmatched chunks]
+    ReuseVectors --> Stage[Stage index, metadata and manifest]
+    Embed --> Stage
+    Stage --> Publish{Writes and repository checks pass?}
+    Publish -->|Yes| Current[Publish current pointer]
+    Publish -->|No| Preserve[Preserve prior published generation]
+```
+
 Each embedding is normalized and inserted into a FAISS `IndexFlatIP`. The index
 is paired with JSON metadata containing:
 
@@ -97,6 +139,7 @@ is paired with JSON metadata containing:
 - Chunk size and overlap.
 - Creation time.
 - Chunk paths, line ranges and text.
+- A versioned per-file manifest with content hashes and ordered chunk associations.
 
 The index directory uses a generation folder plus a `current` pointer. A failed
 build does not publish the incomplete generation, preserving the last usable

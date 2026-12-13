@@ -139,11 +139,15 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format --check .
-.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m coverage run -m pytest
+.\.venv\Scripts\python.exe -m coverage report
 docker compose --env-file .env -f deploy\docker\compose.yaml config --quiet
 ```
 
 The tests use small fixtures and fake embeddings/models; they do not prove real-model answer quality. For an opt-in end-to-end check, run the setup above against the simulator, ask the questions in the [evaluation guide](docs/evaluation.md), inspect citations, then restart the stack and verify persistence.
+
+The coverage report combines statement and branch coverage for `src/repo_rag`.
+It fails below 85%, rounded to two decimal places. CI runs the same check.
 
 The [Validate workflow](.github/workflows/ci.yml) runs workflow lint, Python,
 Compose and presentation validation in parallel. Its required **Build and test**
@@ -180,7 +184,7 @@ for build, local preview, asset, safety, and GitHub Pages publishing details.
 - [Documentation index](docs/README.md)
 - [Original project plan](docs/plans/plan.md) (historical)
 - Specifications:
-  - [Incremental index refresh](docs/plans/incremental-indexing-spec.md) (proposed)
+  - [Incremental index refresh](docs/plans/incremental-indexing-spec.md) (implemented; benchmark pending)
   - [MCP integration](docs/plans/mcp-integration-spec.md) (proposed)
   - [Answer-model selection specification](docs/plans/model-selection-spec.md)
   - [Search modes specification](docs/plans/search-modes-spec.md)

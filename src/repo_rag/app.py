@@ -551,8 +551,7 @@ if should_build_index:
                         progress.progress(percent, text="Tuning CPU embedding settings...")
                     elif stage == "reuse_unavailable":
                         st.warning(
-                            "The existing index could not be reused; rebuilding all chunks. "
-                            "See application logs for details."
+                            "Existing file chunks could not be reused; rebuilding file chunks."
                         )
 
                 with cpu_tuning_session(
@@ -571,7 +570,21 @@ if should_build_index:
                 progress.progress(100, text="Index ready.")
                 state.pop("stale_index_created_at", None)
                 state.pop("index_build_error", None)
-                st.success(f"{selected.label}: Indexed {len(metadata['chunks'])} chunks.")
+                refresh_summary = metadata.get("refresh_summary")
+                if (
+                    isinstance(refresh_summary, dict)
+                    and refresh_summary.get("mode") == "incremental"
+                ):
+                    st.success(f"{selected.label}: Index refresh complete.")
+                    st.caption(
+                        f"{refresh_summary['unchanged_files']} unchanged files · "
+                        f"{refresh_summary['new_or_modified_files']} new or modified files · "
+                        f"{refresh_summary['removed_or_ineligible_files']} removed or skipped files"
+                    )
+                else:
+                    st.success(
+                        f"{selected.label}: Full scan — {len(metadata['chunks'])} chunks indexed."
+                    )
                 if scan.skipped:
                     with st.expander(f"{len(scan.skipped)} skipped files"):
                         for item in scan.skipped:
@@ -661,6 +674,17 @@ with index_status:
                     if len(scope) > 1:
                         st.caption(repository.label)
                     st.caption(f"Indexed: {metadata['created_at']}")
+                    refresh_summary = metadata.get("refresh_summary")
+                    if (
+                        isinstance(refresh_summary, dict)
+                        and refresh_summary.get("mode") == "incremental"
+                    ):
+                        st.caption(
+                            "Latest refresh: "
+                            f"{refresh_summary['unchanged_files']} unchanged · "
+                            f"{refresh_summary['new_or_modified_files']} new or modified · "
+                            f"{refresh_summary['removed_or_ineligible_files']} removed or skipped"
+                        )
                     if metadata.get("skipped"):
                         with st.expander("Skipped files"):
                             for item in metadata["skipped"]:

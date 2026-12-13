@@ -142,6 +142,7 @@ def _cpu_model() -> str:
 
 
 def _fingerprint(embeddings: CpuEmbeddings, resources: dict[str, Any], torch: Any) -> str:
+    # Batch size is the tuning result, not part of the identity being tuned.
     options = {key: value for key, value in embeddings.encode_kwargs.items() if key != "batch_size"}
     identity = {
         "version": _CACHE_VERSION,
@@ -171,6 +172,7 @@ def _sample(texts: Sequence[str]) -> list[str]:
     if not texts:
         raise ValueError("CPU tuning requires at least one chunk.")
     count = min(len(texts), _MAX_SAMPLE)
+    # Spread the bounded sample across the input and cap each chunk's benchmark cost.
     indices = (
         [index * (len(texts) - 1) // (count - 1) for index in range(count)] if count > 1 else [0]
     )
@@ -180,6 +182,7 @@ def _sample(texts: Sequence[str]) -> list[str]:
 def _read_cache(path: Path, fingerprint: str, counts: tuple[int, ...]) -> CpuTuning | None:
     if path.is_symlink():
         raise ValueError("CPU tuning cache must not be a symlink.")
+    # Where supported, prevent symlink races and avoid blocking on FIFOs before fstat.
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     flags |= getattr(os, "O_BINARY", 0)
     try:

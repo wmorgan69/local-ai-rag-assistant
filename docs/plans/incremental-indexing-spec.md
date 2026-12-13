@@ -1,6 +1,6 @@
 # Incremental index refresh specification
 
-**Status:** Proposed; not implemented or benchmarked.
+**Status:** Implemented; benchmark pending.
 
 ## Goal
 

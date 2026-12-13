@@ -272,6 +272,104 @@ def test_refresh_reuses_only_unchanged_chunks(repository, tmp_path, fake_embeddi
     assert len(embeddings.texts) == 2
 
 
+def test_refresh_publishes_file_manifest_and_counts(repository, tmp_path, fake_embeddings):
+    destination = tmp_path / "index"
+    first = build_index(
+        scan_repository(repository), repository, destination, "model", fake_embeddings
+    )
+    assert first["manifest"]["files"].keys() == {"README.md", "module.cs"}
+    assert first["refresh_summary"]["mode"] == "full"
+    assert first["refresh_summary"]["unchanged_files"] == 0
+
+    (repository / "README.md").write_text("edited content", encoding="utf-8")
+    (repository / "new.py").write_text("print('new')", encoding="utf-8")
+    (repository / "module.cs").unlink()
+    refreshed = build_index(
+        scan_repository(repository), repository, destination, "model", fake_embeddings
+    )
+
+    assert refreshed["refresh_summary"] == {
+        "mode": "incremental",
+        "unchanged_files": 0,
+        "new_or_modified_files": 2,
+        "removed_or_ineligible_files": 1,
+        "manifest_reason": None,
+    }
+    assert set(refreshed["manifest"]["files"]) == {"README.md", "new.py"}
+    _, chunks, loaded = load_index(destination, repository, "model")
+    assert {chunk.path for chunk in chunks} == {"README.md", "new.py"}
+    assert loaded["manifest"]["files"]["README.md"]["content_hash"]
+
+
+def test_malformed_manifest_disables_chunk_reuse(repository, tmp_path, fake_embeddings):
+    destination = tmp_path / "index"
+    build_index(scan_repository(repository), repository, destination, "model", fake_embeddings)
+    generation = (destination / "current").read_text()
+    metadata_path = destination / generation / "metadata.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata["manifest"]["files"]["README.md"]["chunk_indexes"] = [999]
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+    (destination / generation / "manifest.json").write_text(
+        json.dumps(metadata["manifest"]), encoding="utf-8"
+    )
+
+    progress = []
+    refreshed = build_index(
+        scan_repository(repository),
+        repository,
+        destination,
+        "model",
+        fake_embeddings,
+        on_progress=lambda *update: progress.append(update),
+    )
+    assert refreshed["refresh_summary"]["mode"] == "full"
+    assert refreshed["refresh_summary"]["manifest_reason"] == (
+        "manifest chunk association is out of bounds"
+    )
+    assert ("reuse_unavailable", 0, 0) in progress
+
+
+def test_missing_standalone_manifest_disables_chunk_reuse(repository, tmp_path, fake_embeddings):
+    destination = tmp_path / "index"
+    build_index(scan_repository(repository), repository, destination, "model", fake_embeddings)
+    generation = (destination / "current").read_text()
+    (destination / generation / "manifest.json").unlink()
+
+    refreshed = build_index(
+        scan_repository(repository),
+        repository,
+        destination,
+        "model",
+        fake_embeddings,
+    )
+    assert refreshed["refresh_summary"]["mode"] == "full"
+    assert refreshed["refresh_summary"]["manifest_reason"] == "standalone manifest missing"
+
+
+@pytest.mark.parametrize("bad_path", (r"C:\file.py", r"..\file.py", "../file.py"))
+def test_manifest_rejects_windows_and_traversal_paths(
+    repository, tmp_path, fake_embeddings, bad_path
+):
+    destination = tmp_path / "index"
+    build_index(scan_repository(repository), repository, destination, "model", fake_embeddings)
+    generation = (destination / "current").read_text()
+    metadata_path = destination / generation / "metadata.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata["manifest"]["files"] = {bad_path: {"content_hash": "a" * 64, "chunk_indexes": []}}
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+    (destination / generation / "manifest.json").write_text(
+        json.dumps(metadata["manifest"]), encoding="utf-8"
+    )
+    refreshed = build_index(
+        scan_repository(repository),
+        repository,
+        destination,
+        "model",
+        fake_embeddings,
+    )
+    assert refreshed["refresh_summary"]["mode"] == "full"
+
+
 def test_refresh_does_not_reuse_embeddings_from_other_model(repository, tmp_path, fake_embeddings):
     class CountingEmbeddings:
         def __init__(self):

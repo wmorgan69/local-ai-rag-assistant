@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -53,6 +54,107 @@ class Embeddings(Protocol):
     def embed_query(self, text: str) -> list[float]: ...
 
 
+MANIFEST_VERSION = 1
+MANIFEST_FILENAME = "manifest.json"
+
+
+def _source_hash(source) -> str:
+    if isinstance(source.content_hash, str) and len(source.content_hash) == 64:
+        return source.content_hash
+    return hashlib.sha256(source.text.encode("utf-8")).hexdigest()
+
+
+def _valid_manifest_path(path: object) -> bool:
+    if not isinstance(path, str) or not path or "\\" in path:
+        return False
+    if path.startswith("/") or ":" in path:
+        return False
+    parts = path.split("/")
+    return all(part not in ("", ".", "..") for part in parts)
+
+
+def _read_previous_manifest(
+    destination: Path, repository: Path, previous_chunks: list[Chunk] | None = None
+) -> tuple[dict | None, str | None]:
+    """Read a manifest for chunk reuse without making it authoritative for safety checks."""
+    if not (destination / "current").is_file():
+        return None, "missing"
+    try:
+        generation = index_generation(destination)
+        directory = destination / generation
+        metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
+        chunks = previous_chunks
+        if chunks is None:
+            chunks = [Chunk(**item) for item in metadata.get("chunks", [])]
+        if metadata.get("repository") != str(repository.resolve()):
+            return None, "repository mismatch"
+        if metadata.get("scan_policy_version") != SCAN_POLICY_VERSION:
+            return None, "scan policy mismatch"
+        if (metadata.get("chunk_size"), metadata.get("chunk_overlap")) != (
+            CHUNK_SIZE,
+            CHUNK_OVERLAP,
+        ):
+            return None, "chunk settings mismatch"
+        manifest = metadata.get("manifest")
+        if manifest is None:
+            manifest = metadata.get("file_manifest")
+        if not isinstance(manifest, dict):
+            return None, "missing"
+        standalone_path = directory / MANIFEST_FILENAME
+        if not standalone_path.is_file() or standalone_path.is_symlink():
+            return None, "standalone manifest missing"
+        standalone = json.loads(standalone_path.read_text(encoding="utf-8"))
+        if not isinstance(standalone, dict):
+            return None, "invalid standalone manifest"
+        if standalone != manifest:
+            return None, "standalone manifest mismatch"
+        if manifest.get("version") != MANIFEST_VERSION:
+            return None, "unsupported manifest format"
+        if manifest.get("repository") not in (None, str(repository.resolve())):
+            return None, "manifest repository mismatch"
+        if manifest.get("scan_policy_version") not in (None, SCAN_POLICY_VERSION):
+            return None, "manifest scan policy mismatch"
+        if manifest.get("chunk_size") not in (None, CHUNK_SIZE):
+            return None, "manifest chunk size mismatch"
+        if manifest.get("chunk_overlap") not in (None, CHUNK_OVERLAP):
+            return None, "manifest chunk overlap mismatch"
+        files = manifest.get("files")
+        if not isinstance(files, dict):
+            return None, "invalid manifest structure"
+        used_indexes: set[int] = set()
+        for path, entry in files.items():
+            if not _valid_manifest_path(path):
+                return None, "invalid manifest path"
+            if not isinstance(entry, dict):
+                return None, "invalid manifest entry"
+            content_hash = entry.get("content_hash")
+            indexes = entry.get("chunk_indexes")
+            if (
+                not isinstance(content_hash, str)
+                or len(content_hash) != 64
+                or any(character not in "0123456789abcdef" for character in content_hash)
+                or not isinstance(indexes, list)
+                or any(not isinstance(index, int) or isinstance(index, bool) for index in indexes)
+            ):
+                return None, "invalid manifest entry"
+            for index in indexes:
+                if index < 0 or index >= len(chunks):
+                    return None, "manifest chunk association is out of bounds"
+                if chunks[index].path != path:
+                    return None, "manifest chunk association path mismatch"
+                if index in used_indexes:
+                    return None, "manifest has duplicate chunk associations"
+                used_indexes.add(index)
+            if indexes != sorted(indexes):
+                return None, "manifest chunk associations are not ordered"
+        expected_indexes = set(range(len(chunks)))
+        if used_indexes != expected_indexes:
+            return None, "manifest chunk associations do not cover the index"
+        return manifest, None
+    except (OSError, KeyError, TypeError, json.JSONDecodeError, ValueError, RuntimeError):
+        return None, "missing or invalid manifest"
+
+
 def create_embeddings(model: str) -> HuggingFaceEmbeddings:
     from langchain_huggingface import HuggingFaceEmbeddings
 
@@ -83,13 +185,114 @@ def build_index(
     tune_embeddings: Callable[[list[str]], None] | None = None,
     reuse_embeddings: bool = True,
 ) -> dict:
-    chunks = []
-    for source in scan.files:
-        chunks.extend(split_file(source))
-        if len(chunks) > MAX_CHUNKS:
-            raise ValueError(f"Repository exceeds {MAX_CHUNKS} chunks; reduce indexed data.")
+    previous_chunks: list[Chunk] | None = None
+    previous_index = None
+    if reuse_embeddings and (destination / "current").exists():
+        try:
+            previous_index, previous_chunks, _ = load_index(destination, repository, model)
+        except IncompatibleIndexError:
+            previous_index = None
+            previous_chunks = None
+        except (RuntimeError, ValueError) as exc:
+            previous_index = None
+            previous_chunks = None
+            LOGGER.warning("Existing index could not be reused; rebuilding all chunks: %s", exc)
+            if on_progress:
+                on_progress("reuse_unavailable", 0, 0)
+
+    if previous_chunks is None:
+        try:
+            manifest_metadata = json.loads(
+                (destination / index_generation(destination) / "metadata.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            previous_chunks = [Chunk(**item) for item in manifest_metadata.get("chunks", [])]
+        except (OSError, KeyError, TypeError, json.JSONDecodeError, ValueError, RuntimeError):
+            previous_chunks = None
+
+    manifest, manifest_reason = _read_previous_manifest(destination, repository, previous_chunks)
+    chunks: list[Chunk] = []
+    manifest_entries: dict[str, dict] = {}
+    unchanged_files = 0
+    modified_or_added_files = 0
+
+    if manifest is not None:
+        previous_files = manifest["files"]
+        for source in scan.files:
+            source_hash = _source_hash(source)
+            entry = previous_files.get(source.path)
+            reusable: list[Chunk] | None = None
+            if entry is not None and entry["content_hash"] == source_hash:
+                candidate_chunks = [previous_chunks[index] for index in entry["chunk_indexes"]]
+                live_chunks = split_file(source)
+                if candidate_chunks == live_chunks:
+                    reusable = candidate_chunks
+            if reusable is not None:
+                start_indexes = list(range(len(chunks), len(chunks) + len(reusable)))
+                chunks.extend(reusable)
+                if len(chunks) > MAX_CHUNKS:
+                    raise ValueError(
+                        f"Repository exceeds {MAX_CHUNKS} chunks; reduce indexed data."
+                    )
+                unchanged_files += 1
+                if reusable:
+                    manifest_entries[source.path] = {
+                        "content_hash": source_hash,
+                        "chunk_indexes": start_indexes,
+                    }
+            else:
+                start_index = len(chunks)
+                split_chunks = split_file(source)
+                chunks.extend(split_chunks)
+                if len(chunks) > MAX_CHUNKS:
+                    raise ValueError(
+                        f"Repository exceeds {MAX_CHUNKS} chunks; reduce indexed data."
+                    )
+                modified_or_added_files += 1
+                if split_chunks:
+                    manifest_entries[source.path] = {
+                        "content_hash": source_hash,
+                        "chunk_indexes": list(range(start_index, start_index + len(split_chunks))),
+                    }
+    else:
+        if (destination / "current").exists() and on_progress:
+            on_progress("reuse_unavailable", 0, 0)
+        for source in scan.files:
+            start_index = len(chunks)
+            split_chunks = split_file(source)
+            chunks.extend(split_chunks)
+            if len(chunks) > MAX_CHUNKS:
+                raise ValueError(f"Repository exceeds {MAX_CHUNKS} chunks; reduce indexed data.")
+            if split_chunks:
+                manifest_entries[source.path] = {
+                    "content_hash": _source_hash(source),
+                    "chunk_indexes": list(range(start_index, start_index + len(split_chunks))),
+                }
+                modified_or_added_files += 1
+    if len(chunks) > MAX_CHUNKS:
+        raise ValueError(f"Repository exceeds {MAX_CHUNKS} chunks; reduce indexed data.")
     if not chunks:
         raise ValueError("No indexable text found in the repository.")
+    removed_or_ineligible_files = 0
+    if manifest is not None:
+        current_paths = {source.path for source in scan.files}
+        removed_or_ineligible_files = len(set(manifest["files"]) - current_paths)
+    refresh_summary = {
+        "mode": "incremental" if manifest is not None else "full",
+        "unchanged_files": unchanged_files,
+        "new_or_modified_files": (modified_or_added_files if manifest is not None else 0),
+        "removed_or_ineligible_files": removed_or_ineligible_files,
+        "manifest_reason": None if manifest is not None else manifest_reason,
+    }
+    manifest_document = {
+        "version": MANIFEST_VERSION,
+        "repository": str(repository.resolve()),
+        "scan_policy_version": SCAN_POLICY_VERSION,
+        "chunk_size": CHUNK_SIZE,
+        "chunk_overlap": CHUNK_OVERLAP,
+        "files": manifest_entries,
+    }
     previous_vectors: dict[str, np.ndarray] = {}
     if reuse_embeddings and (destination / "current").exists():
         try:
@@ -166,6 +369,9 @@ def build_index(
         "created_at": datetime.now(timezone.utc).isoformat(),
         "skipped": scan.skipped,
         "chunks": [chunk.to_dict() for chunk in chunks],
+        "manifest": manifest_document,
+        "file_manifest": manifest_document,
+        "refresh_summary": refresh_summary,
     }
     destination.mkdir(parents=True, exist_ok=True)
     generation = uuid.uuid4().hex
@@ -178,6 +384,9 @@ def build_index(
             on_progress("saving", 0, 1)
         faiss.write_index(index, str(generation_dir / "index.faiss"))
         (generation_dir / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
+        (generation_dir / MANIFEST_FILENAME).write_text(
+            json.dumps(manifest_document), encoding="utf-8"
+        )
         generation_size = sum(path.stat().st_size for path in generation_dir.iterdir())
         if generation_size > MAX_SCOPE_INDEX_BYTES:
             raise ValueError("Index exceeds the storage size limit; reduce indexed data.")
@@ -189,7 +398,7 @@ def build_index(
                 and len(directory.name) == 32
                 and all(character in "0123456789abcdef" for character in directory.name)
             ):
-                for name in ("index.faiss", "metadata.json"):
+                for name in ("index.faiss", "metadata.json", MANIFEST_FILENAME):
                     path = directory / name
                     if path.is_file():
                         stored += path.stat().st_size
@@ -211,12 +420,16 @@ def build_index(
         if not published:
             (generation_dir / "index.faiss").unlink(missing_ok=True)
             (generation_dir / "metadata.json").unlink(missing_ok=True)
+            (generation_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
             generation_dir.rmdir()
     return metadata
 
 
 def index_generation(destination: Path) -> str:
-    generation = (destination / "current").read_text(encoding="ascii").strip()
+    pointer = destination / "current"
+    if pointer.is_symlink() or not pointer.is_file():
+        raise ValueError("Invalid index generation.")
+    generation = pointer.read_text(encoding="ascii").strip()
     if len(generation) != 32 or any(ch not in "0123456789abcdef" for ch in generation):
         raise ValueError("Invalid index generation.")
     return generation
@@ -228,7 +441,22 @@ def index_storage_size(destination: Path, generation: str | None = None) -> int:
     if len(generation) != 32 or any(ch not in "0123456789abcdef" for ch in generation):
         raise ValueError("Invalid index generation.")
     directory = destination / generation
-    return (directory / "metadata.json").stat().st_size + (directory / "index.faiss").stat().st_size
+    if directory.is_symlink() or not directory.is_dir():
+        raise ValueError("Invalid index generation directory.")
+    metadata_path = directory / "metadata.json"
+    faiss_path = directory / "index.faiss"
+    if (
+        metadata_path.is_symlink()
+        or not metadata_path.is_file()
+        or faiss_path.is_symlink()
+        or not faiss_path.is_file()
+    ):
+        raise ValueError("Invalid index files.")
+    size = metadata_path.stat().st_size + faiss_path.stat().st_size
+    manifest = directory / MANIFEST_FILENAME
+    if manifest.is_file():
+        size += manifest.stat().st_size
+    return size
 
 
 def load_index(
@@ -262,12 +490,30 @@ def load_index(
             raise IncompatibleIndexError("Embedding model changed; rebuild the index.")
         if (metadata["chunk_size"], metadata["chunk_overlap"]) != (CHUNK_SIZE, CHUNK_OVERLAP):
             raise IncompatibleIndexError("Chunk settings changed; rebuild the index.")
-        chunks = [Chunk(**item) for item in metadata["chunks"]]
+        chunk_items = metadata["chunks"]
+        if not isinstance(chunk_items, list) or len(chunk_items) > MAX_CHUNKS:
+            raise ValueError("Invalid index chunk metadata.")
+        chunks = []
+        for item in chunk_items:
+            if (
+                not isinstance(item, dict)
+                or set(item) != {"path", "start_line", "end_line", "text"}
+                or not _valid_manifest_path(item["path"])
+                or not isinstance(item["text"], str)
+                or not isinstance(item["start_line"], int)
+                or isinstance(item["start_line"], bool)
+                or not isinstance(item["end_line"], int)
+                or isinstance(item["end_line"], bool)
+                or item["start_line"] < 1
+                or item["end_line"] < item["start_line"]
+            ):
+                raise ValueError("Invalid index chunk metadata.")
+            chunks.append(Chunk(**item))
         index = faiss.read_index(str(directory / "index.faiss"))
         if index.ntotal != len(chunks) or index.d <= 0 or not isinstance(index, faiss.IndexFlatIP):
             raise ValueError("Index and metadata do not match.")
         return index, chunks, metadata
-    except (OSError, KeyError, TypeError, json.JSONDecodeError, RuntimeError) as exc:
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError, RuntimeError) as exc:
         raise ValueError(f"Cannot load index: {exc}") from exc
 
 
