@@ -15,7 +15,14 @@ inference. Repositories are mounted read-only and their code is never
 executed. The first example repository is
 [light-controller-simulator](https://github.com/wmorgan69/light-controller-simulator).
 
-![How repository RAG works](src/presentation/rag-flow.svg)
+![How repository RAG works](docs/diagrams/rag-flow.svg)
+
+## Explore the project
+
+**[View presentation](https://wmorgan69.github.io/local-ai-rag-assistant/)** |
+**[Watch demo video](https://wmorgan69.github.io/local-ai-rag-assistant/videos/search-modes-demo.webm)**
+
+The presentation and search modes demo contain no index or model data.
 
 ## Prerequisites
 
@@ -30,7 +37,7 @@ See the [deployment guide](docs/deployment.md) for configuration, repository
 sync, startup and model setup. For Windows engine installation, see the
 [container installation guide](deploy/readme-docker.md).
 
-![Local Docker Compose architecture](src/presentation/docker-compose.svg)
+![Local Docker Compose architecture](docs/diagrams/docker-compose.svg)
 
 ## Operation
 
@@ -163,13 +170,12 @@ npm.cmd run build
 Set-Location ..\..\..
 ```
 
-## Presentation and GitHub Pages
+## Presentation development
 
 See the [presentation technical guide](docs/technical/presentation.md)
 for build, local preview, asset, safety, and GitHub Pages publishing details.
-The deployed [presentation](https://wmorgan69.github.io/local-ai-rag-assistant/)
-and [search modes demo](https://wmorgan69.github.io/local-ai-rag-assistant/videos/search-modes-demo.webm)
-contain no index or model data.
+
+## Documentation
 
 - [Documentation index](docs/README.md)
 - [Original project plan](docs/plans/plan.md) (historical)

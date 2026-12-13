@@ -14,6 +14,8 @@ through GitHub Pages.
 | [package.json](../../src/presentation/package.json) | npm scripts and pinned presentation dependencies |
 | [tsconfig.json](../../src/presentation/tsconfig.json) | Strict TypeScript build settings |
 | [tests/site.test.mjs](../../src/presentation/tests/site.test.mjs) | Generated-site and build-safety tests |
+| [docs/diagrams/](../diagrams/) | Shared RAG and Compose diagrams |
+| [docs/screenshots/](../screenshots/) | Desktop UI and question-panel screenshots |
 | `site/` | Generated presentation output (not committed) |
 
 Generated TypeScript output is written to `dist/`, and the final web assets are
@@ -80,6 +82,13 @@ relative names. The build currently publishes this set:
 - `rag-flow.svg`
 - `docker-compose.svg`
 - `presentation.css`
+
+The sources for `rag-flow.svg` and `docker-compose.svg` live in
+[docs/diagrams/](../diagrams/). The UI screenshots, `ui-desktop.png` and
+`ui-question-panel.png`, live in [docs/screenshots/](../screenshots/).
+The build copies these assets into `site/` under the same filenames, so slide
+image references and published asset URLs are unchanged. `presentation.css`
+remains in `src/presentation`.
 
 The build's output allowlist prevents an old or unexpected file under `site/`
 from being silently removed or deployed. Add a new generated asset to both

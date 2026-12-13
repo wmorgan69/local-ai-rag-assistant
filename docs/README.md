@@ -9,6 +9,8 @@
 - [Answer-model selection behavior and verification](plans/model-selection-spec.md)
 - [UX design references](ux/README.md)
 - [Presentation source](../src/presentation/slides.md)
+- [Shared diagrams](diagrams/)
+- [UI screenshots](screenshots/)
 - [Manual evaluation](evaluation.md)
 - [Deployment modes and GPU acceleration](deployment.md)
 - [Container installation](../deploy/readme-docker.md)
