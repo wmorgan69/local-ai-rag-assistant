@@ -21,16 +21,27 @@ current local setup.
 
 ## Proposed experience
 
-```text
-VS Code chat or another MCP client
-    |
-    | MCP tool calls
-    v
-Repository Assistant MCP server
-    |-- list_repositories: configured repositories and index status
-    `-- search_repositories: ranked excerpts and source metadata
-            |
-            `-- existing repository indexes and retrieval logic
+```mermaid
+sequenceDiagram
+    actor User
+    participant Client as VS Code or other MCP client
+    participant Server as Proposed MCP server
+    participant Index as Published repository indexes
+    User->>Client: Ask a question
+    Client->>Server: list_repositories
+    Server->>Index: Check configured repositories and index status
+    Index-->>Server: Index state
+    Server-->>Client: Repository IDs and status
+    Client->>Server: search_repositories(query, repository_id, method)
+    Server->>Index: Validate freshness and retrieve evidence
+    alt Indexes and retrieval available
+        Index-->>Server: Ranked indexed excerpts
+        Server-->>Client: Excerpts with repository, path and lines
+        Client-->>User: Answer and citations as supported by client
+    else Missing, stale, unavailable or incompatible
+        Server-->>Client: Explicit actionable MCP error
+        Client-->>User: Report error
+    end
 ```
 
 For example, the client discovers a configured repository, calls
@@ -109,22 +120,70 @@ in-progress synchronous operation may not stop immediately.
 
 ## Architecture and deployment
 
+The proposed deployment extends the current local Compose architecture with an
+optional, client-launched MCP service. It is not yet a working service or
+tested VS Code configuration.
+
+```mermaid
+flowchart LR
+    Browser["Browser<br/>localhost:8501"]
+    Client["VS Code or other MCP client"]
+    Repo["Git repository<br/>local mount or managed clone"]
+
+    subgraph Compose["LOCAL DOCKER / PODMAN COMPOSE"]
+        App["Streamlit app<br/>scan, embed, retrieve and answer"]
+        MCP["Proposed MCP service<br/>optional mcp profile<br/>retrieve evidence only"]
+        Ollama["Ollama<br/>no host-published API"]
+        Index["Persistent index data<br/>published FAISS generations"]
+        Cache["Persistent embedding model cache"]
+        Models["Persistent Ollama model volume"]
+
+        App -->|"Private network"| Ollama
+        App -->|"Build or refresh"| Index
+        Index -->|"Read published generation"| MCP
+        Cache -->|"Embedding assets"| App
+        Cache -->|"Cached embedding assets"| MCP
+        Models --> Ollama
+    end
+
+    Browser -->|"Loopback HTTP"| App
+    Client <-->|"Client-launched MCP over stdio<br/>no MCP port published"| MCP
+    Repo -->|"Read-only mount"| App
+    Repo -->|"Read-only mount"| MCP
+```
+
+The app and MCP service are intended to use the same application image and
+configured repository scope. The diagram does not imply a new shared HTTP API,
+an MCP-to-Ollama connection, or that a model is loaded automatically. The
+client chooses how to generate answers and may send returned evidence to a
+cloud model.
+
 - Add a thin MCP adapter around shared repository discovery, index validation
   and retrieval services. Extract shared orchestration from the Streamlit path
   if needed instead of driving the UI or duplicating its safety checks.
-- Reuse the configured repository scope and existing persistent indexes.
-  Concurrent reads and index refreshes must not expose a partially written or
-  inconsistent snapshot; define and test the coordination needed by the chosen
-  process and storage arrangement.
-- Prefer a local, client-launched **stdio** server for the first integration,
-  subject to confirming how it accesses the existing container's repository
-  mounts, indexes and embedding assets. A host process cannot assume it can
-  see container paths or named volumes. Do not expose Ollama to the host merely
-  to make retrieval work.
+- Add an optional `mcp` Compose service behind an `mcp` profile, using the
+  application image and a dedicated MCP entry point. The client launches an
+  attached container for its session over **stdio**; it is not a continuously
+  running HTTP service. Preserve Streamlit startup when the profile is unused,
+  and do not start Ollama merely for MCP retrieval or publish an MCP port.
+- Mount the same configured repository scope read-only for local and managed
+  Git modes, and expose published index data read-only to MCP. Concurrent reads,
+  refreshes and generation cleanup must not expose a partial snapshot or remove
+  a generation in use. Design and test coordination that works with read-only
+  index access, including any locking or lifecycle needs, before implementation.
+- Reuse existing embedding assets without requiring a second download. Verify
+  whether loading works with a read-only cache and how any required writable
+  runtime files are isolated; unavailable assets must produce an explicit error
+  rather than a download during an MCP call. Do not expose Ollama to the host
+  merely to make retrieval work.
 - Document one tested deployment and VS Code configuration during
-  implementation, including startup, shutdown, readiness, missing indexes and
-  troubleshooting. The stdio channel is reserved for MCP messages; diagnostics
-  go to stderr without leaking source content or secrets.
+  implementation, including both repository modes, startup, shutdown,
+  readiness, missing indexes and troubleshooting. Verify Docker Compose and
+  Podman Compose provider behavior, lifecycle and signal handling. Standard
+  output is reserved for MCP messages: container launchers and providers must
+  not write status or progress to that channel; diagnostics go to stderr
+  without leaking source content or secrets. Do not publish a launch command
+  as working until tested with a real client.
 - HTTP transport is a future option, not required for the first version. Any
   HTTP design must specify loopback binding, authentication, browser-origin and
   DNS-rebinding protections, and container port publishing before deployment;
@@ -149,11 +208,12 @@ and advise selecting and verifying a local client/model workflow when local-only
 processing is required. Avoid logging queries, source text or credentials by
 default; disclose metadata and operational logging that remains.
 
-A local MCP process runs with the permissions of its user. Use only configured
-repository and index locations, keep repository mounts read-only, and do not
-treat client tool approvals as a substitute for server-side access controls.
-Any local user or process able to access a server or its data may be able to
-read indexed content; define the transport's access boundary in setup guidance.
+The client-launched container and its launcher have access determined by their
+user, container engine and mounted data. Use only configured repository and
+index locations, keep repository mounts read-only, and do not treat client tool
+approvals as a substitute for server-side access controls. Any local user or
+process able to access a server or its data may be able to read indexed content;
+define the transport's access boundary in setup guidance.
 
 ## Future tools
 
@@ -185,14 +245,20 @@ implied by future file-writing support.
   tool calls, errors and shutdown. Separately perform a manual VS Code smoke
   test and check citation usability; automated protocol tests alone do not
   establish the VS Code experience.
+- Test the optional Compose profile with local and managed repositories,
+  read-only mounts, cached and missing embedding assets, clean stdout, and
+  client disconnect and cancellation. Verify that Streamlit starts unchanged
+  without the profile and that MCP publishes no host port.
 - Re-run relevant existing retrieval, indexing and Streamlit tests to check for
   regressions. Document exact results and any unverified client, model,
   transport or concurrency behavior.
 
 ## Open decisions
 
-- Which supported deployment gives the stdio process safe access to the
-  container-managed index and embedding cache without duplicating downloads?
+- How will read-only index access coordinate with refresh and generation cleanup,
+  and can the embedding cache be read without writable shared state?
+- Which Docker and Podman Compose launchers preserve clean stdio and reliably
+  stop the client-launched service when the client exits?
 - What response-size and concurrency limits are appropriate for representative
   repositories and local hardware?
 - Should an eventual answer tool be exposed separately from search, and which

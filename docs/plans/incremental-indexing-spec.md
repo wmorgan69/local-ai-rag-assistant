@@ -70,6 +70,51 @@ policy. In particular, cached chunks must not bypass checks whose results or
 redaction depend on other files. The index volume remains trusted local state;
 this feature does not authenticate persisted indexes.
 
+### Proposed refresh flow
+
+The chart describes the proposed process, not an implemented feature. Every
+candidate still passes the current scan policy before any cached chunks are
+reused.
+
+```mermaid
+flowchart TD
+    Start["Initial build or explicit refresh"] --> Lock["Acquire existing build lock"]
+    Lock --> Manifest{"Usable, compatible per-file manifest?"}
+    Manifest -->|Yes| Enable["Enable file-chunk reuse"]
+    Manifest -->|No| Full["Use full scan and chunking; report why reuse is unavailable"]
+    Enable --> Candidates["List current candidates using Git, ignore rules and exclusions"]
+    Full --> Candidates
+    Candidates --> More{"More candidates?"}
+    More -->|Yes| Checks["Read each candidate and apply current safety checks"]
+    Checks --> Eligible{"File eligible for indexing?"}
+    Eligible -->|No| Skip["Exclude its prior chunks; retain skipped-file details"]
+    Eligible -->|Yes| Hash["Hash current file bytes"]
+    Hash --> Match{"Same path and hash in usable manifest?"}
+    Match -->|Yes| Reuse["Reuse ordered chunks and source line ranges"]
+    Match -->|No| Split["Chunk current text with current path and source lines"]
+    Skip --> More
+    Reuse --> More
+    Split --> More
+    More -->|No| Snapshot["Assemble deterministic current chunk sequence; enforce full-snapshot limits"]
+    Snapshot --> Redact["Finalize warnings with repository-wide secret redaction"]
+    Redact --> VectorMode{"Vector reuse enabled and prior vectors compatible?"}
+    VectorMode -->|Yes| Vectors["Reuse vectors by chunk text; embed unmatched chunks"]
+    VectorMode -->|No| Embed["Embed all current chunks"]
+    Vectors --> Stage["Write complete FAISS index, metadata and manifest to a new generation"]
+    Embed --> Stage
+    Stage --> Verify{"Writes complete, storage limits met and repository-state checks pass?"}
+    Verify -->|No| Abort["Abort publication; preserve any prior published generation"]
+    Verify -->|Yes| Publish["Publish new generation pointer"]
+    Publish --> Summary["Report completion and per-file counts without sensitive values"]
+```
+
+Deleted paths never enter the current snapshot. Renames count as a removal and
+an addition, although identical chunk text may still reuse vectors.
+`EMBEDDING_REUSE=0` takes the full-embedding path without disabling file-chunk
+reuse. Any build error or interruption aborts publication, not just a failed
+final verification. Repository-state checks retain the race limitations
+described below.
+
 ## Compatibility and failure handling
 
 - Reuse chunks only for the same repository and compatible manifest format,

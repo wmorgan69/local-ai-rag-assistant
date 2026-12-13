@@ -52,6 +52,12 @@ test('built site loads local assets and initializes slide navigation', async () 
   assert.match(await readFile('site/rag-flow.svg', 'utf8'), /Read-only repository/)
   assert.match(await readFile('site/docker-compose.svg', 'utf8'), /private/)
   assert.ok((await readFile('site/ui-desktop.png')).length > 0)
+  for (const asset of ['rag-flow.svg', 'docker-compose.svg']) {
+    assert.deepEqual(await readFile(`site/${asset}`), await readFile(`../../docs/diagrams/${asset}`))
+  }
+  for (const asset of ['ui-desktop.png', 'ui-question-panel.png']) {
+    assert.deepEqual(await readFile(`site/${asset}`), await readFile(`../../docs/screenshots/${asset}`))
+  }
   assert.ok((await readFile('site/ui-question-panel.png')).length > 0)
   assert.doesNotMatch(await readFile('site/theme.css', 'utf8'), /@import|https?:\/\//)
   assert.match(await readFile('site/REVEAL-LICENSE.txt', 'utf8'), /Permission is hereby granted/)
