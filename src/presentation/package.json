@@ -9,7 +9,7 @@
     "test": "node --test tests/*.test.mjs"
   },
   "devDependencies": {
-    "@types/node": "22.20.7",
+    "@types/node": "26.6.12",
     "playwright": "1.66.0",
     "reveal.js": "6.0.2",
     "typescript": "7.0.2"
