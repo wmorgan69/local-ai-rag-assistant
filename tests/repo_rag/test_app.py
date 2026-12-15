@@ -17,12 +17,12 @@ import requests
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from repo_rag.indexing import build_index, index_directory
-from repo_rag.repository import discover_repositories
-from repo_rag.retrieval import NO_CITATION_WARNING
-from repo_rag.scanner import index_is_current, scan_repository
+from repo_core.indexing import build_index, index_directory
+from repo_core.repository import discover_repositories
+from repo_core.retrieval import NO_CITATION_WARNING
+from repo_core.scanner import index_is_current, scan_repository
 
-APP_PATH = Path(__file__).resolve().parents[1] / "src" / "repo_rag" / "app.py"
+APP_PATH = Path(__file__).resolve().parents[2] / "src" / "repo_rag" / "app.py"
 MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 
@@ -43,10 +43,10 @@ def evaluated_response(prompt, answer):
 @pytest.fixture(autouse=True)
 def answer_test_harness(monkeypatch):
     """Keep legacy model stubs while exercising the worker and streaming transport."""
+    import repo_core.indexing as indexing
+    import repo_core.retrieval as retrieval
+    import repo_core.scanner as scanner
     import repo_rag.answer_worker as worker
-    import repo_rag.indexing as indexing
-    import repo_rag.retrieval as retrieval
-    import repo_rag.scanner as scanner
     from repo_rag.ollama_transport import generate
 
     def forward(module, name):
@@ -197,7 +197,7 @@ def model_list(*names):
 
 def test_app_starts_with_moved_entrypoint(repository, tmp_path, monkeypatch, fake_embeddings):
     configure_app(monkeypatch, repository, tmp_path)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     def unavailable(*args, **kwargs):
         raise URLError("model unavailable")
@@ -226,7 +226,7 @@ def test_missing_index_is_built_on_startup_with_progress(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
 
     assert not app.exception
@@ -244,7 +244,7 @@ def test_invalid_embedding_configuration_is_reported(
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setenv(name, "invalid")
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
 
@@ -259,7 +259,7 @@ def test_opt_in_cpu_tuning_is_used_for_missing_embeddings(
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setenv("EMBEDDING_CPU_TUNE", "1")
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     samples = []
 
     @contextmanager
@@ -269,7 +269,7 @@ def test_opt_in_cpu_tuning_is_used_for_missing_embeddings(
         assert enabled
         yield samples.append
 
-    monkeypatch.setattr("repo_rag.cpu_tuning.cpu_tuning_session", tuning)
+    monkeypatch.setattr("repo_core.cpu_tuning.cpu_tuning_session", tuning)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     assert not app.exception
     assert len(samples) == 1
@@ -291,7 +291,7 @@ def test_refresh_can_disable_embedding_reuse(repository, tmp_path, monkeypatch, 
         def embed_query(self, text):
             return fake_embeddings.embed_query(text)
 
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: CountingEmbeddings())
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: CountingEmbeddings())
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     batches.clear()
     button(app, "Build / refresh index").click().run()
@@ -304,7 +304,7 @@ def test_concurrent_sessions_build_missing_index_once(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     class TrackedLock:
         def __init__(self):
@@ -325,7 +325,7 @@ def test_concurrent_sessions_build_missing_index_once(
             self.lock.release()
 
     tracked_lock = TrackedLock()
-    monkeypatch.setattr("repo_rag.indexing.INDEX_BUILD_LOCK", tracked_lock)
+    monkeypatch.setattr("repo_core.indexing.INDEX_BUILD_LOCK", tracked_lock)
     build_started = Event()
     allow_build = Event()
     build_count_lock = Lock()
@@ -340,7 +340,7 @@ def test_concurrent_sessions_build_missing_index_once(
         assert allow_build.wait(timeout=5)
         return real_build_index(*args, **kwargs)
 
-    monkeypatch.setattr("repo_rag.indexing.build_index", blocked_build)
+    monkeypatch.setattr("repo_core.indexing.build_index", blocked_build)
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         first = executor.submit(lambda: AppTest.from_file(str(APP_PATH)).run())
@@ -364,13 +364,13 @@ def test_failed_auto_build_waits_for_explicit_retry(
     def fail_build(*args, **kwargs):
         raise RuntimeError("embedding service unavailable")
 
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", fail_build)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", fail_build)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     assert any("Index build failed" in item.value for item in app.error)
     app.run()
     assert sum("Index build failed" in item.value for item in app.error) == 1
 
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     button(app, "Build / refresh index").click().run()
     assert not app.exception
     assert (tmp_path / "index" / "current").is_file()
@@ -384,15 +384,15 @@ def test_saved_index_loads_without_scan_and_checks_before_answering(
     configure_app(monkeypatch, repository, tmp_path)
     build_index(scan_repository(repository), repository, tmp_path / "index", MODEL, fake_embeddings)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", lambda *args: answer)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.retrieval.answer_question", lambda *args: answer)
     checks = []
 
     def tracked_check(root, metadata):
         checks.append(root)
         return index_is_current(root, metadata)
 
-    monkeypatch.setattr("repo_rag.scanner.index_is_current", tracked_check)
+    monkeypatch.setattr("repo_core.scanner.index_is_current", tracked_check)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     app.run()
     assert not checks
@@ -410,13 +410,13 @@ def test_saved_index_loads_without_scan_and_checks_before_answering(
 
 
 def test_uncited_answer_has_separate_warning(repository, tmp_path, monkeypatch, fake_embeddings):
-    from repo_rag.retrieval import NO_CITATION_WARNING
+    from repo_core.retrieval import NO_CITATION_WARNING
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     monkeypatch.setattr(
-        "repo_rag.retrieval.answer_question",
+        "repo_core.retrieval.answer_question",
         lambda *args: f"Uncited **answer**.\n\n{NO_CITATION_WARNING}",
     )
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
@@ -434,9 +434,9 @@ def test_answer_format_is_specific_to_submitted_search_method(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     monkeypatch.setattr(
-        "repo_rag.retrieval.iterative_search",
+        "repo_core.retrieval.iterative_search",
         fake_iterative_search,
     )
     calls = []
@@ -445,9 +445,9 @@ def test_answer_format_is_specific_to_submitted_search_method(
         calls.append("narrative")
         return "MQTT [1]."
 
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", answer)
+    monkeypatch.setattr("repo_core.retrieval.answer_question", answer)
     monkeypatch.setattr(
-        "repo_rag.retrieval.evaluate_evidence",
+        "repo_core.retrieval.evaluate_evidence",
         lambda *args, **kwargs: calls.append("iterative")
         or ([1], "Telemetry arrives through MQTT [1].", []),
     )
@@ -469,16 +469,16 @@ def test_iterative_empty_evidence_is_labeled_as_status(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     monkeypatch.setattr(
-        "repo_rag.retrieval.iterative_search",
+        "repo_core.retrieval.iterative_search",
         lambda question, candidates, *args, **kwargs: fake_iterative_search(
             question, [] if no_sources else candidates, *args, **kwargs
         ),
     )
     if not no_sources:
         monkeypatch.setattr(
-            "repo_rag.retrieval.evaluate_evidence",
+            "repo_core.retrieval.evaluate_evidence",
             lambda *args, **kwargs: ([], f"Insufficient evidence\n\n{NO_CITATION_WARNING}", []),
         )
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
@@ -496,14 +496,14 @@ def test_iterative_empty_evidence_is_labeled_as_status(
 def test_iterative_explanation_can_report_insufficient(
     repository, tmp_path, monkeypatch, fake_embeddings
 ):
-    from repo_rag.retrieval import NO_CITATION_WARNING
+    from repo_core.retrieval import NO_CITATION_WARNING
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
-    monkeypatch.setattr("repo_rag.retrieval.iterative_search", fake_iterative_search)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.retrieval.iterative_search", fake_iterative_search)
     monkeypatch.setattr(
-        "repo_rag.retrieval.evaluate_evidence",
+        "repo_core.retrieval.evaluate_evidence",
         lambda *args, **kwargs: ([1], f"Insufficient evidence\n\n{NO_CITATION_WARNING}", []),
     )
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
@@ -522,9 +522,9 @@ def test_iterative_uses_schema_constrained_evidence_evaluation(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     monkeypatch.setattr(
-        "repo_rag.retrieval.iterative_search",
+        "repo_core.retrieval.iterative_search",
         fake_iterative_search,
     )
     requests = []
@@ -559,15 +559,15 @@ def test_iterative_uses_schema_constrained_evidence_evaluation(
 def test_search_displays_six_sources_with_nearby_doc_code_mix(
     repository, tmp_path, monkeypatch, fake_embeddings, search_method, all_repositories
 ):
-    from repo_rag.chunking import Chunk
-    from repo_rag.retrieval import Source
+    from repo_core.chunking import Chunk
+    from repo_core.retrieval import Source
 
     if all_repositories:
         configure_multiple(monkeypatch, tmp_path, fake_embeddings)
     else:
         configure_app(monkeypatch, repository, tmp_path)
         monkeypatch.setattr("urllib.request.urlopen", model_ready)
-        monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+        monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     chunks = [Chunk(f"docs/guide{i}.md", 1, 1, f"source {i}") for i in range(5)]
     chunks += [
         Chunk("settings.yaml", 1, 1, "configuration"),
@@ -593,8 +593,8 @@ def test_search_displays_six_sources_with_nearby_doc_code_mix(
         "Keyword": "keyword_search_all" if all_repositories else "keyword_search",
         "Hybrid": "hybrid_search_all" if all_repositories else "hybrid_search",
     }
-    monkeypatch.setattr(f"repo_rag.indexing.{names[search_method]}", retrieve)
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", answer)
+    monkeypatch.setattr(f"repo_core.indexing.{names[search_method]}", retrieve)
+    monkeypatch.setattr("repo_core.retrieval.answer_question", answer)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     selectbox(app, "Search method").select(search_method).run()
     ask(app)
@@ -623,7 +623,7 @@ def test_iterative_only_thinks_during_initial_planning(
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setenv("OLLAMA_MODELS", model)
     monkeypatch.setattr("urllib.request.urlopen", lambda *args, **kwargs: model_list(model))
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     requests = []
 
     class FakeChatOllama:
@@ -642,9 +642,9 @@ def test_iterative_only_thinks_during_initial_planning(
         return candidates[:1]
 
     monkeypatch.setitem(sys.modules, "langchain_ollama", SimpleNamespace(ChatOllama=FakeChatOllama))
-    monkeypatch.setattr("repo_rag.retrieval.iterative_search", iterative)
+    monkeypatch.setattr("repo_core.retrieval.iterative_search", iterative)
     monkeypatch.setattr(
-        "repo_rag.retrieval.answer_question",
+        "repo_core.retrieval.answer_question",
         lambda _question, _sources, generate, **_kwargs: generate("answer"),
     )
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
@@ -667,7 +667,7 @@ def test_iterative_reports_structured_response_truncation(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     class FakeChatOllama:
         def __init__(self, **kwargs):
@@ -681,7 +681,7 @@ def test_iterative_reports_structured_response_truncation(
         pytest.fail("truncated response should not be accepted")
 
     monkeypatch.setitem(sys.modules, "langchain_ollama", SimpleNamespace(ChatOllama=FakeChatOllama))
-    monkeypatch.setattr("repo_rag.retrieval.iterative_search", iterative)
+    monkeypatch.setattr("repo_core.retrieval.iterative_search", iterative)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     selectbox(app, "Search method").select("Iterative").run()
     ask(app)
@@ -693,15 +693,15 @@ def test_iterative_reports_structured_response_truncation(
 def test_iterative_displays_ambiguous_source_as_code(
     repository, tmp_path, monkeypatch, fake_embeddings
 ):
-    from repo_rag.chunking import Chunk
-    from repo_rag.retrieval import Source
+    from repo_core.chunking import Chunk
+    from repo_core.retrieval import Source
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     ambiguous = Source("repo", Chunk("guide.md", 1, 1, 'content" [2] "more'))
     monkeypatch.setattr(
-        "repo_rag.retrieval.iterative_search",
+        "repo_core.retrieval.iterative_search",
         lambda question, candidates, *args, **kwargs: fake_iterative_search(
             question, [ambiguous], *args, **kwargs
         ),
@@ -737,7 +737,7 @@ def test_iterative_progress_is_compact_and_persists(
     else:
         configure_app(monkeypatch, repository, tmp_path)
         monkeypatch.setattr("urllib.request.urlopen", model_ready)
-        monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+        monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     requests = []
 
     class FakeChatOllama:
@@ -761,9 +761,9 @@ def test_iterative_progress_is_compact_and_persists(
         return candidates[:1]
 
     monkeypatch.setitem(sys.modules, "langchain_ollama", SimpleNamespace(ChatOllama=FakeChatOllama))
-    monkeypatch.setattr("repo_rag.retrieval.iterative_search", iterative)
+    monkeypatch.setattr("repo_core.retrieval.iterative_search", iterative)
     monkeypatch.setattr(
-        "repo_rag.retrieval.evaluate_evidence",
+        "repo_core.retrieval.evaluate_evidence",
         lambda *args, **kwargs: ([], f"Insufficient evidence\n\n{NO_CITATION_WARNING}", []),
     )
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
@@ -804,14 +804,14 @@ def test_iterative_progress_is_compact_and_persists(
 def test_iterative_selected_evidence_warns_that_relevance_is_unverified(
     repository, tmp_path, monkeypatch, fake_embeddings
 ):
-    from repo_rag.chunking import Chunk
-    from repo_rag.retrieval import Source
+    from repo_core.chunking import Chunk
+    from repo_core.retrieval import Source
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     monkeypatch.setattr(
-        "repo_rag.retrieval.iterative_search",
+        "repo_core.retrieval.iterative_search",
         lambda question, _candidates, *args, **kwargs: fake_iterative_search(
             question,
             [
@@ -849,12 +849,12 @@ def test_iterative_evidence_is_displayed_literally(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     monkeypatch.setattr(
-        "repo_rag.retrieval.evaluate_evidence", lambda *args, **kwargs: ([1], "Answer [1]", [])
+        "repo_core.retrieval.evaluate_evidence", lambda *args, **kwargs: ([1], "Answer [1]", [])
     )
     monkeypatch.setattr(
-        "repo_rag.retrieval.iterative_search",
+        "repo_core.retrieval.iterative_search",
         fake_iterative_search,
     )
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
@@ -869,13 +869,13 @@ def test_iterative_evidence_is_displayed_literally(
 def test_iterative_displays_all_evidence_and_literal_model_assessments(
     repository, tmp_path, monkeypatch, fake_embeddings
 ):
+    from repo_core.chunking import Chunk
+    from repo_core.retrieval import Source
     from repo_rag.answer_worker import AnswerResult
-    from repo_rag.chunking import Chunk
-    from repo_rag.retrieval import Source
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     unsafe_reason = "<img src=x onerror=alert(1)> **untrusted**"
     unsafe_quote = "<script>alert(1)</script>"
     sources = [
@@ -946,13 +946,13 @@ def test_supporting_evidence_notes_missing_context(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     monkeypatch.setattr(
-        "repo_rag.retrieval.iterative_search",
+        "repo_core.retrieval.iterative_search",
         fake_iterative_search,
     )
     monkeypatch.setattr(
-        "repo_rag.retrieval.evaluate_evidence",
+        "repo_core.retrieval.evaluate_evidence",
         lambda *args, **kwargs: ([1], "Answer [1]", []),
     )
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
@@ -971,7 +971,7 @@ def test_iterative_expands_selected_indexed_chunk_before_explaining(
     (repository / "README.md").write_bytes(text.encode("utf-8"))
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     def iterative(question, candidates, *args, **kwargs):
         middle = [item for item in candidates if item.chunk.path == "README.md"][1]
@@ -981,8 +981,8 @@ def test_iterative_expands_selected_indexed_chunk_before_explaining(
         assert sources[0].chunk.text == "A" * 1100 + "\n" + "B" * 1100 + "\n"
         return [1], "Answer [1]", []
 
-    monkeypatch.setattr("repo_rag.retrieval.iterative_search", iterative)
-    monkeypatch.setattr("repo_rag.retrieval.evaluate_evidence", evaluate)
+    monkeypatch.setattr("repo_core.retrieval.iterative_search", iterative)
+    monkeypatch.setattr("repo_core.retrieval.evaluate_evidence", evaluate)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     selectbox(app, "Search method").select("Iterative").run()
     ask(app)
@@ -1002,8 +1002,8 @@ def test_retrieved_mermaid_source_gets_preview_and_keeps_citation(
     configure_app(monkeypatch, repository, tmp_path)
     build_index(scan_repository(repository), repository, tmp_path / "index", MODEL, fake_embeddings)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", lambda *args: "Flow [1]")
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.retrieval.answer_question", lambda *args: "Flow [1]")
     previews = []
     monkeypatch.setattr("repo_rag.mermaid.render_mermaid_previews", previews.extend)
 
@@ -1031,9 +1031,9 @@ def test_changed_repository_blocks_answer_until_rebuilt(
     def unexpected_query(*args, **kwargs):
         raise AssertionError("A stale index must not be queried")
 
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", unexpected_embeddings)
-    monkeypatch.setattr("repo_rag.indexing.search", unexpected_query)
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", unexpected_query)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", unexpected_embeddings)
+    monkeypatch.setattr("repo_core.indexing.search", unexpected_query)
+    monkeypatch.setattr("repo_core.retrieval.answer_question", unexpected_query)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     (repository / "README.md").write_text("Changed content", encoding="utf-8")
 
@@ -1057,10 +1057,10 @@ def test_empty_question_does_not_scan_or_query(repository, tmp_path, monkeypatch
     def unexpected_work(*args, **kwargs):
         raise AssertionError("An empty question must not scan or query")
 
-    monkeypatch.setattr("repo_rag.scanner.scan_repository", unexpected_work)
-    monkeypatch.setattr("repo_rag.scanner.index_is_current", unexpected_work)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", unexpected_work)
-    monkeypatch.setattr("repo_rag.indexing.search", unexpected_work)
+    monkeypatch.setattr("repo_core.scanner.scan_repository", unexpected_work)
+    monkeypatch.setattr("repo_core.scanner.index_is_current", unexpected_work)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", unexpected_work)
+    monkeypatch.setattr("repo_core.indexing.search", unexpected_work)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     button(app, "Ask").click().run()
 
@@ -1073,14 +1073,14 @@ def test_compact_question_form_preserves_multiline_input(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     questions = []
 
     def answer(question, sources, generate):
         questions.append(question)
         return "Answer [1]"
 
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", answer)
+    monkeypatch.setattr("repo_core.retrieval.answer_question", answer)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     app.text_area[0].set_value("How does telemetry work?\nInclude the transport.")
     button(app, "Ask").click().run()
@@ -1094,7 +1094,7 @@ def test_answer_formats_markdown_without_active_untrusted_content(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     answer = (
         "1. **Telemetry** uses `MQTT` [1].\n\n"
         "![image](https://example.invalid/leak) "
@@ -1102,7 +1102,7 @@ def test_answer_formats_markdown_without_active_untrusted_content(
         '<img src="https://example.invalid/leak" onerror="alert(1)">\n\n'
         "[1]: https://example.invalid/"
     )
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", lambda *args: answer)
+    monkeypatch.setattr("repo_core.retrieval.answer_question", lambda *args: answer)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     app.text_area[0].set_value("How does telemetry work?")
     button(app, "Ask").click().run()
@@ -1132,7 +1132,7 @@ def test_model_failure_shows_error_and_elapsed_timings(
     configure_app(monkeypatch, repository, tmp_path)
     build_index(scan_repository(repository), repository, tmp_path / "index", MODEL, fake_embeddings)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     def failed_model(*args):
         if failure == "ollama":
@@ -1141,7 +1141,7 @@ def test_model_failure_shows_error_and_elapsed_timings(
             raise ResponseError("![untrusted](https://example.invalid/leak)", 404)
         raise RuntimeError("model failed")
 
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", failed_model)
+    monkeypatch.setattr("repo_core.retrieval.answer_question", failed_model)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     app.text_area[0].set_value("How?")
     button(app, "Ask").click().run()
@@ -1162,15 +1162,15 @@ def test_early_failure_shows_skipped_timing_phases(
     configure_app(monkeypatch, repository, tmp_path)
     build_index(scan_repository(repository), repository, tmp_path / "index", MODEL, fake_embeddings)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     def failed(*args, **kwargs):
         raise RuntimeError("phase failed")
 
     if stage == "check":
-        monkeypatch.setattr("repo_rag.scanner.index_is_current", failed)
+        monkeypatch.setattr("repo_core.scanner.index_is_current", failed)
     else:
-        monkeypatch.setattr("repo_rag.indexing.search", failed)
+        monkeypatch.setattr("repo_core.indexing.search", failed)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     app.text_area[0].set_value("How?")
     button(app, "Ask").click().run()
@@ -1193,7 +1193,7 @@ def configure_multiple(monkeypatch, tmp_path, fake_embeddings, *, build=True):
         (path / "README.md").write_text(f"{label} MQTT controller\n", encoding="utf-8")
     configure_app(monkeypatch, root, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     repositories = discover_repositories(root)
     if build:
         for repository in repositories:
@@ -1219,7 +1219,7 @@ def test_stop_discards_late_result_and_waits_for_worker(
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     started, release = Event(), Event()
     calls = []
 
@@ -1258,7 +1258,7 @@ def test_stop_discards_late_result_and_waits_for_worker(
         assert any("waiting for the local worker to finish" in item.value for item in app.info)
         with monkeypatch.context() as blocked:
             blocked.setattr(
-                "repo_rag.indexing.load_index",
+                "repo_core.indexing.load_index",
                 lambda *args, **kwargs: pytest.fail("active rerun must not reload the index"),
             )
             blocked.setattr(
@@ -1301,7 +1301,7 @@ def test_stale_stop_promotes_answer_that_already_finished(
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     started, release = Event(), Event()
 
     def blocked_answer(worker, **kwargs):
@@ -1335,7 +1335,7 @@ def test_prior_answer_and_stopped_request_timings_are_distinguished(
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     calls = []
     started, release = Event(), Event()
 
@@ -1399,7 +1399,7 @@ def test_iterative_stop_stage_remains_visible_without_duplication(
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     started, release = Event(), Event()
     stop_stage = "Iterative search stopped: third-round results were not assessed"
 
@@ -1448,7 +1448,7 @@ def test_stopped_retry_does_not_display_previous_failure(
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     calls = []
     started, release = Event(), Event()
 
@@ -1529,7 +1529,7 @@ def test_start_failure_does_not_relabel_previous_success_timings(
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     def answer(worker, **kwargs):
         result = AnswerResult(answer="Previous answer", timings={"Total": 42.0})
@@ -1564,7 +1564,7 @@ def test_dismiss_first_request_failure_clears_request_details(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     def busy(_worker):
         raise RuntimeError("The assistant is busy.")
@@ -1633,7 +1633,7 @@ def test_active_answer_is_not_promoted_after_scope_or_index_changes(
 def test_worker_capacity_failure_is_reported(repository, tmp_path, monkeypatch, fake_embeddings):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     def busy(_worker):
         raise RuntimeError("The assistant is busy. Wait for another answer to finish.")
@@ -1659,7 +1659,7 @@ def test_partial_worker_start_failure_waits_for_worker(
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     started, release = Event(), Event()
     start = AnswerWorker.start
 
@@ -1728,7 +1728,7 @@ def test_expired_worker_lease_is_reported_as_cancellation(
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     started, release = Event(), Event()
 
     def blocked_answer(worker, **kwargs):
@@ -1775,7 +1775,7 @@ def test_worker_progress_and_cancellation_are_session_local(
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     release = Event()
     started = [Event(), Event()]
     calls = []
@@ -1834,7 +1834,7 @@ def test_unavailable_repository_cancels_the_active_worker(
 
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     started, release = Event(), Event()
 
     def blocked_answer(worker, **kwargs):
@@ -1853,7 +1853,7 @@ def test_unavailable_repository_cancels_the_active_worker(
         def unavailable(*args, **kwargs):
             raise OSError("repository disappeared")
 
-        monkeypatch.setattr("repo_rag.repository.discover_repositories", unavailable)
+        monkeypatch.setattr("repo_core.repository.discover_repositories", unavailable)
         app.run()
         assert job["cancelled"]
         assert any("termination is unconfirmed" in item.value for item in app.info)
@@ -1886,7 +1886,7 @@ def test_worker_loads_shared_embeddings_without_streamlit_context(
         kwargs["get_embeddings"]()
         return AnswerResult(answer="Answer")
 
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", create)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", create)
     monkeypatch.setattr("repo_rag.answer_worker.answer", work)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     ask(app)
@@ -1920,7 +1920,7 @@ def test_all_repositories_checks_every_index_before_search_and_displays_reposito
     repositories = configure_multiple(monkeypatch, tmp_path, fake_embeddings)
     checks = []
     events = []
-    from repo_rag.indexing import search_all
+    from repo_core.indexing import search_all
 
     def check(root, metadata):
         checks.append(root)
@@ -1937,9 +1937,9 @@ def test_all_repositories_checks_every_index_before_search_and_displays_reposito
         events.append("answer")
         return "Both repositories [1]"
 
-    monkeypatch.setattr("repo_rag.scanner.index_is_current", check)
-    monkeypatch.setattr("repo_rag.indexing.search_all", retrieve)
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", answer)
+    monkeypatch.setattr("repo_core.scanner.index_is_current", check)
+    monkeypatch.setattr("repo_core.indexing.search_all", retrieve)
+    monkeypatch.setattr("repo_core.retrieval.answer_question", answer)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     assert not checks
     ask(app)
@@ -1959,9 +1959,9 @@ def test_all_repositories_blocks_partial_answers(tmp_path, monkeypatch, fake_emb
     def unexpected_work(*args, **kwargs):
         raise AssertionError("An incomplete scope must never retrieve or generate")
 
-    monkeypatch.setattr("repo_rag.indexing.search_all", unexpected_work)
-    monkeypatch.setattr("repo_rag.indexing.search", unexpected_work)
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", unexpected_work)
+    monkeypatch.setattr("repo_core.indexing.search_all", unexpected_work)
+    monkeypatch.setattr("repo_core.indexing.search", unexpected_work)
+    monkeypatch.setattr("repo_core.retrieval.answer_question", unexpected_work)
     if failure == "missing":
         (directory / "current").unlink()
     elif failure == "corrupt":
@@ -1973,7 +1973,7 @@ def test_all_repositories_blocks_partial_answers(tmp_path, monkeypatch, fake_emb
                 raise OSError("permission denied")
             return True
 
-        monkeypatch.setattr("repo_rag.scanner.index_is_current", failed_check)
+        monkeypatch.setattr("repo_core.scanner.index_is_current", failed_check)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     if failure in ("stale", "check"):
         (beta.path / "README.md").write_text("Changed content", encoding="utf-8")
@@ -1995,7 +1995,7 @@ def test_repository_build_errors_and_initial_attempts_are_isolated(
     tmp_path, monkeypatch, fake_embeddings
 ):
     repositories = configure_multiple(monkeypatch, tmp_path, fake_embeddings, build=False)
-    from repo_rag.indexing import build_index as real_build
+    from repo_core.indexing import build_index as real_build
 
     attempts = []
 
@@ -2005,7 +2005,7 @@ def test_repository_build_errors_and_initial_attempts_are_isolated(
             raise RuntimeError("alpha embedding failure")
         return real_build(scan, root, *args, **kwargs)
 
-    monkeypatch.setattr("repo_rag.indexing.build_index", fail_alpha)
+    monkeypatch.setattr("repo_core.indexing.build_index", fail_alpha)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     app.selectbox[0].select("alpha").run()
     assert any("alpha embedding failure" in item.value for item in app.error)
@@ -2033,8 +2033,8 @@ def test_unsynced_managed_repository_has_explicit_action_and_blocks_all(
     def unexpected_work(*args, **kwargs):
         raise AssertionError("Unsynced repositories must not be scanned or embedded")
 
-    monkeypatch.setattr("repo_rag.scanner.scan_repository", unexpected_work)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", unexpected_work)
+    monkeypatch.setattr("repo_core.scanner.scan_repository", unexpected_work)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", unexpected_work)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     assert not app.exception
     assert button(app, "Ask").disabled
@@ -2050,10 +2050,15 @@ def test_unsynced_managed_repository_has_explicit_action_and_blocks_all(
 def test_managed_single_repository_keeps_legacy_index_directory(
     repository, tmp_path, monkeypatch, fake_embeddings
 ):
+    url = "https://github.com/example/alpha"
+    subprocess.run(
+        ["git", "-C", str(repository), "remote", "add", "origin", url],
+        check=True,
+    )
     configure_app(monkeypatch, repository, tmp_path)
-    monkeypatch.setenv("REPOSITORY_URL", "https://github.com/example/alpha")
+    monkeypatch.setenv("REPOSITORY_URL", url)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     assert not app.exception
     assert app.selectbox[0].value == "example/alpha"
@@ -2064,7 +2069,7 @@ def test_stale_repository_does_not_block_another_single_repository(
     tmp_path, monkeypatch, fake_embeddings
 ):
     repositories = configure_multiple(monkeypatch, tmp_path, fake_embeddings)
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", lambda *args: "Answer [1]")
+    monkeypatch.setattr("repo_core.retrieval.answer_question", lambda *args: "Answer [1]")
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     (repositories[0].path / "README.md").write_text("Changed MQTT content", encoding="utf-8")
     ask(app)
@@ -2098,9 +2103,13 @@ def test_one_repository_in_managed_list_uses_namespaced_index(
     repository = discover_repositories(root, urls=url)[0]
     repository.path.mkdir()
     subprocess.run(["git", "init", "-q", str(repository.path)], check=True)
+    subprocess.run(
+        ["git", "-C", str(repository.path), "remote", "add", "origin", url],
+        check=True,
+    )
     (repository.path / "README.md").write_text("MQTT controller", encoding="utf-8")
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     assert not app.exception
     assert (index_directory(tmp_path / "index", repository) / "current").is_file()
@@ -2113,7 +2122,7 @@ def test_malformed_model_status_is_reported(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", lambda *args, **kwargs: BytesIO(data))
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     assert not app.exception
     assert any("Invalid model list" in item.value for item in app.text)
@@ -2124,7 +2133,7 @@ def test_answer_survives_switch_with_scope_and_can_be_cleared(
     tmp_path, monkeypatch, fake_embeddings
 ):
     configure_multiple(monkeypatch, tmp_path, fake_embeddings)
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", lambda *args: "Answer [1]")
+    monkeypatch.setattr("repo_core.retrieval.answer_question", lambda *args: "Answer [1]")
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     ask(app)
     app.text_area[0].set_value("A different question").run()
@@ -2139,10 +2148,10 @@ def test_answer_survives_switch_with_scope_and_can_be_cleared(
 
 def test_scope_index_size_limit_blocks_partial_answer(tmp_path, monkeypatch, fake_embeddings):
     repositories = configure_multiple(monkeypatch, tmp_path, fake_embeddings)
-    from repo_rag.indexing import index_storage_size
+    from repo_core.indexing import index_storage_size
 
     size = index_storage_size(index_directory(tmp_path / "index", repositories[0]))
-    monkeypatch.setattr("repo_rag.indexing.MAX_SCOPE_INDEX_BYTES", size)
+    monkeypatch.setattr("repo_core.indexing.MAX_SCOPE_INDEX_BYTES", size)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     assert not app.exception
     assert button(app, "Ask").disabled
@@ -2153,7 +2162,7 @@ def test_skips_remain_visible_after_rerun(repository, tmp_path, monkeypatch, fak
     configure_app(monkeypatch, repository, tmp_path)
     (repository / "binary.md").write_bytes(b"\0")
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     app.run()
     assert not app.exception
@@ -2167,7 +2176,7 @@ def test_sidebar_keeps_index_warnings_above_model_and_details_below(
     configure_app(monkeypatch, repository, tmp_path)
     (repository / "binary.md").write_bytes(b"\0")
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     elements = list(app.sidebar)
 
@@ -2195,7 +2204,7 @@ def test_secret_skips_are_visible_when_no_files_can_be_indexed(
     for path in (repository / "README.md", repository / "module.cs"):
         path.write_text('api_key = "synthetic-value-1234"', encoding="utf-8")
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     app.run()
     assert not app.exception
@@ -2206,7 +2215,7 @@ def test_secret_skips_are_visible_when_no_files_can_be_indexed(
 
 def test_model_recheck_clears_cached_status(repository, tmp_path, monkeypatch, fake_embeddings):
     configure_app(monkeypatch, repository, tmp_path)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     monkeypatch.setattr("urllib.request.urlopen", lambda *args, **kwargs: BytesIO(b"[]"))
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     assert button(app, "Ask").disabled
@@ -2221,7 +2230,7 @@ def test_load_selected_model_refreshes_allocation_only_on_explicit_action(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setenv("OLLAMA_URL", "http://ollama:11434")
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     running = []
     requests_made = []
 
@@ -2263,7 +2272,7 @@ def test_load_disabled_when_selected_model_unavailable(
     repository, tmp_path, monkeypatch, fake_embeddings, model_status_response
 ):
     configure_app(monkeypatch, repository, tmp_path)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     monkeypatch.setattr(
         "urllib.request.urlopen", lambda *args, **kwargs: BytesIO(model_status_response)
     )
@@ -2285,7 +2294,7 @@ def test_model_load_failure_is_visible_and_refreshes_allocation(
     repository, tmp_path, monkeypatch, fake_embeddings, failure, message
 ):
     configure_app(monkeypatch, repository, tmp_path)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     running = []
 
     def ollama_response(url, **kwargs):
@@ -2330,7 +2339,7 @@ def test_current_model_allocation(
     repository, tmp_path, monkeypatch, fake_embeddings, models, expected
 ):
     configure_app(monkeypatch, repository, tmp_path)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     def ollama_response(url, **kwargs):
         if url.endswith("/api/ps"):
@@ -2351,7 +2360,7 @@ def test_allocation_refreshes_after_question_and_on_recheck(
     repository, tmp_path, monkeypatch, fake_embeddings
 ):
     configure_app(monkeypatch, repository, tmp_path)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     models = []
 
     def ollama_response(url, **kwargs):
@@ -2364,7 +2373,7 @@ def test_allocation_refreshes_after_question_and_on_recheck(
         return "Answer [1]"
 
     monkeypatch.setattr("urllib.request.urlopen", ollama_response)
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", answer)
+    monkeypatch.setattr("repo_core.retrieval.answer_question", answer)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     assert any(item.value == "Model allocation (last checked): Not loaded" for item in app.caption)
 
@@ -2382,7 +2391,7 @@ def test_allocation_connection_failure_is_visible_without_blocking_asking(
     repository, tmp_path, monkeypatch, fake_embeddings
 ):
     configure_app(monkeypatch, repository, tmp_path)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     def ollama_response(url, **kwargs):
         if url.endswith("/api/ps"):
@@ -2402,7 +2411,7 @@ def test_invalid_allocation_response_is_reported(
     repository, tmp_path, monkeypatch, fake_embeddings, failure
 ):
     configure_app(monkeypatch, repository, tmp_path)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     def ollama_response(url, **kwargs):
         if url.endswith("/api/ps"):
@@ -2427,7 +2436,7 @@ def test_unset_answer_model_defaults_to_configured_name_and_matches_latest_alias
     monkeypatch.setattr(
         "urllib.request.urlopen", lambda *args, **kwargs: model_list("qwen2.5-coder:latest")
     )
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
 
@@ -2451,7 +2460,7 @@ def test_answer_model_options_follow_configuration_not_installed_models(
             "unconfigured-model:latest",
         ),
     )
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     answer_models = selectbox(app, "Answer model")
@@ -2475,7 +2484,7 @@ def test_missing_configured_model_can_be_replaced_only_by_explicit_selection(
     monkeypatch.setattr(
         "urllib.request.urlopen", lambda *args, **kwargs: model_list("other:latest")
     )
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
 
@@ -2501,7 +2510,7 @@ def test_recheck_keeps_a_removed_model_selected_and_blocks_asking(
         "urllib.request.urlopen",
         lambda *args, **kwargs: model_list("phi4:latest", "qwen2.5-coder:latest"),
     )
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     selectbox(app, "Answer model").select("qwen2.5-coder:latest").run()
@@ -2522,7 +2531,7 @@ def test_switching_answer_model_reuses_the_existing_index(
         "urllib.request.urlopen",
         lambda *args, **kwargs: model_list("phi4:latest", "qwen2.5-coder:latest"),
     )
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     current_index = tmp_path / "index" / "current"
@@ -2531,7 +2540,7 @@ def test_switching_answer_model_reuses_the_existing_index(
     def unexpected_rebuild(*args, **kwargs):
         raise AssertionError("Changing answer model must not rebuild the index")
 
-    monkeypatch.setattr("repo_rag.indexing.build_index", unexpected_rebuild)
+    monkeypatch.setattr("repo_core.indexing.build_index", unexpected_rebuild)
     selectbox(app, "Answer model").select("qwen2.5-coder:latest").run()
 
     assert not app.exception
@@ -2547,10 +2556,10 @@ def test_submitted_model_is_used_for_generation_and_answer_attribution(
         "urllib.request.urlopen",
         lambda *args, **kwargs: model_list("phi4:latest", "qwen2.5-coder:latest"),
     )
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
-    monkeypatch.setattr("repo_rag.indexing.search", lambda *args, **kwargs: [])
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.search", lambda *args, **kwargs: [])
     monkeypatch.setattr(
-        "repo_rag.indexing.hybrid_search",
+        "repo_core.indexing.hybrid_search",
         lambda _index, chunks, _embeddings, _question, **_kwargs: [chunks[0]],
     )
     requests = []
@@ -2600,7 +2609,7 @@ def test_submitted_model_is_used_for_generation_and_answer_attribution(
 
     monkeypatch.setitem(sys.modules, "langchain_ollama", SimpleNamespace(ChatOllama=FakeChatOllama))
     monkeypatch.setattr(
-        "repo_rag.retrieval.answer_question",
+        "repo_core.retrieval.answer_question",
         lambda question, sources, generate, **kwargs: generate("answer"),
     )
 
@@ -2660,7 +2669,7 @@ def test_iterative_ui_first_plan_assesses_candidates(
     else:
         configure_app(monkeypatch, repository, tmp_path)
         monkeypatch.setattr("urllib.request.urlopen", model_ready)
-        monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+        monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     prompts = []
     selection_prompts = []
 
@@ -2720,10 +2729,10 @@ def test_iterative_ui_discloses_question_anchor_search(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", lambda *args, **kwargs: model_list("phi4:latest"))
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
-    monkeypatch.setattr("repo_rag.indexing.search", lambda *args, **kwargs: [])
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.search", lambda *args, **kwargs: [])
     monkeypatch.setattr(
-        "repo_rag.indexing.hybrid_search",
+        "repo_core.indexing.hybrid_search",
         lambda _index, chunks, _embeddings, _question, **_kwargs: [chunks[0]],
     )
 
@@ -2771,10 +2780,10 @@ def test_iterative_ui_reports_contradictory_sufficiency(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", lambda *args, **kwargs: model_list("phi4:latest"))
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
-    monkeypatch.setattr("repo_rag.indexing.search", lambda *args, **kwargs: [])
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.search", lambda *args, **kwargs: [])
     monkeypatch.setattr(
-        "repo_rag.indexing.hybrid_search",
+        "repo_core.indexing.hybrid_search",
         lambda _index, chunks, _embeddings, _question, **_kwargs: [chunks[0]],
     )
     responses = iter(
@@ -2819,10 +2828,10 @@ def test_iterative_ui_replaces_resolved_model_gaps(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", lambda *args, **kwargs: model_list("phi4:latest"))
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
-    monkeypatch.setattr("repo_rag.indexing.search", lambda *args, **kwargs: [])
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.search", lambda *args, **kwargs: [])
     monkeypatch.setattr(
-        "repo_rag.indexing.hybrid_search",
+        "repo_core.indexing.hybrid_search",
         lambda _index, chunks, _embeddings, _question, **_kwargs: [],
     )
     responses = iter(
@@ -2887,8 +2896,8 @@ def test_iterative_scope_limit_precedes_bootstrap_and_marks_previous_answer(
     else:
         configure_app(monkeypatch, repository, tmp_path)
         monkeypatch.setattr("urllib.request.urlopen", model_ready)
-        monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", lambda *args: "Answer [1]")
+        monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.retrieval.answer_question", lambda *args: "Answer [1]")
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     ask(app)
     assert any("Answer [1]" in item.value for item in app.get("html"))
@@ -2896,21 +2905,21 @@ def test_iterative_scope_limit_precedes_bootstrap_and_marks_previous_answer(
     def unexpected_bootstrap(*_args, **_kwargs):
         pytest.fail("The scope limit must be checked before Hybrid bootstrap")
 
-    monkeypatch.setattr("repo_rag.indexing.hybrid_search", unexpected_bootstrap)
-    monkeypatch.setattr("repo_rag.indexing.hybrid_search_all", unexpected_bootstrap)
-    monkeypatch.setattr("repo_rag.retrieval.MAX_ITERATIVE_SCOPE_CHUNKS", 1)
+    monkeypatch.setattr("repo_core.indexing.hybrid_search", unexpected_bootstrap)
+    monkeypatch.setattr("repo_core.indexing.hybrid_search_all", unexpected_bootstrap)
+    monkeypatch.setattr("repo_core.retrieval.MAX_ITERATIVE_SCOPE_CHUNKS", 1)
     selectbox(app, "Search method").select("Iterative").run()
     ask(app)
     assert not app.exception
     assert any("scope limit" in item.value for item in app.text)
     assert any("Previous answer; the latest request failed" in w.value for w in app.warning)
-    monkeypatch.setattr("repo_rag.retrieval.MAX_ITERATIVE_SCOPE_CHUNKS", 10_000)
+    monkeypatch.setattr("repo_core.retrieval.MAX_ITERATIVE_SCOPE_CHUNKS", 10_000)
 
     def failed_bootstrap(*_args, **_kwargs):
         raise RuntimeError("new bootstrap failure")
 
-    monkeypatch.setattr("repo_rag.indexing.hybrid_search", failed_bootstrap)
-    monkeypatch.setattr("repo_rag.indexing.hybrid_search_all", failed_bootstrap)
+    monkeypatch.setattr("repo_core.indexing.hybrid_search", failed_bootstrap)
+    monkeypatch.setattr("repo_core.indexing.hybrid_search_all", failed_bootstrap)
     ask(app)
     assert any("new bootstrap failure" in item.value for item in app.text)
     selectbox(app, "Search method").select("Semantic").run()
@@ -2925,17 +2934,17 @@ def test_iterative_deadline_after_bootstrap_prevents_planning(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
     now = [0.0]
-    monkeypatch.setattr("repo_rag.retrieval.monotonic", lambda: now[0])
+    monkeypatch.setattr("repo_core.retrieval.monotonic", lambda: now[0])
 
     def slow_bootstrap(_index, chunks, _embeddings, _question, **_kwargs):
         now[0] = 121.0
         return [chunks[0]]
 
-    monkeypatch.setattr("repo_rag.indexing.hybrid_search", slow_bootstrap)
+    monkeypatch.setattr("repo_core.indexing.hybrid_search", slow_bootstrap)
     monkeypatch.setattr(
-        "repo_rag.retrieval.answer_question",
+        "repo_core.retrieval.answer_question",
         lambda *_args: pytest.fail("A timed-out bootstrap must not generate an answer"),
     )
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
@@ -2955,11 +2964,11 @@ def test_iterative_deadline_before_bootstrap_prevents_call(
     else:
         configure_app(monkeypatch, repository, tmp_path)
         monkeypatch.setattr("urllib.request.urlopen", model_ready)
-        monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
-    from repo_rag.retrieval import IterativeSearchBudget
+        monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
+    from repo_core.retrieval import IterativeSearchBudget
 
     now = [0.0]
-    monkeypatch.setattr("repo_rag.retrieval.monotonic", lambda: now[0])
+    monkeypatch.setattr("repo_core.retrieval.monotonic", lambda: now[0])
     original_check_scope = IterativeSearchBudget.check_scope
 
     def slow_check_scope(self, sources):
@@ -2970,8 +2979,8 @@ def test_iterative_deadline_before_bootstrap_prevents_call(
         pytest.fail("Bootstrap must not start after the deadline")
 
     monkeypatch.setattr(IterativeSearchBudget, "check_scope", slow_check_scope)
-    monkeypatch.setattr("repo_rag.indexing.hybrid_search", unexpected_bootstrap)
-    monkeypatch.setattr("repo_rag.indexing.hybrid_search_all", unexpected_bootstrap)
+    monkeypatch.setattr("repo_core.indexing.hybrid_search", unexpected_bootstrap)
+    monkeypatch.setattr("repo_core.indexing.hybrid_search_all", unexpected_bootstrap)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     selectbox(app, "Search method").select("Iterative").run()
     ask(app)
@@ -2984,15 +2993,15 @@ def test_previous_answer_is_marked_after_non_iterative_failure(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", lambda *args: "Answer [1]")
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.retrieval.answer_question", lambda *args: "Answer [1]")
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     ask(app)
 
     def failed(*_args, **_kwargs):
         raise RuntimeError("semantic failure")
 
-    monkeypatch.setattr("repo_rag.indexing.search", failed)
+    monkeypatch.setattr("repo_core.indexing.search", failed)
     ask(app)
     app.run()
     assert any("Previous answer; the latest request failed" in w.value for w in app.warning)
@@ -3007,12 +3016,12 @@ def test_first_failed_search_remains_visible_after_rerun(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     def failed(*_args, **_kwargs):
         raise RuntimeError("first search failure")
 
-    monkeypatch.setattr("repo_rag.indexing.search", failed)
+    monkeypatch.setattr("repo_core.indexing.search", failed)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     ask(app)
     assert sum("Could not answer" in item.value for item in app.error) == 1
@@ -3030,7 +3039,7 @@ def test_failed_search_scope_and_timing_remain_identified_after_scope_change(
     def failed(*_args, **_kwargs):
         raise RuntimeError("scope failure")
 
-    monkeypatch.setattr("repo_rag.indexing.search", failed)
+    monkeypatch.setattr("repo_core.indexing.search", failed)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     app.selectbox[0].select("alpha").run()
     ask(app)
@@ -3045,8 +3054,8 @@ def test_stale_index_replaces_previous_failure_reason(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", model_ready)
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
-    monkeypatch.setattr("repo_rag.retrieval.answer_question", lambda *args: "Answer [1]")
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.retrieval.answer_question", lambda *args: "Answer [1]")
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     ask(app)
     app.session_state["last_search_failure"] = "older failure"
@@ -3065,7 +3074,7 @@ def test_empty_installed_model_list_disables_asking(
 ):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.setattr("urllib.request.urlopen", lambda *args, **kwargs: model_list())
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
 
@@ -3086,7 +3095,7 @@ def test_answer_model_selection_is_session_local(
         "urllib.request.urlopen",
         lambda *args, **kwargs: model_list("phi4:latest", "qwen2.5-coder:latest"),
     )
-    monkeypatch.setattr("repo_rag.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     first = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     second = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
@@ -3099,7 +3108,7 @@ def test_answer_model_selection_is_session_local(
 
 def test_app_pins_generation_during_size_and_load(tmp_path, monkeypatch, fake_embeddings):
     repositories = configure_multiple(monkeypatch, tmp_path, fake_embeddings)
-    from repo_rag.indexing import index_generation, index_storage_size, load_index
+    from repo_core.indexing import index_generation, index_storage_size, load_index
 
     switched = []
     loaded = []
@@ -3115,17 +3124,18 @@ def test_app_pins_generation_during_size_and_load(tmp_path, monkeypatch, fake_em
                 MODEL,
                 fake_embeddings,
                 reuse_embeddings=False,
+                repository_identity=repo.identity,
             )
             assert index_generation(directory) != generation
             switched.append(generation)
         return size
 
-    def track_load(directory, root, model, generation=None):
+    def track_load(directory, root, model, generation=None, repository_identity=None):
         loaded.append(generation)
-        return load_index(directory, root, model, generation)
+        return load_index(directory, root, model, generation, repository_identity)
 
-    monkeypatch.setattr("repo_rag.indexing.index_storage_size", switch_after_size)
-    monkeypatch.setattr("repo_rag.indexing.load_index", track_load)
+    monkeypatch.setattr("repo_core.indexing.index_storage_size", switch_after_size)
+    monkeypatch.setattr("repo_core.indexing.load_index", track_load)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     assert not app.exception
     assert switched[0] == loaded[0]

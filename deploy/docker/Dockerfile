@@ -17,10 +17,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY requirements.txt .
+COPY requirements-core.txt requirements-streamlit.txt ./
 RUN pip install --no-cache-dir torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu \
-    && pip install --no-cache-dir -r requirements.txt
-COPY src ./src
+    && pip install --no-cache-dir -r requirements-streamlit.txt
+COPY src/repo_core ./src/repo_core
+COPY src/repo_rag ./src/repo_rag
 COPY --from=mermaid-assets /app/src/repo_rag/static/mermaid.min.js ./src/repo_rag/static/mermaid.min.js
 COPY .streamlit/config.toml ./.streamlit/config.toml
 

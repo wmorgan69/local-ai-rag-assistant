@@ -1,7 +1,7 @@
 import pytest
 
-from repo_rag.chunking import Chunk, expand_chunk_lines, split_file
-from repo_rag.scanner import SourceFile
+from repo_core.chunking import Chunk, expand_chunk_lines, split_file
+from repo_core.scanner import SourceFile
 
 
 def test_overlap_and_line_ranges():

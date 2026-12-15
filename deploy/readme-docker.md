@@ -267,13 +267,18 @@ bash deploy/docker-dev-start.sh --podman
 
 # Podman, NVIDIA, managed clone (sync the clone first as documented).
 bash deploy/docker-dev-start.sh --podman --git --gpu
+
+# Also build the MCP image without starting an MCP container.
+bash deploy/docker-dev-start.sh --podman --git --build-mcp
 ```
 
 Use `--gpu` without `--podman` for Docker's NVIDIA override. Omitting `--gpu`
 selects CPU configuration; a requested but unavailable GPU fails explicitly.
 The helper checks the configured answer model and optional additional models,
 pulling missing models with progress; it does not automatically sync a managed
-clone. Keep the same engine, connection and
+clone. The optional `--build-mcp` builds the MCP image before startup; the MCP
+client launches its container separately. It cannot be combined with
+`--setup-gpu`. Keep the same engine, connection and
 Compose overrides for later commands.
 The UI binds only to `127.0.0.1`; Ollama has no published host port.
 

@@ -1,7 +1,8 @@
 # MCP integration specification
 
-**Status:** Proposed; not implemented or verified. Tool names, schemas and
-deployment choices below are a design for future work, not available commands.
+**Status:** First-version read-only tools implemented. Compose syntax and
+container/provider/real-client validation are incomplete; see
+[deployment status](../deployment.md#mcp-retrieval).
 
 ## Goal
 
@@ -15,6 +16,26 @@ coding agent or an OpenAI-compatible model API. The client decides how to use
 the evidence and which model generates its answer. VS Code's own editing tools
 can make workspace changes, subject to that client's permissions and approvals.
 
+The implementation adds `list_repositories` and `search_repositories` as
+stdio tools in `src/repo_mcp/server.py`. `src/repo_core` is the shared library
+for discovery, indexing, snapshots, freshness and retrieval. The independent
+adapters are `src/repo_rag` (Streamlit) and `src/repo_mcp` (MCP); neither
+imports the other. They use separate images and dependency files with the same
+pinned `requirements-core.txt`, in one application repository rather than a
+separately distributed MCP package. The MCP boundary applies read-only
+restrictions. The bounded implementation uses one concurrent MCP operation, a
+120-second cooperative deadline, a 256 MB aggregate index-scope limit and a
+64 KB serialized result limit. Retrieval returns at most six sources and
+retains the existing source-mix policy. Synchronous filesystem, FAISS and
+embedding operations cannot be interrupted mid-call. Index generations are
+immutable and are not automatically deleted, so the server pins a generation
+before loading it while refresh publishes a new pointer. MCP embeddings
+require locally cached assets and explicitly disable downloads. A Windows
+Podman managed-Git smoke test verified MCP startup, discovery and listing. A
+separate VS Code Copilot test searched an isolated synthetic repository through
+the Podman image, but its generated relative source link did not resolve from
+the parent workspace.
+
 See the [search modes specification](search-modes-spec.md) for existing
 retrieval behavior and the [deployment guide](../deployment.md) for the
 current local setup.
@@ -25,7 +46,7 @@ current local setup.
 sequenceDiagram
     actor User
     participant Client as VS Code or other MCP client
-    participant Server as Proposed MCP server
+    participant Server as MCP server
     participant Index as Published repository indexes
     User->>Client: Ask a question
     Client->>Server: list_repositories
@@ -118,11 +139,12 @@ must produce explicit MCP errors with actionable messages, not empty results
 or fallback search modes. Handle cancellation and timeouts explicitly; an
 in-progress synchronous operation may not stop immediately.
 
-## Architecture and deployment
+## Implemented architecture and deployment
 
-The proposed deployment extends the current local Compose architecture with an
-optional, client-launched MCP service. It is not yet a working service or
-tested VS Code configuration.
+The local Compose architecture provides an optional, client-launched MCP
+service. Podman startup and discovery were smoke-tested. A separate direct
+Podman launch from VS Code returned synthetic evidence; Compose launch from
+VS Code and reliable source-link mapping remain unverified.
 
 ```mermaid
 flowchart LR
@@ -131,8 +153,8 @@ flowchart LR
     Repo["Git repository<br/>local mount or managed clone"]
 
     subgraph Compose["LOCAL DOCKER / PODMAN COMPOSE"]
-        App["Streamlit app<br/>scan, embed, retrieve and answer"]
-        MCP["Proposed MCP service<br/>optional mcp profile<br/>retrieve evidence only"]
+        App["Streamlit image<br/>repo_core + repo_rag"]
+        MCP["MCP image<br/>repo_core + repo_mcp<br/>optional mcp profile"]
         Ollama["Ollama<br/>no host-published API"]
         Index["Persistent index data<br/>published FAISS generations"]
         Cache["Persistent embedding model cache"]
@@ -152,42 +174,48 @@ flowchart LR
     Repo -->|"Read-only mount"| MCP
 ```
 
-The app and MCP service are intended to use the same application image and
-configured repository scope. The diagram does not imply a new shared HTTP API,
-an MCP-to-Ollama connection, or that a model is loaded automatically. The
-client chooses how to generate answers and may send returned evidence to a
+The Streamlit and MCP adapters use separate images and dependency files, but
+share the `repo_core` implementation and pinned `requirements-core.txt`.
+Neither adapter depends on the other. They use the same configured repository
+scope and published index volumes. The diagram does not imply a new shared
+HTTP API, an MCP-to-Ollama connection, or that a model is loaded automatically.
+The client chooses how to generate answers and may send returned evidence to a
 cloud model.
 
-- Add a thin MCP adapter around shared repository discovery, index validation
-  and retrieval services. Extract shared orchestration from the Streamlit path
-  if needed instead of driving the UI or duplicating its safety checks.
-- Add an optional `mcp` Compose service behind an `mcp` profile, using the
-  application image and a dedicated MCP entry point. The client launches an
-  attached container for its session over **stdio**; it is not a continuously
+- Keep Streamlit and MCP as separate adapters over shared `repo_core`
+  discovery, indexing, validation, contracts and retrieval modules. Neither
+  adapter imports the other, and each enforces its own boundary. Tests follow
+  the package split in `tests/repo_core`, `tests/repo_rag` and
+  `tests/repo_mcp`.
+- Add an optional `mcp` Compose service behind an `mcp` profile, using its
+  own image with the same pinned shared-core dependencies and a dedicated MCP
+  entry point. The client launches an attached container for its session over **stdio**; it is not a continuously
   running HTTP service. Preserve Streamlit startup when the profile is unused,
   and do not start Ollama merely for MCP retrieval or publish an MCP port.
 - Mount the same configured repository scope read-only for local and managed
-  Git modes, and expose published index data read-only to MCP. Concurrent reads,
-  refreshes and generation cleanup must not expose a partial snapshot or remove
-  a generation in use. Design and test coordination that works with read-only
-  index access, including any locking or lifecycle needs, before implementation.
-- Reuse existing embedding assets without requiring a second download. Verify
-  whether loading works with a read-only cache and how any required writable
-  runtime files are isolated; unavailable assets must produce an explicit error
-  rather than a download during an MCP call. Do not expose Ollama to the host
-  merely to make retrieval work.
-- Document one tested deployment and VS Code configuration during
-  implementation, including both repository modes, startup, shutdown,
-  readiness, missing indexes and troubleshooting. Verify Docker Compose and
-  Podman Compose provider behavior, lifecycle and signal handling. Standard
-  output is reserved for MCP messages: container launchers and providers must
-  not write status or progress to that channel; diagnostics go to stderr
-  without leaking source content or secrets. Do not publish a launch command
-  as working until tested with a real client.
-- HTTP transport is a future option, not required for the first version. Any
-  HTTP design must specify loopback binding, authentication, browser-origin and
-  DNS-rebinding protections, and container port publishing before deployment;
-  loopback alone is not an authentication mechanism.
+  Git modes, and expose published index data read-only to MCP. The shared
+  snapshot helper pins the published generation; atomic publication of a new
+  pointer does not remove an existing generation, and automatic cleanup is not
+  implemented. Manually deleting a generation while it may be read is
+  unsupported. This filesystem lifecycle has unit coverage, but containerized
+  concurrent refresh/read behavior has not been runtime-tested.
+- Reuse existing embedding assets without requiring a second download.
+  `local_files_only=True` and offline mode prevent MCP-triggered downloads;
+  unavailable assets produce an explicit error. The container uses an isolated
+  writable `/tmp` while the configured cache mount is read-only. Actual
+  read-only-cache loading still needs container runtime verification. Do not
+  expose Ollama to the host merely to make retrieval work.
+- Document local and managed repository configuration, startup, shutdown,
+  readiness, missing indexes and troubleshooting. A managed-Git Podman Compose
+  smoke test completed stdio initialization, discovery and repository listing;
+  broader provider lifecycle, signal handling and a VS Code Compose launch
+  remain unverified. A separate VS Code client test used a directly launched
+  Podman image, but its generated link did not resolve from a parent workspace.
+  Standard output is reserved for MCP messages; the server does not print
+  application status or progress there.
+- HTTP transport is a future option, not required for the first version. The
+  [HTTP transport specification](mcp-http-transport-spec.md) describes the
+  proposed boundaries and open decisions; loopback alone is not authentication.
 - Pin any new dependencies and preserve the existing Streamlit behavior.
   Initial downloads may require network access, and local availability of
   cached embeddings must be verified rather than assumed.
@@ -253,13 +281,16 @@ implied by future file-writing support.
   regressions. Document exact results and any unverified client, model,
   transport or concurrency behavior.
 
-## Open decisions
+## Open decisions and unverified behavior
 
-- How will read-only index access coordinate with refresh and generation cleanup,
-  and can the embedding cache be read without writable shared state?
+- How will generation cleanup be coordinated if automatic deletion is added?
+  The current application retains generations and the MCP server pins its
+  selected immutable generation; containerized read-only-cache operation still
+  needs runtime validation.
 - Which Docker and Podman Compose launchers preserve clean stdio and reliably
   stop the client-launched service when the client exits?
-- What response-size and concurrency limits are appropriate for representative
-  repositories and local hardware?
+- Are the selected 64 KB response, one-operation concurrency, 120-second
+  cooperative timeout and 256 MB index-scope limits appropriate for
+  representative repositories and hardware?
 - Should an eventual answer tool be exposed separately from search, and which
   client workflows actually need it?

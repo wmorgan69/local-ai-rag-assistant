@@ -2,7 +2,7 @@
 
 from dataclasses import asdict, dataclass
 
-from repo_rag.scanner import SourceFile
+from repo_core.scanner import SourceFile
 
 DEFAULT_CHUNK_OVERLAP = 200
 

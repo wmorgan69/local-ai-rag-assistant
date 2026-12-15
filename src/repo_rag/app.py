@@ -3,7 +3,7 @@
 import json
 import os
 from http.client import HTTPException
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from threading import Lock
 from time import perf_counter
 from urllib.error import URLError
@@ -14,27 +14,25 @@ import requests
 import streamlit as st
 from markdown_it import MarkdownIt
 
-from repo_rag.answer_worker import AnswerWorker
-from repo_rag.answer_worker import answer as run_answer
-from repo_rag.cpu_tuning import SynchronizedEmbeddings, cpu_tuning_session
-from repo_rag.indexing import (
+from repo_core.cpu_tuning import SynchronizedEmbeddings, cpu_tuning_session
+from repo_core.indexing import (
     INDEX_BUILD_LOCK,
     MAX_SCOPE_INDEX_BYTES,
     build_index,
     create_embeddings,
     index_directory,
     index_generation,
-    index_storage_size,
-    load_index,
 )
-from repo_rag.mermaid import DiagramPreview, extract_mermaid_blocks, render_mermaid_previews
-from repo_rag.repository import discover_repositories
-from repo_rag.retrieval import (
+from repo_core.retrieval import (
     MAX_QUESTION_CHARS,
     NO_CITATION_WARNING,
     separate_citation_warning,
 )
-from repo_rag.scanner import index_is_current, scan_repository
+from repo_core.scanner import index_is_current, scan_repository
+from repo_core.services import load_repository_snapshot, repository_scope
+from repo_rag.answer_worker import AnswerWorker
+from repo_rag.answer_worker import answer as run_answer
+from repo_rag.mermaid import DiagramPreview, extract_mermaid_blocks, render_mermaid_previews
 
 REPOSITORY = Path(os.environ.get("REPOSITORY_ROOT", "/repository"))
 REPOSITORY_LABEL = os.environ.get("REPOSITORY_LABEL", str(REPOSITORY))
@@ -331,8 +329,11 @@ def stop_unavailable_scope():
 
 
 try:
-    repositories = discover_repositories(
-        REPOSITORY, single_url=REPOSITORY_URL, urls=REPOSITORY_URLS
+    repositories, legacy, display_labels = repository_scope(
+        REPOSITORY,
+        single_url=REPOSITORY_URL,
+        urls=REPOSITORY_URLS,
+        configured_label=REPOSITORY_LABEL,
     )
 except (OSError, ValueError) as exc:
     stop_unavailable_scope()
@@ -345,17 +346,7 @@ if not repositories:
     )
     st.stop()
 
-legacy = (
-    not REPOSITORY_URLS and len(repositories) == 1 and repositories[0].path == REPOSITORY.absolute()
-)
-labels = {}
-for repository in repositories:
-    label = repository.label
-    if legacy and not MANAGED_REPOSITORY:
-        label = PureWindowsPath(REPOSITORY_LABEL).name.removesuffix(".git") or REPOSITORY_LABEL
-    if label == "All repositories" or label in labels:
-        label = f"{label} ({repository.identity})"
-    labels[label] = repository
+labels = {display_labels[repository.identity]: repository for repository in repositories}
 options = (["All repositories"] if len(repositories) > 1 else []) + list(labels)
 
 with st.sidebar:
@@ -566,6 +557,7 @@ if should_build_index:
                         on_progress=report_progress,
                         tune_embeddings=tune_embeddings,
                         reuse_embeddings=reuse_embeddings,
+                        repository_identity=selected.identity,
                     )
                 progress.progress(100, text="Index ready.")
                 state.pop("stale_index_created_at", None)
@@ -640,17 +632,16 @@ with index_status:
                     continue
                 _, index, chunks, metadata = cached[0]
             else:
-                size = index_storage_size(directory, generation)
-                if loaded_bytes + size > MAX_SCOPE_INDEX_BYTES:
-                    st.error(
-                        f"{repository.label}: The selected scope exceeds the index size limit. "
-                        "Select fewer repositories or reduce indexed data and rebuild."
-                    )
-                    continue
-                index, chunks, metadata = load_index(
-                    directory, repository.path, EMBEDDING_MODEL, generation=generation
+                snapshot = load_repository_snapshot(
+                    repository,
+                    INDEX_DIR,
+                    EMBEDDING_MODEL,
+                    legacy=legacy,
+                    generation=generation,
+                    remaining_scope_bytes=MAX_SCOPE_INDEX_BYTES - loaded_bytes,
                 )
-                loaded_bytes += size
+                index, chunks, metadata = snapshot.index, snapshot.chunks, snapshot.metadata
+                loaded_bytes += snapshot.size_bytes
             if state.get("stale_index_created_at") == metadata["created_at"]:
                 index_is_stale = True
                 st.warning(

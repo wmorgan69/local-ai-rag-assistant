@@ -10,6 +10,7 @@ import subprocess
 import threading
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote, unquote_plus
 
 EXTENSIONS = {
     ".cs",
@@ -58,11 +59,16 @@ EXCLUDED_FILES = {
 }
 MAX_FILE_BYTES = 1_000_000
 MAX_REPOSITORY_FILES = 20_000
-MAX_REPOSITORY_BYTES = 50_000_000
+MAX_SCANNED_BYTES = 50_000_000
 MAX_GIT_LIST_BYTES = 16_000_000
 MAX_GIT_LIST_PATHS = 100_000
-MAX_REDACTION_VALUES = 100
-SCAN_POLICY_VERSION = 3
+MAX_SUSPECTED_SECRET_VALUES = 100
+SCAN_POLICY_VERSION = 12
+
+_SECRET_ASSIGNMENT_NAMES = (
+    r"(?:password|passwd|api[_-]?key|secret(?:[_-]?(?:key|token))?"
+    r"|client[_-]?secret|access[_-]?token|refresh[_-]?token|id[_-]?token)\b"
+)
 
 _SECRET_PATTERNS = (
     re.compile(r"(?P<value>-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----)"),
@@ -70,14 +76,53 @@ _SECRET_PATTERNS = (
     re.compile(r"\b(?P<value>(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,255})\b"),
     re.compile(r"\b(?P<value>github_pat_[A-Za-z0-9_]{20,255})\b"),
     re.compile(
-        r"""(?i)\b(?:password|passwd|api[_-]?key|secret[_-]?key|access[_-]?token)"""
+        rf"""(?i)\b{_SECRET_ASSIGNMENT_NAMES}"""
         r"""[ \t]*["']?[ \t]*[:=][ \t]*["'](?P<value>[A-Za-z0-9_+/=.-]{12,})["']"""
     ),
 )
+_UNQUOTED_SECRET_PATTERN = re.compile(
+    rf"""(?i)\b{_SECRET_ASSIGNMENT_NAMES}"""
+    r"""[ \t]*["']?[ \t]*[:=][ \t]*(?P<value>[A-Za-z0-9][A-Za-z0-9_+/=.-]{19,})"""
+    r"""(?=[ \t]*(?:[,#}\r\n]|$))"""
+)
+_REQUIREMENTS_QUERY_PARAMETER_PATTERN = re.compile(
+    r"""[?&](?P<name>[^=&#\s"'<>]+)=(?P<value>[^&#\s"'<>]+)"""
+)
+_REQUIREMENTS_USERINFO_PATTERN = re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://(?P<userinfo>[^/@\s]+)@")
+_REQUIREMENTS_SECRET_PARAMETER_NAMES = frozenset(
+    {
+        "access_token",
+        "api_key",
+        "apikey",
+        "auth",
+        "auth_token",
+        "authorization",
+        "client_secret",
+        "credential",
+        "credentials",
+        "id_token",
+        "key",
+        "oauth_token",
+        "password",
+        "passwd",
+        "private_key",
+        "private_token",
+        "refresh_token",
+        "secret",
+        "secret_key",
+        "session_token",
+        "sig",
+        "signature",
+        "token",
+        "x_amz_credential",
+        "x_amz_security_token",
+        "x_amz_signature",
+        "x_goog_signature",
+    }
+)
 _REQUIREMENTS_SECRET_PATTERNS = (
-    re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://(?:[^/@\s:]+:)?(?P<value>[^/@\s]+)@"),
-    re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://[^\s?#]+\?(?P<value>[^&#\s]+)"),
-    re.compile(r"[?&][^=&#\s]+=(?P<value>[^&#\s]+)"),
+    _REQUIREMENTS_USERINFO_PATTERN,
+    _REQUIREMENTS_QUERY_PARAMETER_PATTERN,
 )
 
 
@@ -113,9 +158,15 @@ def _git(root: Path, *args: str, max_output: int | None = None) -> bytes:
         ]
         if max_output is None:
             return subprocess.run(
-                command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                command,
+                check=True,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
             ).stdout
-        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        with subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        ) as process:
             assert process.stdout is not None and process.stderr is not None
             errors = bytearray()
 
@@ -158,6 +209,61 @@ def _excluded(path: Path) -> bool:
         or name.startswith(".env.")
         or name.endswith((".pem", ".key", ".p12", ".pfx"))
     )
+
+
+def _looks_like_unquoted_secret(value: str) -> bool:
+    """Catch long mixed-character credentials while leaving short placeholders alone."""
+    character_classes = (
+        any(character.islower() for character in value),
+        any(character.isupper() for character in value),
+        any(character.isdigit() for character in value),
+        any(not character.isalnum() for character in value),
+    )
+    class_count = sum(character_classes)
+    return class_count >= 3 or (len(value) >= 32 and class_count >= 2)
+
+
+def _secret_values(text: str, patterns: tuple[re.Pattern, ...]) -> set[str]:
+    values = set()
+
+    def add_value(value: str) -> None:
+        if value:
+            values.add(value)
+        if len(values) > MAX_SUSPECTED_SECRET_VALUES:
+            raise ValueError("Repository contains too many suspected secrets; refusing to index.")
+
+    for pattern in patterns:
+        for match in pattern.finditer(text):
+            if pattern is _REQUIREMENTS_USERINFO_PATTERN:
+                raw_components = match.group("userinfo").split(":", 1)
+                decoded_components = [unquote(component) for component in raw_components]
+                if any(len(component) < 12 for component in decoded_components):
+                    raise ValueError(
+                        "URL user-info value is too short for safe filtering; refusing to index."
+                    )
+                for raw_component, decoded_component in zip(raw_components, decoded_components):
+                    if len(decoded_component) >= 12:
+                        add_value(decoded_component)
+                        add_value(raw_component)
+                continue
+            value = match.group("value")
+            if pattern is _REQUIREMENTS_QUERY_PARAMETER_PATTERN:
+                parameter = unquote_plus(match.group("name")).casefold().replace("-", "_")
+                decoded_value = unquote_plus(value)
+                if parameter not in _REQUIREMENTS_SECRET_PARAMETER_NAMES:
+                    continue
+                if len(decoded_value) < 12:
+                    raise ValueError(
+                        "URL credential value is too short for safe filtering; refusing to index."
+                    )
+                add_value(decoded_value)
+                if decoded_value != value:
+                    add_value(value)
+                continue
+            if pattern is _UNQUOTED_SECRET_PATTERN and not _looks_like_unquoted_secret(value):
+                continue
+            add_value(value)
+    return values
 
 
 def _candidate_paths(repository: Path) -> tuple[Path, list[Path]]:
@@ -253,10 +359,20 @@ def scan_repository(repository: Path) -> ScanResult:
     files: list[SourceFile] = []
     skipped: list[str] = []
     suspected_values: set[str] = set()
-    digest = hashlib.sha256()
-    total_bytes = 0
+    total_scanned_bytes = 0
     for relative in paths:
         name = relative.as_posix()
+        path_values = _secret_values(
+            relative.with_suffix("").as_posix(), (*_SECRET_PATTERNS, _UNQUOTED_SECRET_PATTERN)
+        )
+        if path_values:
+            suspected_values.update(path_values)
+            if len(suspected_values) > MAX_SUSPECTED_SECRET_VALUES:
+                raise ValueError(
+                    "Repository contains too many suspected secrets; refusing to index."
+                )
+            skipped.append(f"{name}: suspected secret")
+            continue
         path = root / relative
         try:
             if any(
@@ -272,15 +388,27 @@ def scan_repository(repository: Path) -> ScanResult:
             if before.st_size > MAX_FILE_BYTES:
                 skipped.append(f"{name}: exceeds {MAX_FILE_BYTES} bytes")
                 continue
+            remaining_scan_bytes = MAX_SCANNED_BYTES - total_scanned_bytes
+            if before.st_size > remaining_scan_bytes:
+                raise ValueError(f"Repository exceeds {MAX_SCANNED_BYTES} scanned bytes.")
+            read_limit = min(MAX_FILE_BYTES, remaining_scan_bytes)
             flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
             descriptor = os.open(path, flags)
-            with os.fdopen(descriptor, "rb") as source:
-                data = source.read(MAX_FILE_BYTES + 1)
+            with os.fdopen(descriptor, "rb", buffering=0) as source:
+                data_buffer = bytearray()
+                while len(data_buffer) < read_limit:
+                    block = source.read(read_limit - len(data_buffer))
+                    if not block:
+                        break
+                    total_scanned_bytes += len(block)
+                    data_buffer.extend(block)
+                data = bytes(data_buffer)
                 opened = os.fstat(source.fileno())
             if (
                 not stat.S_ISREG(opened.st_mode)
                 or (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino)
                 or opened.st_size != before.st_size
+                or len(data) != opened.st_size
             ):
                 skipped.append(f"{name}: file changed while reading")
                 continue
@@ -294,36 +422,33 @@ def scan_repository(repository: Path) -> ScanResult:
         except (OSError, UnicodeError) as exc:
             skipped.append(f"{name}: {exc}")
             continue
-        matched = False
-        patterns = _SECRET_PATTERNS
+        patterns = (*_SECRET_PATTERNS, _UNQUOTED_SECRET_PATTERN)
         if relative.name.lower() == "requirements.txt":
             patterns += _REQUIREMENTS_SECRET_PATTERNS
-        for pattern in patterns:
-            if len(suspected_values) > MAX_REDACTION_VALUES:
-                matched = matched or pattern.search(text) is not None
-            else:
-                for match in pattern.finditer(text):
-                    matched = True
-                    suspected_values.add(match.group("value"))
-                    if len(suspected_values) > MAX_REDACTION_VALUES:
-                        break
-            if matched and len(suspected_values) > MAX_REDACTION_VALUES:
-                break
-        if matched:
+        secret_values = _secret_values(text, patterns)
+        if secret_values:
+            suspected_values.update(secret_values)
+            if len(suspected_values) > MAX_SUSPECTED_SECRET_VALUES:
+                raise ValueError(
+                    "Repository contains too many suspected secrets; refusing to index."
+                )
             skipped.append(f"{name}: suspected secret")
             continue
-        total_bytes += len(data)
-        if total_bytes > MAX_REPOSITORY_BYTES:
-            raise ValueError(f"Repository exceeds {MAX_REPOSITORY_BYTES} indexed bytes.")
-        normalized = relative.as_posix()
-        digest.update(normalized.encode("utf-8", "surrogateescape") + b"\0")
-        digest.update(hashlib.sha256(data).digest())
-        files.append(SourceFile(normalized, text, hashlib.sha256(data).hexdigest()))
+        files.append(SourceFile(name, text, hashlib.sha256(data).hexdigest()))
+    if suspected_values:
+        safe_files = []
+        for source in files:
+            if any(value in source.path or value in source.text for value in suspected_values):
+                skipped.append(f"{source.path}: contains suspected secret value")
+            else:
+                safe_files.append(source)
+        files = safe_files
+    digest = hashlib.sha256()
+    for source in files:
+        digest.update(source.path.encode("utf-8", "surrogateescape") + b"\0")
+        digest.update(bytes.fromhex(source.content_hash))
     if repository_state(root) != file_state:
         raise RuntimeError("Repository changed while scanning; retry after file changes finish.")
-    if len(suspected_values) > MAX_REDACTION_VALUES:
-        skipped = ["Skipped file details withheld: too many suspected secrets"] * len(skipped)
-    else:
-        for value in sorted(suspected_values, key=len, reverse=True):
-            skipped = [item.replace(value, "[redacted]") for item in skipped]
+    for value in sorted(suspected_values, key=len, reverse=True):
+        skipped = [item.replace(value, "[redacted]") for item in skipped]
     return ScanResult(files, skipped, revision, digest.hexdigest(), file_state)

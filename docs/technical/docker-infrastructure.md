@@ -7,24 +7,7 @@ model server on a private Compose network.
 
 ## Base topology
 
-```mermaid
-flowchart LR
-    Browser[Browser on localhost] -->|127.0.0.1:8501| App
-    Repository[Local Git repository mount] -->|Read-only| App
-
-    subgraph Compose[Compose project: repo-rag]
-        App[app container<br/>Streamlit, scanner, embeddings, FAISS]
-        Ollama[ollama container<br/>Ollama model server]
-        Index[(index-data volume)]
-        Embeddings[(embedding-models volume)]
-        Models[(ollama-models volume)]
-
-        App <-->|Private HTTP network| Ollama
-        App --- Index
-        App --- Embeddings
-        Ollama --- Models
-    end
-```
+![Docker Compose architecture showing separate Streamlit and optional MCP images, shared persistent data, read-only MCP mounts and private Ollama access](../diagrams/docker-compose.svg)
 
 The services communicate over the Compose network; it is not configured as an
 `internal: true` network. Ollama is not published to the host. The application
@@ -55,6 +38,24 @@ streamlit run src/repo_rag/app.py
 The image does not execute repository code. It also does not download the
 configured embedding or Ollama models while building; model setup happens at
 runtime or through explicit model operations.
+
+## MCP image
+
+The optional MCP service uses the separate
+[deploy/docker/Dockerfile.mcp](../../deploy/docker/Dockerfile.mcp) and
+`requirements-mcp.txt`. The Streamlit image installs
+`requirements-streamlit.txt`; both files include the same pinned
+`requirements-core.txt`. The MCP image copies only `src/repo_core` and
+`src/repo_mcp`; it does not install Streamlit or Mermaid assets. The Streamlit
+image copies `src/repo_core` and `src/repo_rag`.
+
+The MCP image starts `python -m repo_mcp.server` over stdio. Its Compose
+service uses the same configured read-only repository, published index and
+embedding-cache volumes, but has its own image. It has no Ollama dependency,
+network connection or published port. A managed-Git Podman startup and MCP
+discovery smoke test passed; read-only cache loading and broader provider/client
+lifecycle remain unverified. See
+[MCP deployment status](../deployment.md#mcp-retrieval).
 
 ## Base Compose services
 
@@ -132,7 +133,7 @@ This keeps the local-mount index separate from the managed-clone index.
 The sync service:
 
 - Uses the same application image.
-- Runs `python -m repo_rag.repository`.
+- Runs `python -m repo_core.repository`.
 - Targets `/repository`.
 - Writes the `repository-data` volume.
 - Runs only when explicitly invoked or by its profile.

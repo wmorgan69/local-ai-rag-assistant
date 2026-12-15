@@ -52,19 +52,34 @@ flowchart TD
 ## 1. Scan the repository
 
 The scanner in
-[scanner.py](../../src/repo_rag/scanner.py)
+[scanner.py](../../src/repo_core/scanner.py)
 uses Git to find tracked and unignored untracked files. It validates that the
 selected directory is the root of a Git repository and excludes unsupported
 extensions, common generated directories, credential files, oversized files,
 binary content, invalid UTF-8 files and symbolic links.
 
-The scanner also skips entire files containing suspected private key headers,
-AWS access key IDs, GitHub tokens or certain quoted credential assignments.
-These heuristics can miss secrets and flag harmless examples; the skipped-file
-list reports paths and reasons, redacting matched values in paths. If too many
-distinct values are found, skipped-file details are withheld to bound the work.
-Existing indexes require a rebuild under the new scan policy. Old generations remain on disk and may
-still contain sensitive source text.
+The scanner also skips files whose paths or contents contain suspected private
+key headers, AWS access key IDs, GitHub tokens, certain quoted credential
+assignments, or unquoted credential assignments. Unquoted values are skipped
+when they contain at least three character classes, or are at least 32
+characters long and contain at least two classes. These heuristics can miss
+secrets and flag harmless examples; the skipped-file list reports paths and
+reasons, redacting matched values in paths. For `requirements.txt`, recognized
+credential-like URL query names (including `auth_token`, `secret_key`,
+`session_token` and `key`) and URL user-info are also detected. Both encoded
+and decoded long user-info components are filtered from candidate files;
+short user-info credentials and recognized sensitive query values shorter
+than 12 characters fail the scan closed rather than risk incomplete filtering.
+Benign parameters such as `download=1` remain indexable. If more than 100
+distinct values are found, scanning also fails closed rather than indexing
+with incomplete path filtering. Existing indexes require a rebuild under the
+new scan policy. When
+a suspected value is found in a file's contents, other candidate files whose
+paths or text contain that value are also excluded from the new index. Old
+generations remain on disk and may still contain sensitive source text.
+Repository files are read with unbuffered, size-limited reads; a detected
+change during a read prevents that file from being indexed, and short reads
+are retried within the fixed byte budget.
 
 The scan also records a repository revision and a file-state fingerprint. This
 allows the application to detect that an index is stale without reading every
@@ -76,7 +91,7 @@ execute source code or follow repository symbolic links.
 ## 2. Split source into chunks
 
 The chunker in
-[chunking.py](../../src/repo_rag/chunking.py)
+[chunking.py](../../src/repo_core/chunking.py)
 uses an initial 1,000-character chunk size and 200-character overlap. It
 preserves:
 
@@ -91,7 +106,7 @@ boundary, but it may also duplicate text in the index.
 ## 3. Create and store embeddings
 
 The indexing module in
-[indexing.py](../../src/repo_rag/indexing.py)
+[indexing.py](../../src/repo_core/indexing.py)
 loads the configured Hugging Face embedding model and embeds chunks in batches.
 The default model is
 `sentence-transformers/all-MiniLM-L6-v2`.
@@ -100,9 +115,12 @@ compatible index; changed chunks are embedded again. A different model,
 repository, scan policy or chunk configuration prevents reuse. Interrupted
 builds do not save partial embedding progress.
 
-Refreshes also use a versioned per-file manifest to reuse the ordered chunk
-objects and line ranges for unchanged files. The manifest is stored with each
-published index generation and does not bypass the repository scan policy:
+Refreshes also use a versioned per-file manifest containing SHA-256 hashes of
+eligible file contents. Matching paths and content hashes identify unchanged
+files whose ordered chunk objects and line ranges can be reused. The scan
+combines file paths and their content hashes into a repository content
+fingerprint. The manifest is stored with each published index generation and
+does not bypass the repository scan policy:
 every refresh still lists and safety-checks the current candidates. A missing or
 invalid manifest causes a full scan and chunking pass. Renames are reported as
 removals and additions, and deleted or newly skipped files are excluded from the
@@ -207,7 +225,7 @@ timing; answer generation follows retrieval.
 ## 5. Generate a grounded answer
 
 The retrieval module in
-[retrieval.py](../../src/repo_rag/retrieval.py)
+[retrieval.py](../../src/repo_core/retrieval.py)
 formats the retrieved chunks as numbered source excerpts. It sends those
 excerpts and the question to the installed Ollama model selected in the UI.
 The answer display records the repository scope, search method and model used.
@@ -242,9 +260,11 @@ should inspect the original file.
 
 ## 6. Detect stale indexes
 
-Before answering, the application checks the index metadata against the
-repository. A changed file selection or metadata conservatively marks the index
-as stale and requires a rebuild.
+Before answering, the application compares the stored SHA-256 file-state
+fingerprint with one computed from the current file selection and filesystem
+metadata. Unlike content hashing during a build or refresh, this fast check
+does not reread file contents. A changed file selection or metadata
+conservatively marks the index as stale and requires a rebuild.
 
 Indexes built under an older scan policy must be rebuilt before use.
 

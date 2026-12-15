@@ -1,4 +1,4 @@
-# Git Repository local AI and RAG Assistant
+# Git Repository local AI and RAG Assistant with MCP
 
 Ask questions about Git repositories using local AI and retrieval-augmented generation (RAG).
 
@@ -15,14 +15,73 @@ inference. Repositories are mounted read-only and their code is never
 executed. The first example repository is
 [light-controller-simulator](https://github.com/wmorgan69/light-controller-simulator).
 
+## Why
+
+Code and documentation are spread across files, making unfamiliar repositories
+hard to explore. Retrieving relevant excerpts gives a model repository-specific
+context instead of relying on its training alone, while source citations let
+you inspect the evidence. The default Streamlit/Ollama workflow keeps search
+and answer generation local.
+
+## How it works
+
+1. **Scan and hash:** Read supported repository files without executing code,
+   apply safety exclusions, and calculate content hashes for incremental indexing.
+2. **Chunk and index:** Split text into source-linked chunks, create local
+   embeddings, and persist a FAISS index, reusing compatible unchanged vectors.
+3. **Retrieve evidence:** Search the current index for excerpts relevant to a
+   question, retaining repository paths and source line ranges.
+4. **Answer or hand off:** Generate a cited answer through local Ollama in
+   Streamlit, or return excerpts through read-only MCP tools for a client to use.
+   MCP clients control answer generation and may send excerpts to cloud models.
+
+See [How RAG works](docs/technical/how-rag-works.md) for the detailed flow and
+limitations. Answers and citations still require human verification.
+
 ![How repository RAG works](docs/diagrams/rag-flow.svg)
 
 ## Explore the project
 
 **[View presentation](https://wmorgan69.github.io/local-ai-rag-assistant/)** |
-**[Watch demo video](https://wmorgan69.github.io/local-ai-rag-assistant/videos/search-modes-demo.webm)**
+**[Open demo page](https://wmorgan69.github.io/local-ai-rag-assistant/videos/demo.html)**
 
 The presentation and search modes demo contain no index or model data.
+
+## Documentation
+
+- [Documentation index](docs/README.md)
+- [Original project plan](docs/plans/plan.md) (historical)
+- Specifications:
+  - [Incremental index refresh](docs/plans/incremental-indexing-spec.md) (implemented; benchmark pending)
+  - [MCP integration](docs/plans/mcp-integration-spec.md) (implemented; deployment/client validation completed)
+  - [MCP HTTP transport](docs/plans/mcp-http-transport-spec.md) (proposed)
+  - [Recorded demos and MCP showcase runner](docs/videos/demo.html)
+  - [Answer-model selection specification](docs/plans/model-selection-spec.md)
+  - [Search modes specification](docs/plans/search-modes-spec.md)
+- [UX concept](docs/ux/README.md)
+
+## Technology highlights
+
+| Technology | How it is used |
+|---|---|
+| **Python 3.11** | Core application, repository scanning, indexing and retrieval |
+| **Streamlit** | Local browser interface for repository selection, search and answers |
+| **LangChain integrations** | Connects Hugging Face embeddings and Ollama models to the RAG pipeline |
+| **Sentence Transformers** | Generates local text embeddings with `all-MiniLM-L6-v2` |
+| **FAISS** | Stores and searches the persistent vector index |
+| **Ollama** | Runs local answer models, including `mimo-v2.6:9b` by default |
+| **Docker Compose** | Runs the application and Ollama privately on the local machine |
+| **Mermaid** | Renders complete retrieved diagrams locally in the Streamlit UI |
+| **Reveal.js** | Builds the slide presentation published through GitHub Pages |
+| **Git and GitHub Actions** | Enables repository inputs and automated workflow validation |
+| **pytest, coverage and Ruff** | Provide tests, coverage checks and Python linting and formatting |
+
+## Development and runtime tools
+
+- [Visual Studio Code](https://code.visualstudio.com/) — editor and optional MCP client.
+- [Podman Desktop](https://podman-desktop.io/) or [Docker Desktop](https://www.docker.com/products/docker-desktop/) — choose one container engine to run the application.
+- [Git](https://git-scm.com/) — clone this project and work with repositories.
+- [Python](https://www.python.org/downloads/) — Python 3.11 for development and tests.
 
 ## Prerequisites
 
@@ -53,6 +112,17 @@ Open `http://localhost:8501` after starting the stack.
   Refreshes reuse unchanged text vectors when they remain compatible.
 - Managed Git repositories require an explicit sync before startup. The app
   does not fetch repositories when it starts or answers questions.
+
+**Hashing and incremental indexing:** Builds and refreshes store SHA-256 hashes
+of eligible file contents in a per-file manifest and combine those hashes with
+file paths into a repository content fingerprint. This identifies unchanged
+files; compatible embedding vectors are reused when chunk text matches exactly.
+
+Before searching, a separate SHA-256 fingerprint of selected paths and filesystem
+metadata checks freshness without rehashing file contents. Metadata-preserving
+edits can evade this fast check, so refresh explicitly when needed. Hashing does
+not encrypt source text or authenticate stored indexes. See
+[indexing and persistence](docs/technical/how-rag-works.md#3-create-and-store-embeddings).
 
 See [deployment modes and GPU setup](docs/deployment.md) for repository
 configuration and Compose commands.
@@ -101,6 +171,20 @@ can trigger this.
 See [Iterative search](docs/technical/iterative-search.md) and the
 [search modes specification](docs/plans/search-modes-spec.md).
 
+### Read-only MCP retrieval
+
+The optional MCP server exposes `list_repositories` and
+`search_repositories` over stdio. It reads only configured, current published
+indexes and returns up to six indexed excerpts with repository-relative paths
+and line ranges. It does not answer questions, build indexes, sync Git, write
+files or download embeddings. The `mcp` Compose profile mounts the repository,
+index and embedding cache read-only and does not connect to Ollama. A Podman
+managed-Git discovery smoke test and a separate VS Code search against a
+synthetic repository passed. The generated source link did not resolve when
+the repository was nested below the VS Code workspace root. Deployment and
+client validation are complete for the tested configurations. See
+[MCP deployment and limitations](docs/deployment.md#mcp-retrieval).
+
 ### Status and troubleshooting
 
 | Situation | What to do |
@@ -146,8 +230,11 @@ docker compose --env-file .env -f deploy\docker\compose.yaml config --quiet
 
 The tests use small fixtures and fake embeddings/models; they do not prove real-model answer quality. For an opt-in end-to-end check, run the setup above against the simulator, ask the questions in the [evaluation guide](docs/evaluation.md), inspect citations, then restart the stack and verify persistence.
 
-The coverage report combines statement and branch coverage for `src/repo_rag`.
-It fails below 85%, rounded to two decimal places. CI runs the same check.
+The coverage report combines statement and branch coverage for the `src/repo_core`
+shared library and the `src/repo_rag` and `src/repo_mcp` adapters. Tests live in
+matching `tests/repo_core`, `tests/repo_rag` and `tests/repo_mcp` folders;
+shared fixtures remain in `tests/conftest.py`. Coverage fails below 85%,
+rounded to two decimal places. CI runs the same check.
 
 The [Validate workflow](.github/workflows/ci.yml) runs workflow lint, Python,
 Compose and presentation validation in parallel. Its required **Build and test**
@@ -157,8 +244,9 @@ dispatches. Superseded pull-request runs are cancelled; pushes and manual runs
 remain independent. Job timeouts are 10 minutes for workflow lint, 30 for Python,
 45 for Compose, 15 for presentation and 5 for the final gate.
 
-The Compose job validates configuration, builds the application image and runs
-a five-minute startup smoke test. The smoke test starts only the application,
+The Compose job validates local, managed and MCP profile configuration, builds
+the separate Streamlit and MCP images and runs a five-minute startup smoke
+test. The smoke test starts only the Streamlit application,
 with Hugging Face offline mode and an ephemeral loopback port, checks Streamlit's
 health endpoint, prints container logs and removes its isolated containers and
 volumes. It does not start Ollama, download models, exercise a browser session,
@@ -178,14 +266,3 @@ Set-Location ..\..\..
 
 See the [presentation technical guide](docs/technical/presentation.md)
 for build, local preview, asset, safety, and GitHub Pages publishing details.
-
-## Documentation
-
-- [Documentation index](docs/README.md)
-- [Original project plan](docs/plans/plan.md) (historical)
-- Specifications:
-  - [Incremental index refresh](docs/plans/incremental-indexing-spec.md) (implemented; benchmark pending)
-  - [MCP integration](docs/plans/mcp-integration-spec.md) (proposed)
-  - [Answer-model selection specification](docs/plans/model-selection-spec.md)
-  - [Search modes specification](docs/plans/search-modes-spec.md)
-- [UX concept](docs/ux/README.md)

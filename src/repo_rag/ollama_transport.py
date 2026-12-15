@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 
-from repo_rag.retrieval import (
+from repo_core.retrieval import (
     EVIDENCE_EVALUATION_SCHEMA,
     EVIDENCE_EXPLANATION_SCHEMA,
     EVIDENCE_SELECTION_SCHEMA,

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Recorded walkthroughs of Streamlit search modes, semantic MCP retrieval and a live VS Code MCP interaction.">
+  <title>Repository Assistant Demo</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #0b1220;
+      color: #f8fafc;
+    }
+
+    body {
+      box-sizing: border-box;
+      margin: 0 auto;
+      max-width: 960px;
+      padding: clamp(1rem, 4vw, 2.5rem);
+    }
+
+    h1 { font-size: clamp(1.75rem, 5vw, 2.5rem); }
+    p, li { color: #cbd5e1; line-height: 1.6; }
+    video {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      object-fit: contain;
+      border-radius: 0.5rem;
+      background: #000;
+    }
+    a { color: #93c5fd; }
+    figure { margin: 1.5rem 0; }
+    figcaption { margin-top: 0.5rem; color: #cbd5e1; line-height: 1.6; }
+    details { margin: 1rem 0; }
+    summary { cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Repository Assistant Demo</h1>
+    <p>This page presents separate recordings of the local Streamlit application, a dedicated MCP browser client and VS Code. They demonstrate repository search and source evidence. The text below is a high-level workflow summary, not a verbatim transcript; it does not reproduce every displayed answer or source excerpt.</p>
+
+    <h2>Compare search modes and inspect source evidence</h2>
+    <p id="search-description">The walkthrough asks one repository question using Semantic, Keyword, Hybrid and Iterative search, then inspects retrieved evidence and citations. It shows the application as recorded; it does not establish that each answer is correct or that a citation proves a claim.</p>
+    <figure>
+      <video controls preload="none" playsinline aria-label="Search-modes recording showing the local Streamlit assistant and retrieved source evidence" aria-describedby="search-description">
+        <source src="search-modes-demo.webm" type="video/webm">
+        Your browser does not support WebM playback.
+      </video>
+      <figcaption>Search-modes demo. The video is served as a separate local WebM asset.</figcaption>
+    </figure>
+    <p>If playback fails, <a href="search-modes-demo.webm" download>download the search-modes recording</a>.</p>
+    <p>Playback, audio and a full transcript have not been verified. The workflow summary is not a substitute for captions or a transcript of the displayed answers and source excerpts.</p>
+
+    <details>
+      <summary>High-level text summary (not a transcript)</summary>
+      <ol>
+        <li>Ask the same question about UI frameworks in Semantic mode and inspect the answer and retrieved source evidence.</li>
+        <li>Repeat in Keyword and Hybrid modes to compare their source results.</li>
+        <li>Use Iterative mode and inspect its search details, selected evidence and source citations.</li>
+        <li>Clear the previous answer between modes so each run starts from a known UI state.</li>
+      </ol>
+      <p>The recording script expects a running Streamlit app, an available indexed repository and a loaded answer model. Its exact prerequisites and portability notes are in the linked source and recording guide.</p>
+    </details>
+
+    <h2>Semantic MCP search and source evidence</h2>
+    <p id="mcp-description">The dedicated browser client asks “What UI frameworks are used?” through real, read-only MCP tools. It explains repository discovery and semantic search, shows retrieved excerpts with file paths and line ranges, then explains how a client could use that evidence to generate a cited answer. No answer model is called in this recording.</p>
+    <figure>
+      <video controls preload="none" playsinline aria-label="Semantic MCP browser demo showing repository discovery, search and retrieved source evidence" aria-describedby="mcp-description">
+        <source src="mcp-search-demo.webm" type="video/webm">
+        Your browser does not support WebM playback.
+      </video>
+      <figcaption>Reviewed MCP browser demo, approximately 56 seconds, without audio. This is not a recording of Streamlit or VS Code.</figcaption>
+    </figure>
+    <p>If playback fails, <a href="mcp-search-demo.webm" download>download the MCP recording</a>.</p>
+    <details>
+      <summary>MCP workflow summary (not a transcript)</summary>
+      <ol>
+        <li>Click Discover repositories: list_repositories returns the configured repository and its availability and index status.</li>
+        <li>Enter the question and click Search with MCP: search_repositories uses local embedding vectors for semantic retrieval.</li>
+        <li>Inspect the returned source list and expand the excerpt describing React, TypeScript and Material UI. Boundary lines may be partial.</li>
+        <li>Read how a client could combine the question and evidence for a language model, as Repository Assistant does with local Ollama. This demo stops at retrieval.</li>
+      </ol>
+      <p>The summary does not reproduce all visible source text. Retrieval relevance and model-generated answers still require inspection; citations do not establish factual correctness.</p>
+    </details>
+
+    <h2>Live VS Code MCP interaction</h2>
+    <p id="vscode-description">The continuous take enters a short repository question in VS Code, shows Copilot using read-only MCP tools for repository discovery and semantic search, expands returned evidence and displays the generated answer. MCP retrieves source excerpts; Copilot generates the answer.</p>
+    <figure>
+      <video controls preload="none" playsinline aria-label="Live VS Code MCP demo showing prompt entry, semantic search responses and a generated answer" aria-describedby="vscode-description vscode-limitations">
+        <source src="mcp-vscode-demo.webm" type="video/webm">
+        Your browser does not support WebM playback.
+      </video>
+      <figcaption>Reviewed VS Code MCP demo, approximately 80 seconds, without audio. The prompt is pasted. Only empty lead-in was trimmed; there are no internal cuts or speed changes.</figcaption>
+    </figure>
+    <p>If playback fails, <a href="mcp-vscode-demo.webm" download>download the VS Code MCP recording</a>.</p>
+    <p id="vscode-limitations">The recorded answer identifies React and Material UI correctly, but its lockfile line citations are inaccurate. The original model output is shown unchanged; citations still require source verification. No captions or full transcript are provided.</p>
+    <details>
+      <summary>VS Code workflow summary (not a transcript)</summary>
+      <ol>
+        <li>Enter the question about UI frameworks and request semantic search through showcaseRepository.</li>
+        <li>Allow Copilot to discover the indexed repository with list_repositories and retrieve evidence with search_repositories.</li>
+        <li>Expand the discovery response and semantic-search input and output to inspect the real MCP interaction.</li>
+        <li>Read Copilot's generated answer and check its source citations rather than assuming they are correct.</li>
+      </ol>
+    </details>
+
+    <h2>MCP showcase runner</h2>
+    <p>The MCP runner searches the running Repository Assistant's approved public repository and index through read-only mounts. It asks “What UI frameworks are used?”, shows real list_repositories and search_repositories results, and can generate matching VS Code configuration. The runner itself does not record video; the separate browser recorder produces the MCP demonstration above.</p>
+    <h2>VS Code window-share recording setup</h2>
+    <p>The local share page previews a window only after you manually approve the browser/OS picker and confirm it contains only approved public content. During capture, expand both MCP tools to show the question, repository, source excerpts and line ranges, followed by the answer. No repository copy or re-indexing is needed; setup stays off-camera. Read the limitations before recording.</p>
+    <h2>Two MCP recording paths</h2>
+    <p>The shared recording entry point supports an automated dedicated browser client, real VS Code window capture, or both as separate files. The browser types the question and expands real MCP search evidence; it does not generate an answer or imitate VS Code. VS Code window selection and content-review confirmation remain manual. The VS Code take above used separate native UI automation for prompt entry and tool expansion; the window-share recorder does not automate Copilot itself. Separate recordings of both MCP clients are included here.</p>
+    <p><a href="streamlit/record-search-modes.js">Download the search-modes recording script</a> · <a href="mcp/run-mcp-showcase.py">Download the MCP stdio showcase runner</a> · <a href="mcp/record-mcp-demo.mjs">Download the shared MCP recording entry point</a> · <a href="mcp/vscode/vscode-window-share.html">Open the VS Code window-share preview</a> · <a href="mcp/vscode/record-vscode-window-share.js">Download its recording script</a> · <a href="vscode-window-share.md">Window-share prerequisites and limitations</a> · <a href="mcp-showcase.md">MCP showcase prerequisites and limitations</a></p>
+  </main>
+</body>
+</html>

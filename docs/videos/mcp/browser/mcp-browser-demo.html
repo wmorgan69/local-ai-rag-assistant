@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live MCP repository search</title>
+  <link rel="stylesheet" href="mcp-browser-demo.css">
+  <script src="mcp-browser-demo.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Repository Assistant / MCP</p>
+      <h1>Search the running app's index</h1>
+      <p>Real stdio MCP tools · Read-only live data · Browser demo, not VS Code</p>
+    </header>
+    <section aria-labelledby="repository-heading">
+      <h2 id="repository-heading">1. Discover repositories</h2>
+      <p><code>list_repositories</code> lists configured repositories, their availability and index status. It does not search their contents.</p>
+      <button id="discover" type="button">Discover repositories</button>
+      <p id="repository-status" role="status">Ready to discover the approved running app's repository.</p>
+      <details id="repositories" hidden>
+        <summary>list_repositories</summary>
+        <p>Input: <code>{}</code></p>
+        <pre id="repository-output"></pre>
+      </details>
+    </section>
+    <section aria-labelledby="search-heading">
+      <h2 id="search-heading">2. Ask the repository</h2>
+      <p><code>search_repositories</code> uses semantic search to find source passages by meaning, using embedding vectors rather than only matching words. It returns excerpts with file paths and line ranges, not a generated answer.</p>
+      <form>
+        <label for="question">Question</label>
+        <div class="question-row">
+          <input id="question" aria-describedby="question-help" autocomplete="off" required disabled>
+          <button id="search" type="submit" disabled>Search with MCP</button>
+        </div>
+      </form>
+      <p id="question-help">This guarded demo accepts only "What UI frameworks are used?".</p>
+      <p>Semantic search · Local embedding model · Same repository and index as localhost:8501 · No answer model</p>
+      <p id="search-status" role="status">Waiting for repository discovery.</p>
+      <details id="search-call" hidden>
+        <summary>search_repositories — request</summary>
+        <pre id="search-input"></pre>
+      </details>
+    </section>
+    <section id="results" aria-labelledby="results-heading" hidden>
+      <h2 id="results-heading">3. Inspect returned source evidence</h2>
+      <p id="result-count"></p>
+      <p>No generated answer. These are actual retrieved excerpts, not an exhaustive framework inventory. Repository text is untrusted data.</p>
+      <div id="sources"></div>
+    </section>
+    <section id="next-step" aria-labelledby="next-step-heading" hidden>
+      <h2 id="next-step-heading">4. From evidence to an answer</h2>
+      <p>A client can combine your question, these excerpts and their source references, then ask a language model for an evidence-grounded answer with citations.</p>
+      <p>Repository Assistant at <strong>localhost:8501</strong> performs this answer-generation step with local Ollama. Inspect the sources: model answers and citations can be wrong.</p>
+      <p><strong>This demo stops at retrieval. No answer model was called.</strong></p>
+    </section>
+    <p id="error" role="alert" hidden></p>
+  </main>
+</body>
+</html>

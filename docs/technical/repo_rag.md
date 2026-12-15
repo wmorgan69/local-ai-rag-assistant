@@ -1,23 +1,37 @@
-# Repository RAG Technical Guide
+# Shared Core and Streamlit Adapter
 
-The `src/repo_rag` package implements the repository scanning, indexing,
-retrieval and Streamlit interface.
+The `src/repo_core` package contains shared repository discovery, scanning,
+indexing, freshness validation, retrieval, contracts and source-selection
+services. `src/repo_rag` is the Streamlit adapter. `src/repo_mcp` is a
+separate MCP adapter. Neither adapter imports the other; both use the same
+core implementation. They are built as separate container images and share
+pinned core requirements from `requirements-core.txt`.
 
 ## Module map
 
+### `repo_core`
+
 | Module | Responsibility |
 |---|---|
-| [app.py](../../src/repo_rag/app.py) | Streamlit UI, index orchestration and timing |
+| [repository.py](../../src/repo_core/repository.py) | Configured discovery and explicit managed-clone synchronization |
+| [scanner.py](../../src/repo_core/scanner.py) | Git-aware file selection and safe text loading |
+| [chunking.py](../../src/repo_core/chunking.py) | Chunks with repository-relative line provenance |
+| [indexing.py](../../src/repo_core/indexing.py) | Embeddings, FAISS creation/loading/search and index metadata |
+| [cpu_tuning.py](../../src/repo_core/cpu_tuning.py) | CPU tuning and embedding synchronization |
+| [retrieval.py](../../src/repo_core/retrieval.py) | Ranking, grounded prompts and citation validation |
+| [services.py](../../src/repo_core/services.py) | Shared repository labels, pinned snapshots, freshness and retrieval orchestration |
+
+### `repo_rag`
+
+| Module | Responsibility |
+|---|---|
+| [app.py](../../src/repo_rag/app.py) | Streamlit UI and index lifecycle |
 | [answer_worker.py](../../src/repo_rag/answer_worker.py) | Session-owned answer execution, progress and cancellation |
-| [scanner.py](../../src/repo_rag/scanner.py) | Repository discovery, Git-aware file selection and safe text loading |
-| [chunking.py](../../src/repo_rag/chunking.py) | Overlapping text chunks with repository-relative line provenance |
-| [indexing.py](../../src/repo_rag/indexing.py) | Embeddings, FAISS creation/loading/search and index metadata |
-| [cpu_tuning.py](../../src/repo_rag/cpu_tuning.py) | Optional CPU benchmark, settings cache and embedding synchronization |
-| [retrieval.py](../../src/repo_rag/retrieval.py) | Literal and iterative ranking, grounded prompt construction and citation validation |
 | [mermaid.py](../../src/repo_rag/mermaid.py) | Local Mermaid preview extraction and rendering |
 | [ollama_transport.py](../../src/repo_rag/ollama_transport.py) | Cancellable, bounded Ollama HTTP streaming |
-| [repository.py](../../src/repo_rag/repository.py) | Explicit synchronization of a managed public GitHub clone |
-| [__init__.py](../../src/repo_rag/__init__.py) | Package marker and module description |
+
+See the [MCP adapter guide](repo_mcp.md) for the independent read-only MCP
+boundary and deployment behavior.
 
 ## `app.py`
 
@@ -94,7 +108,17 @@ The scanner:
 The scanner deliberately reports skipped files rather than silently indexing
 them. Exclusions and heuristics can miss secrets and flag harmless examples;
 they do not detect or eliminate malicious text. For `requirements.txt`, URL
-user information and any URL query string also trigger a skip, even if harmless.
+user information and recognized credential-like query parameters trigger a
+skip, with both URL-decoded and encoded credential components filtered from
+other candidate files. Recognized sensitive query parameters (including
+`key`) or short URL user-info credentials fail the scan closed because they
+cannot be safely filtered across files. Ordinary parameters such as
+`download=1` remain indexable. Query-parameter names and credential values are
+URL-decoded before checking; aliases include `auth_token`, `secret_key` and
+`session_token`.
+This detection remains heuristic. Reads are unbuffered and bounded by the
+per-file and aggregate scan-byte limits, with observed file growth rejected
+and short reads retried until the expected size or end-of-file.
 Changing the scan policy requires rebuilding existing indexes.
 
 ## `chunking.py`

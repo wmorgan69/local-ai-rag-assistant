@@ -2,6 +2,7 @@ name: repo-rag
 
 services:
   app:
+    image: repo-rag:local
     build:
       context: ../..
       dockerfile: deploy/docker/Dockerfile
@@ -30,6 +31,38 @@ services:
       - embedding-models:/models
     depends_on:
       - ollama
+  mcp:
+    image: repo-mcp:local
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.mcp
+    profiles: ["mcp"]
+    entrypoint: ["python", "-m", "repo_mcp.server"]
+    environment:
+      REPOSITORY_ROOT: /repository
+      REPOSITORY_LABEL: ${REPOSITORY_PATH:-Local repository not configured}
+      INDEX_DIR: /data/index
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      HF_HOME: /tmp/huggingface-runtime
+      HF_HUB_CACHE: /models/huggingface/hub
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    volumes:
+      - type: bind
+        source: ${REPOSITORY_PATH:-/repository-path-not-configured}
+        target: /repository
+        read_only: true
+        bind:
+          create_host_path: false
+      - index-data:/data:ro
+      - embedding-models:/models:ro
+    network_mode: none
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    stdin_open: true
   ollama:
     image: ollama/ollama:0.40.21
     environment:

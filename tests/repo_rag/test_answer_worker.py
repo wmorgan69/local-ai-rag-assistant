@@ -4,11 +4,11 @@ from types import SimpleNamespace
 
 import pytest
 
+from repo_core.chunking import Chunk
+from repo_core.retrieval import IterativeDeadlineError, Source
 from repo_rag import answer_worker
 from repo_rag.answer_worker import AnswerWorker
-from repo_rag.chunking import Chunk
 from repo_rag.ollama_transport import GenerationCancelled
-from repo_rag.retrieval import IterativeDeadlineError, Source
 
 
 def test_stop_cancels_active_request_and_blocks_next_call(monkeypatch):

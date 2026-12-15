@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 720" role="img" aria-labelledby="title description">
+  <title id="title">Read-only MCP repository search flow</title>
+  <desc id="description">An MCP client calls repository discovery or bounded search over stdio. The separate repo_mcp adapter validates inputs and limits, then repo_core checks configured repository identity, index compatibility, pinned generation and freshness before local retrieval. The server returns up to six indexed excerpts or an explicit error. It never writes, builds, syncs, downloads or generates answers.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#9fb4ca"/>
+    </marker>
+    <style>
+      .title { fill: #f8fafc; font: 700 24px 'Segoe UI', sans-serif; letter-spacing: 1.5px; }
+      .label { fill: #f8fafc; font: 700 22px 'Segoe UI', sans-serif; }
+      .detail { fill: #cbd5e1; font: 17px 'Segoe UI', sans-serif; }
+      .card { stroke-width: 2; rx: 18; }
+      .arrow { fill: none; stroke: #9fb4ca; stroke-width: 3; marker-end: url(#arrow); }
+      .error-arrow { fill: none; stroke: #fb7185; stroke-width: 3; marker-end: url(#error-arrow); }
+    </style>
+    <marker id="error-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#fb7185"/>
+    </marker>
+  </defs>
+  <rect width="1400" height="720" rx="28" fill="#111827"/>
+
+  <text x="54" y="52" class="title">READ-ONLY MCP SEARCH · STDIO REQUEST TO EXPLICIT RESULT</text>
+
+  <rect x="35" y="115" width="245" height="190" class="card" fill="#1e293b" stroke="#60a5fa"/>
+  <text x="157" y="162" text-anchor="middle" class="label">MCP client</text>
+  <text x="157" y="202" text-anchor="middle" class="detail">list repositories</text>
+  <text x="157" y="235" text-anchor="middle" class="detail">or search by listed ID</text>
+  <text x="157" y="274" text-anchor="middle" class="detail">stdio · client controls model</text>
+  <path d="M285 210 H330" class="arrow"/>
+
+  <rect x="345" y="115" width="285" height="190" class="card" fill="#12302f" stroke="#2dd4bf"/>
+  <text x="487" y="162" text-anchor="middle" class="label">repo_mcp adapter</text>
+  <text x="487" y="202" text-anchor="middle" class="detail">opaque ID · query · method checks</text>
+  <text x="487" y="235" text-anchor="middle" class="detail">bounded scope · result · concurrency</text>
+  <text x="487" y="262" text-anchor="middle" class="detail">rejects client-supplied paths</text>
+  <text x="487" y="286" text-anchor="middle" class="detail">no writes · sync · answers</text>
+  <path d="M635 210 H680" class="arrow"/>
+
+  <rect x="695" y="115" width="315" height="190" class="card" fill="#292044" stroke="#a78bfa"/>
+  <text x="852" y="162" text-anchor="middle" class="label">repo_core checks</text>
+  <text x="852" y="202" text-anchor="middle" class="detail">configured repositories + identity</text>
+  <text x="852" y="235" text-anchor="middle" class="detail">compatible pinned index generation</text>
+  <text x="852" y="274" text-anchor="middle" class="detail">freshness before retrieval</text>
+  <path d="M1015 210 H1060" class="arrow"/>
+
+  <rect x="1075" y="115" width="290" height="190" class="card" fill="#1e293b" stroke="#fbbf24"/>
+  <text x="1220" y="162" text-anchor="middle" class="label">Indexed retrieval</text>
+  <text x="1220" y="202" text-anchor="middle" class="detail">semantic · keyword · hybrid</text>
+  <text x="1220" y="235" text-anchor="middle" class="detail">read-only local cache</text>
+  <text x="1220" y="274" text-anchor="middle" class="detail">offline · no model download</text>
+
+  <path d="M1220 310 V370 H852 V330" class="arrow"/>
+  <rect x="695" y="385" width="315" height="165" class="card" fill="#12302f" stroke="#2dd4bf"/>
+  <text x="852" y="432" text-anchor="middle" class="label">Successful response</text>
+  <text x="852" y="472" text-anchor="middle" class="detail">up to 6 exact indexed excerpts</text>
+  <text x="852" y="505" text-anchor="middle" class="detail">relative paths + line ranges · ≤64 KB</text>
+  <path d="M690 468 H645 V340 H487 V315" class="arrow"/>
+  <path d="M345 270 H310 V330 H157 V315" class="arrow"/>
+  <text x="157" y="492" text-anchor="middle" class="detail">Client receives excerpts;</text>
+  <text x="157" y="521" text-anchor="middle" class="detail">repository text remains untrusted.</text>
+
+  <rect x="345" y="580" width="665" height="88" class="card" fill="#3f1d2e" stroke="#fb7185"/>
+  <text x="677" y="615" text-anchor="middle" class="label">Explicit error · no partial result</text>
+  <text x="677" y="648" text-anchor="middle" class="detail">unknown ID · unavailable/stale index · invalid scope · timeout · size limit</text>
+  <path d="M487 310 V565" class="error-arrow"/>
+  <path d="M852 310 V565" class="error-arrow"/>
+
+  <text x="1055" y="428" class="detail">Repository and index are not modified.</text>
+  <text x="1055" y="465" class="detail">No index build, sync or answer generation.</text>
+  <text x="1055" y="502" class="detail">Client may choose to forward text onward.</text>
+  <text x="1055" y="539" class="detail">Verify client/model for local-only use.</text>
+</svg>

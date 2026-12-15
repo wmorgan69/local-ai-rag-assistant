@@ -2,14 +2,19 @@
 
 import os
 import re
+import stat
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 
 _URL = re.compile(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?\Z")
 MAX_REPOSITORIES = 32
+MAX_GIT_CONFIG_BYTES = 64_000
+MAX_GIT_CONFIG_OUTPUT_BYTES = 64_000
+GIT_CONFIG_TIMEOUT_SECONDS = 2
 _CONFIG = {
     "core.repositoryformatversion": "0",
     "core.filemode": None,
@@ -60,6 +65,17 @@ def _safe_directory(path: Path) -> Path:
     return path
 
 
+def _managed_repository_available(path: Path, url: str) -> bool:
+    git_directory = path / ".git"
+    if not git_directory.is_dir() or git_directory.is_symlink():
+        return False
+    try:
+        _validate_config(path, url)
+    except (RuntimeError, UnicodeError, ValueError):
+        return False
+    return True
+
+
 def configured_urls(single_url: str = "", urls: str = "") -> tuple[str, ...]:
     """Validate mutually exclusive managed configuration, preserving URL spelling."""
     if single_url and urls:
@@ -81,7 +97,8 @@ def discover_repositories(
     """Discover one local root or its immediate Git children, or configured managed clones.
 
     Managed list mode always uses child directories, even for one URL. Discovery is
-    read-only and reports unsynced clones with ``available=False``.
+    read-only and reports missing or locally incompatible managed clones with
+    ``available=False``; it does not fetch remote changes.
     """
     root = _safe_directory(root)
     configured = configured_urls(single_url, urls)
@@ -100,7 +117,7 @@ def discover_repositories(
                     label=canonical,
                     path=path,
                     url=url,
-                    available=(path / ".git").is_dir() and not (path / ".git").is_symlink(),
+                    available=_managed_repository_available(path, url),
                 )
             )
         return tuple(result)
@@ -146,7 +163,13 @@ def sync_configured_repository(
     sync_repository(selected.path, selected.url or "")
 
 
-def _git(directory: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+def _git(
+    directory: Path,
+    *args: str,
+    check: bool = True,
+    timeout: float | None = None,
+    max_output_bytes: int | None = None,
+) -> subprocess.CompletedProcess:
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
     env.update(
         GIT_CONFIG_NOSYSTEM="1",
@@ -177,11 +200,82 @@ def _git(directory: Path, *args: str, check: bool = True) -> subprocess.Complete
         "submodule.recurse=false",
         *args,
     ]
-    result = subprocess.run(command, cwd=directory, env=env, capture_output=True, check=False)
+    try:
+        if max_output_bytes is None:
+            result = subprocess.run(
+                command, cwd=directory, env=env, capture_output=True, check=False, timeout=timeout
+            )
+        else:
+            result = _run_git_bounded(command, directory, env, timeout, max_output_bytes)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("Git repository access timed out.") from exc
     if check and result.returncode:
         message = result.stderr.decode("utf-8", errors="replace").strip()
         raise RuntimeError(f"Git {args[0]} failed: {message or 'unknown error'}")
     return result
+
+
+def _run_git_bounded(
+    command: list[str],
+    directory: Path,
+    env: dict[str, str],
+    timeout: float | None,
+    max_output_bytes: int,
+) -> subprocess.CompletedProcess:
+    process = subprocess.Popen(
+        command,
+        cwd=directory,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    assert process.stdout is not None and process.stderr is not None
+    stdout = bytearray()
+    stderr = bytearray()
+    output_lock = threading.Lock()
+    process_lock = threading.Lock()
+    too_large = threading.Event()
+
+    def terminate() -> None:
+        with process_lock:
+            if process.poll() is None:
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+
+    def capture(stream, target: bytearray) -> None:
+        while chunk := stream.read(4096):
+            with output_lock:
+                remaining = max_output_bytes - len(stdout) - len(stderr)
+                if len(chunk) > remaining:
+                    target.extend(chunk[: max(0, remaining)])
+                    too_large.set()
+                else:
+                    target.extend(chunk)
+            if too_large.is_set():
+                terminate()
+                return
+
+    readers = (
+        threading.Thread(target=capture, args=(process.stdout, stdout)),
+        threading.Thread(target=capture, args=(process.stderr, stderr)),
+    )
+    for reader in readers:
+        reader.start()
+    try:
+        return_code = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        terminate()
+        process.wait()
+        raise
+    finally:
+        for reader in readers:
+            reader.join()
+    if too_large.is_set():
+        raise ValueError("Git repository configuration output exceeds its size limit.")
+    return subprocess.CompletedProcess(command, return_code, bytes(stdout), bytes(stderr))
 
 
 def _reject_symlinks(root: Path) -> None:
@@ -194,7 +288,25 @@ def _reject_symlinks(root: Path) -> None:
 
 
 def _validate_config(root: Path, url: str) -> None:
-    result = _git(root, "config", "--local", "--no-includes", "--null", "--list")
+    config_path = root / ".git" / "config"
+    try:
+        config_stat = config_path.lstat()
+    except OSError as exc:
+        raise ValueError("Repository Git configuration is unavailable.") from exc
+    if not stat.S_ISREG(config_stat.st_mode) or config_stat.st_size > MAX_GIT_CONFIG_BYTES:
+        raise ValueError(
+            "Repository Git configuration is not a regular file or exceeds its size limit."
+        )
+    result = _git(
+        root,
+        "config",
+        "--local",
+        "--no-includes",
+        "--null",
+        "--list",
+        timeout=GIT_CONFIG_TIMEOUT_SECONDS,
+        max_output_bytes=MAX_GIT_CONFIG_OUTPUT_BYTES,
+    )
     seen = set()
     for entry in result.stdout.split(b"\0"):
         if not entry:
@@ -239,7 +351,8 @@ def sync_repository(root: Path, url: str) -> None:
     if _git(root, "status", "--porcelain", "--untracked-files=all", "--ignored").stdout:
         raise ValueError("Repository has local changes or untracked files; refusing to update.")
     _validate_tree(root, "HEAD")
-    _git(root, "fetch", "--no-tags", "--no-recurse-submodules", "origin", "HEAD")
+    _validate_config(root, url)
+    _git(root, "fetch", "--no-tags", "--no-recurse-submodules", url, "HEAD")
     _validate_tree(root, "FETCH_HEAD")
     ancestor = _git(root, "merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD", check=False)
     if ancestor.returncode == 1:
@@ -253,7 +366,7 @@ def sync_repository(root: Path, url: str) -> None:
 def main() -> int:
     try:
         if len(sys.argv) != 2:
-            raise ValueError("Usage: python -m repo_rag.repository REPOSITORY_DIRECTORY")
+            raise ValueError("Usage: python -m repo_core.repository REPOSITORY_DIRECTORY")
         sync_configured_repository(
             Path(sys.argv[1]),
             single_url=os.environ.get("REPOSITORY_URL", ""),

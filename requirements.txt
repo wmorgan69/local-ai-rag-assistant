@@ -1,12 +1,1 @@
-faiss-cpu==1.11.0
-httpx==0.28.1
-langchain-huggingface==1.3.0
-langchain-ollama==1.2.0
-markdown-it-py==4.3.0
-numpy==2.2.6
-requests==2.34.2
-sentence-transformers==6.3.0
-setuptools==84.2.1
-streamlit==1.68.0
-torch==2.15.0
-transformers==5.27.0
+-r requirements-streamlit.txt
