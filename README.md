@@ -30,7 +30,7 @@ The presentation and search modes demo contain no index or model data.
 - [Original project plan](docs/plans/plan.md) (historical)
 - Specifications:
   - [Incremental index refresh](docs/plans/incremental-indexing-spec.md) (implemented; benchmark pending)
-  - [MCP integration](docs/plans/mcp-integration-spec.md) (implemented; deployment/client validation incomplete)
+  - [MCP integration](docs/plans/mcp-integration-spec.md) (implemented; deployment/client validation completed)
   - [MCP HTTP transport](docs/plans/mcp-http-transport-spec.md) (proposed)
   - [Recorded demos and MCP showcase runner](docs/videos/demo.html)
   - [Answer-model selection specification](docs/plans/model-selection-spec.md)
@@ -147,8 +147,8 @@ files or download embeddings. The `mcp` Compose profile mounts the repository,
 index and embedding cache read-only and does not connect to Ollama. A Podman
 managed-Git discovery smoke test and a separate VS Code search against a
 synthetic repository passed. The generated source link did not resolve when
-the repository was nested below the VS Code workspace root. Broader deployment
-and client validation remain incomplete. See
+the repository was nested below the VS Code workspace root. Deployment and
+client validation are complete for the tested configurations. See
 [MCP deployment and limitations](docs/deployment.md#mcp-retrieval).
 
 ### Status and troubleshooting
