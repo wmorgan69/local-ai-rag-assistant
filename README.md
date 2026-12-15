@@ -15,6 +15,29 @@ inference. Repositories are mounted read-only and their code is never
 executed. The first example repository is
 [light-controller-simulator](https://github.com/wmorgan69/light-controller-simulator).
 
+## Why
+
+Code and documentation are spread across files, making unfamiliar repositories
+hard to explore. Retrieving relevant excerpts gives a model repository-specific
+context instead of relying on its training alone, while source citations let
+you inspect the evidence. The default Streamlit/Ollama workflow keeps search
+and answer generation local.
+
+## How it works
+
+1. **Scan and hash:** Read supported repository files without executing code,
+   apply safety exclusions, and calculate content hashes for incremental indexing.
+2. **Chunk and index:** Split text into source-linked chunks, create local
+   embeddings, and persist a FAISS index, reusing compatible unchanged vectors.
+3. **Retrieve evidence:** Search the current index for excerpts relevant to a
+   question, retaining repository paths and source line ranges.
+4. **Answer or hand off:** Generate a cited answer through local Ollama in
+   Streamlit, or return excerpts through read-only MCP tools for a client to use.
+   MCP clients control answer generation and may send excerpts to cloud models.
+
+See [How RAG works](docs/technical/how-rag-works.md) for the detailed flow and
+limitations. Answers and citations still require human verification.
+
 ![How repository RAG works](docs/diagrams/rag-flow.svg)
 
 ## Explore the project
@@ -89,6 +112,17 @@ Open `http://localhost:8501` after starting the stack.
   Refreshes reuse unchanged text vectors when they remain compatible.
 - Managed Git repositories require an explicit sync before startup. The app
   does not fetch repositories when it starts or answers questions.
+
+**Hashing and incremental indexing:** Builds and refreshes store SHA-256 hashes
+of eligible file contents in a per-file manifest and combine those hashes with
+file paths into a repository content fingerprint. This identifies unchanged
+files; compatible embedding vectors are reused when chunk text matches exactly.
+
+Before searching, a separate SHA-256 fingerprint of selected paths and filesystem
+metadata checks freshness without rehashing file contents. Metadata-preserving
+edits can evade this fast check, so refresh explicitly when needed. Hashing does
+not encrypt source text or authenticate stored indexes. See
+[indexing and persistence](docs/technical/how-rag-works.md#3-create-and-store-embeddings).
 
 See [deployment modes and GPU setup](docs/deployment.md) for repository
 configuration and Compose commands.

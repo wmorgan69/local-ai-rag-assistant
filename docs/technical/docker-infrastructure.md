@@ -7,27 +7,7 @@ model server on a private Compose network.
 
 ## Base topology
 
-```mermaid
-flowchart LR
-    Browser[Browser on localhost] -->|127.0.0.1:8501| App
-    Repository[Local Git repository mount] -->|Read-only| App
-
-    subgraph Compose[Compose project: repo-rag]
-        App[app container<br/>Streamlit adapter + repo_core]
-        MCP[MCP container<br/>MCP adapter + repo_core<br/>optional profile]
-        Ollama[ollama container<br/>Ollama model server]
-        Index[(index-data volume)]
-        Embeddings[(embedding-models volume)]
-        Models[(ollama-models volume)]
-
-        App <-->|Private HTTP network| Ollama
-        App --- Index
-        App --- Embeddings
-        MCP --- Index
-        MCP --- Embeddings
-        Ollama --- Models
-    end
-```
+![Docker Compose architecture showing separate Streamlit and optional MCP images, shared persistent data, read-only MCP mounts and private Ollama access](../diagrams/docker-compose.svg)
 
 The services communicate over the Compose network; it is not configured as an
 `internal: true` network. Ollama is not published to the host. The application

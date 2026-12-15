@@ -115,9 +115,12 @@ compatible index; changed chunks are embedded again. A different model,
 repository, scan policy or chunk configuration prevents reuse. Interrupted
 builds do not save partial embedding progress.
 
-Refreshes also use a versioned per-file manifest to reuse the ordered chunk
-objects and line ranges for unchanged files. The manifest is stored with each
-published index generation and does not bypass the repository scan policy:
+Refreshes also use a versioned per-file manifest containing SHA-256 hashes of
+eligible file contents. Matching paths and content hashes identify unchanged
+files whose ordered chunk objects and line ranges can be reused. The scan
+combines file paths and their content hashes into a repository content
+fingerprint. The manifest is stored with each published index generation and
+does not bypass the repository scan policy:
 every refresh still lists and safety-checks the current candidates. A missing or
 invalid manifest causes a full scan and chunking pass. Renames are reported as
 removals and additions, and deleted or newly skipped files are excluded from the
@@ -257,9 +260,11 @@ should inspect the original file.
 
 ## 6. Detect stale indexes
 
-Before answering, the application checks the index metadata against the
-repository. A changed file selection or metadata conservatively marks the index
-as stale and requires a rebuild.
+Before answering, the application compares the stored SHA-256 file-state
+fingerprint with one computed from the current file selection and filesystem
+metadata. Unlike content hashing during a build or refresh, this fast check
+does not reread file contents. A changed file selection or metadata
+conservatively marks the index as stale and requires a rebuild.
 
 Indexes built under an older scan policy must be rebuilt before use.
 
