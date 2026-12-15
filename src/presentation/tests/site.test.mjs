@@ -351,8 +351,11 @@ test('window-share recorder gates capture and always stops a started screencast'
 
 test('window-share page serializes pending picker requests and denies unsafe surface confirmation', async () => {
   const html = await readFile('../../docs/videos/mcp/vscode/vscode-window-share.html', 'utf8')
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1]
+  const scriptPattern = /<script>([\s\S]*?)<\/script>/i
+  const script = html.match(scriptPattern)?.[1]
   assert.ok(script, 'the page includes its user-activated sharing script')
+  const uppercaseHtml = html.replaceAll('<script>', '<SCRIPT>').replaceAll('</script>', '</SCRIPT>')
+  assert.equal(uppercaseHtml.match(scriptPattern)?.[1], script)
 
   class Element {
     listeners = {}
