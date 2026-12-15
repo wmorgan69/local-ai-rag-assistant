@@ -3,12 +3,36 @@ import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 const source = await readFile('slides.md', 'utf8')
 const escaped = source.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 await mkdir('site', { recursive: true })
+const videoFiles = new Set([
+  'demo.html', 'search-modes-demo.webm', 'mcp-search-demo.webm', 'streamlit/record-search-modes.js',
+  'mcp-vscode-demo.webm',
+  'mcp/run-mcp-showcase.py', 'mcp/record-mcp-demo.mjs', 'mcp-showcase.md',
+  'mcp/browser/mcp-browser-demo.html', 'mcp/browser/mcp-browser-demo.css', 'mcp/browser/mcp-browser-demo.js',
+  'mcp/vscode/vscode-window-share.html', 'mcp/vscode/record-vscode-window-share.js',
+  'mcp/vscode/record-vscode-external.mjs', 'vscode-window-share.md',
+])
+async function validateVideoDirectory(directory: string, prefix = ''): Promise<void> {
+  for (const item of await readdir(directory, { withFileTypes: true })) {
+    const relative = `${prefix}${item.name}`
+    if (item.isDirectory() && [...videoFiles].some(file => file.startsWith(`${relative}/`))) {
+      await validateVideoDirectory(`${directory}/${item.name}`, `${relative}/`)
+    } else if (!item.isFile() || !videoFiles.has(relative)) {
+      throw new Error(`Unexpected item in src/presentation/site/videos: ${relative}; inspect it before removing.`)
+    }
+  }
+}
 const outputFiles = new Set([
   'index.html', 'presentation.js', 'reveal.css', 'reveal.js', 'markdown.js', 'theme.css',
-  'presentation.css', 'rag-flow.svg', 'docker-compose.svg', 'ui-desktop.png', 'ui-question-panel.png',
+  'presentation.css', 'rag-flow.svg', 'docker-compose.svg', 'mcp-flow.svg', 'ui-desktop.png',
+  'ui-question-panel.png', 'mcp-flow.html',
+  'videos',
   'REVEAL-LICENSE.txt', 'SOURCE-SANS-PRO-LICENSE.txt', 'THIRD-PARTY-NOTICES.txt',
 ])
 for (const item of await readdir('site', { withFileTypes: true })) {
+  if (item.name === 'videos' && item.isDirectory()) {
+    await validateVideoDirectory('site/videos')
+    continue
+  }
   if (!item.isFile() || !outputFiles.has(item.name)) {
     throw new Error(`Unexpected item in src/presentation/site: ${item.name}; inspect it before removing.`)
   }
@@ -20,8 +44,16 @@ await cp('node_modules/reveal.js/dist/theme/black.css', 'site/theme.css')
 await cp('presentation.css', 'site/presentation.css')
 await cp('../../docs/diagrams/rag-flow.svg', 'site/rag-flow.svg')
 await cp('../../docs/diagrams/docker-compose.svg', 'site/docker-compose.svg')
+await cp('../../docs/diagrams/mcp-flow.svg', 'site/mcp-flow.svg')
 await cp('../../docs/screenshots/ui-desktop.png', 'site/ui-desktop.png')
 await cp('../../docs/screenshots/ui-question-panel.png', 'site/ui-question-panel.png')
+await cp('mcp-flow.html', 'site/mcp-flow.html')
+await mkdir('site/videos', { recursive: true })
+for (const video of videoFiles) {
+  const parent = video.slice(0, video.lastIndexOf('/'))
+  if (video.includes('/')) await mkdir(`site/videos/${parent}`, { recursive: true })
+  await cp(`../../docs/videos/${video}`, `site/videos/${video}`)
+}
 await cp('node_modules/reveal.js/LICENSE', 'site/REVEAL-LICENSE.txt')
 await cp('node_modules/reveal.js/css/theme/fonts/source-sans-pro/LICENSE', 'site/SOURCE-SANS-PRO-LICENSE.txt')
 await cp('THIRD-PARTY-NOTICES.txt', 'site/THIRD-PARTY-NOTICES.txt')

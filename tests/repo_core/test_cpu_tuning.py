@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from langchain_huggingface import HuggingFaceEmbeddings
 
-from repo_rag import cpu_tuning
+from repo_core import cpu_tuning
 
 
 class FakeTorch:

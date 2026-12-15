@@ -9,8 +9,8 @@ from threading import TIMEOUT_MAX, BoundedSemaphore, Event, Lock, Thread
 from time import monotonic, perf_counter
 from typing import Any, Callable
 
-from repo_rag.chunking import expand_chunk_lines
-from repo_rag.indexing import (
+from repo_core.chunking import expand_chunk_lines
+from repo_core.indexing import (
     hybrid_search,
     hybrid_search_all,
     keyword_search,
@@ -19,8 +19,7 @@ from repo_rag.indexing import (
     search_all,
     semantic_rerank,
 )
-from repo_rag.ollama_transport import GenerationCancellation, GenerationCancelled, generate
-from repo_rag.retrieval import (
+from repo_core.retrieval import (
     MAX_EVIDENCE_SOURCES,
     MAX_ITERATIVE_MODEL_CALLS,
     MODEL_TIMEOUT_SECONDS,
@@ -31,7 +30,8 @@ from repo_rag.retrieval import (
     iterative_search,
     prefer_source_mix,
 )
-from repo_rag.scanner import index_is_current
+from repo_core.services import index_is_current, retrieve_sources
+from repo_rag.ollama_transport import GenerationCancellation, GenerationCancelled, generate
 
 MAX_CONCURRENT_ANSWERS = 4
 _answer_slots = BoundedSemaphore(MAX_CONCURRENT_ANSWERS)
@@ -333,39 +333,22 @@ def answer(
         if method != "Iterative":
             embedding_model = get_embeddings()
             worker.check()
-            if all_repositories:
-                search_function = {
-                    "Semantic": search_all,
-                    "Keyword": keyword_search_all,
-                    "Hybrid": hybrid_search_all,
-                }[method]
-                sources = search_function(
-                    indexes,
-                    embedding_model,
-                    question,
-                    limit=MAX_EVIDENCE_SOURCES + 1,
-                    check=worker.check,
-                )
-            else:
-                repository, index, chunks = indexes[0]
-                search_function = {
-                    "Semantic": search,
-                    "Keyword": keyword_search,
-                    "Hybrid": hybrid_search,
-                }[method]
-                sources = [
-                    Source(repository.label, chunk)
-                    for chunk in search_function(
-                        index,
-                        chunks,
-                        embedding_model,
-                        question,
-                        limit=MAX_EVIDENCE_SOURCES + 1,
-                        check=worker.check,
-                    )
-                ]
+            sources = retrieve_sources(
+                indexes,
+                embedding_model,
+                question,
+                method,
+                all_repositories=all_repositories,
+                limit=MAX_EVIDENCE_SOURCES + 1,
+                check=worker.check,
+                search_functions={
+                    "semantic": (search, search_all),
+                    "keyword": (keyword_search, keyword_search_all),
+                    "hybrid": (hybrid_search, hybrid_search_all),
+                },
+                source_mixer=prefer_source_mix,
+            )
             worker.check()
-            sources = prefer_source_mix(sources)
         else:
             details["stage"] = "Preparing Hybrid and semantic bootstrap candidates"
             worker.publish(result)

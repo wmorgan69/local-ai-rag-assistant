@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A user-controlled local preview for sharing a VS Code window.">
+  <title>VS Code window-share preview</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #0b1220;
+      color: #f8fafc;
+    }
+
+    body {
+      box-sizing: border-box;
+      margin: 0 auto;
+      max-width: 900px;
+      padding: clamp(1rem, 4vw, 2.5rem);
+    }
+
+    p, li { color: #cbd5e1; line-height: 1.6; }
+    video {
+      display: block;
+      width: 100%;
+      max-height: 70vh;
+      background: #000;
+      object-fit: contain;
+    }
+    button, input { font: inherit; }
+    button { margin: 0.5rem 0.5rem 0.5rem 0; padding: 0.6rem 0.9rem; }
+    label { display: block; margin: 1rem 0; line-height: 1.6; }
+    #share-status { min-height: 1.6em; }
+    a { color: #93c5fd; }
+    body.recording { max-width: none; padding: 0; }
+    body.recording main > :not(#window-preview):not(#share-controls) { display: none; }
+    body.recording video { width: 100vw; height: 100vh; max-height: none; }
+    body.recording #share-controls { position: fixed; right: 0.5rem; bottom: 0.5rem; margin: 0; }
+    body.recording #start-sharing { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>VS Code window-share preview</h1>
+    <p>This page displays only the surface you explicitly choose in the browser/OS picker. It does not fabricate, crop, blur, or edit the shared content, and it does not record by itself.</p>
+    <ol>
+      <li>Open a dedicated VS Code workspace configured to read the running Repository Assistant's approved public repository and index read-only. No demo repository copy is needed. Remove credentials, private tabs and notifications from view.</li>
+      <li>Leave Chat Input empty. During capture, visibly type “What UI frameworks are used?” before sending the approved MCP request, then show the expanded list_repositories and search_repositories inputs and outputs, source excerpts, paths, line ranges and grounded answer.</li>
+      <li>Choose <strong>Start window sharing</strong>, then manually select the VS Code window in the permission picker. Cancel if the intended window or content is not safe.</li>
+      <li>Inspect the live preview. Confirm it shows only the intended VS Code window and approved, non-sensitive content before enabling the recording script.</li>
+      <li>Use <strong>Stop sharing</strong> when finished. The browser/OS permission prompt is never bypassed by this page.</li>
+    </ol>
+    <p id="share-controls"><button id="start-sharing" type="button">Start window sharing</button>
+      <button id="stop-sharing" type="button" disabled>Stop sharing</button></p>
+    <p id="share-status" role="status" aria-live="polite">Not sharing. No permission has been requested.</p>
+    <video id="window-preview" autoplay muted playsinline aria-label="Preview of the user-selected shared window"></video>
+    <label>
+      <input id="content-reviewed" type="checkbox" disabled>
+      I inspected the preview: it shows only the intended VS Code window and the approved public repository's MCP search, with no credentials or private desktop content.
+    </label>
+    <p>The capture script requires an active window-surface stream and this confirmation. It still cannot identify the application or verify the source text; review the full recording before sharing it.</p>
+    <p><a href="../../vscode-window-share.md">Recording prerequisites and limits</a> ·
+      <a href="record-vscode-window-share.js">Recording script</a></p>
+  </main>
+  <script>
+    const preview = document.querySelector('#window-preview');
+    const startButton = document.querySelector('#start-sharing');
+    const stopButton = document.querySelector('#stop-sharing');
+    const reviewed = document.querySelector('#content-reviewed');
+    const status = document.querySelector('#share-status');
+    let shareRequestPending = false;
+    let shareRequestId = 0;
+
+    function stopSharing(message) {
+      shareRequestId += 1;
+      shareRequestPending = false;
+      const stream = preview.srcObject;
+      if (stream) {
+        for (const track of stream.getTracks()) track.stop();
+      }
+      preview.srcObject = null;
+      reviewed.checked = false;
+      reviewed.disabled = true;
+      startButton.disabled = false;
+      stopButton.disabled = true;
+      status.textContent = message;
+    }
+
+    startButton.addEventListener('click', async () => {
+      if (shareRequestPending || preview.srcObject) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        status.textContent = 'This browser does not support user-approved screen sharing.';
+        return;
+      }
+      const requestId = ++shareRequestId;
+      shareRequestPending = true;
+      startButton.disabled = true;
+      stopButton.disabled = true;
+      status.textContent = 'Waiting for you to choose a window in the permission picker.';
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { displaySurface: 'window' },
+          audio: false,
+        });
+        const track = stream.getVideoTracks()[0];
+        if (!track) throw new Error('The picker returned no video track.');
+        if (track.readyState !== 'live') {
+          throw new Error('Window sharing ended before the preview was ready.');
+        }
+        track.addEventListener(
+          'ended',
+          () => {
+            if (requestId === shareRequestId && preview.srcObject === stream) {
+              stopSharing('Window sharing ended. Start again only after checking the preview.');
+            }
+          },
+          { once: true },
+        );
+        preview.srcObject = stream;
+        if (track.readyState !== 'live') {
+          throw new Error('Window sharing ended before the preview was ready.');
+        }
+        await preview.play();
+        if (
+          requestId !== shareRequestId
+          || track.readyState !== 'live'
+          || preview.srcObject !== stream
+        ) {
+          throw new Error('Window sharing ended before the preview was ready.');
+        }
+        const surface = track.getSettings().displaySurface;
+        if (surface === 'window') {
+          status.textContent = 'Sharing is active (window). Inspect the preview before recording.';
+          reviewed.disabled = false;
+        } else {
+          status.textContent = surface
+            ? `Sharing is active (surface type: ${surface}); recording requires a window surface.`
+            : 'Sharing is active, but the browser did not report a surface type; recording is disabled.';
+          reviewed.checked = false;
+          reviewed.disabled = true;
+        }
+        startButton.disabled = true;
+        stopButton.disabled = false;
+      } catch (error) {
+        if (stream) {
+          for (const track of stream.getTracks()) track.stop();
+        }
+        if (requestId === shareRequestId) {
+          shareRequestId += 1;
+          shareRequestPending = false;
+          preview.srcObject = null;
+          reviewed.checked = false;
+          reviewed.disabled = true;
+          startButton.disabled = false;
+          stopButton.disabled = true;
+          status.textContent = `Window sharing was not started: ${error.name || 'request cancelled'}.`;
+        }
+      } finally {
+        if (requestId === shareRequestId) shareRequestPending = false;
+      }
+    });
+
+    stopButton.addEventListener('click', () => stopSharing('Window sharing stopped.'));
+  </script>
+</body>
+</html>

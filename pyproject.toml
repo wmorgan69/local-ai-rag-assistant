@@ -4,7 +4,7 @@ testpaths = ["tests"]
 
 [tool.coverage.run]
 branch = true
-source = ["src/repo_rag"]
+source = ["src/repo_core", "src/repo_rag", "src/repo_mcp"]
 
 [tool.coverage.report]
 fail_under = 85

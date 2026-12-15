@@ -14,7 +14,12 @@ through GitHub Pages.
 | [package.json](../../src/presentation/package.json) | npm scripts and pinned presentation dependencies |
 | [tsconfig.json](../../src/presentation/tsconfig.json) | Strict TypeScript build settings |
 | [tests/site.test.mjs](../../src/presentation/tests/site.test.mjs) | Generated-site and build-safety tests |
-| [docs/diagrams/](../diagrams/) | Shared RAG and Compose diagrams |
+| [mcp-flow.html](../../src/presentation/mcp-flow.html) | Responsive, text-equivalent MCP flow overview for narrow screens |
+| [docs/videos/mcp/record-mcp-demo.mjs](../videos/mcp/record-mcp-demo.mjs) | Select browser, real VS Code window-share, or both recording paths |
+| [docs/videos/mcp/browser/](../videos/mcp/browser/) | Automated dedicated MCP browser client; not VS Code footage |
+| [docs/videos/mcp/vscode/](../videos/mcp/vscode/) | User-approved real VS Code window-share preview and capture code |
+| [docs/videos/streamlit/](../videos/streamlit/) | Streamlit search-modes recording code |
+| [docs/diagrams/](../diagrams/) | Shared RAG, Compose and MCP flow diagrams |
 | [docs/screenshots/](../screenshots/) | Desktop UI and question-panel screenshots |
 | `site/` | Generated presentation output (not committed) |
 
@@ -81,9 +86,11 @@ relative names. The build currently publishes this set:
 - `ui-question-panel.png`
 - `rag-flow.svg`
 - `docker-compose.svg`
+- `mcp-flow.svg`
+- `mcp-flow.html`
 - `presentation.css`
 
-The sources for `rag-flow.svg` and `docker-compose.svg` live in
+The sources for all three diagrams live in
 [docs/diagrams/](../diagrams/). The UI screenshots, `ui-desktop.png` and
 `ui-question-panel.png`, live in [docs/screenshots/](../screenshots/).
 The build copies these assets into `site/` under the same filenames, so slide
@@ -136,22 +143,43 @@ Run the presentation checks with:
 ```powershell
 cd src\presentation
 npm ci
+node node_modules/playwright/cli.js install chromium
 npm run slides
 npm test
 ```
 
 `npm run slides` is both the build and local packaging check. `npm test` requires
 a built `site/` directory because it reads the generated HTML and assets.
+Browser demo tests also launch Chromium. The pinned Playwright CLI installs
+its matching browser; Linux CI uses `install --with-deps chromium` to include
+the system libraries.
 
 ## Publishing
 
-GitHub Pages should be configured to use GitHub Actions. The repository workflow
-builds and tests this presentation, then copies the tracked
-[search modes demo](../videos/search-modes-demo.webm) into the deployment
-artifact at `videos/search-modes-demo.webm`. This copy is made only in the
-workflow, so local presentation builds do not include the video. The workflow
-uses Node.js 22, runs `npm ci`, `npm run slides`, and `npm test`, then uploads
-`src/presentation/site` as a static artifact.
+GitHub Pages should be configured to use GitHub Actions. The presentation build packages the video demo page,
+[search modes demo](../videos/search-modes-demo.webm), MCP SDK runner, and
+user-controlled VS Code window-share preview and recording script into
+`site/videos`. The Pages workflow verifies those assets before uploading the
+static artifact. Local builds therefore provide the same relative links as the
+published site. The MCP runner is downloadable source that must be run from a
+project checkout; it rehearses "What UI frameworks are used?" against the running
+app's approved public repository and index read-only and can generate matching
+VS Code configuration. It does not create video, copy repositories or build
+indexes. The window-share page and script
+do not establish that VS Code or Integrated Browser recording works; no MCP
+video is published unless a real client recording is made and reviewed.
+
+Generation code is grouped under `docs/videos/mcp` (with `browser` and `vscode`
+subfolders) and `docs/videos/streamlit`. Reviewed WebM files remain at the root,
+beside `demo.html`. The build preserves those relative paths and rejects
+unexpected files even inside the allowed subdirectories. After a layout change,
+old flat generated copies may cause that check to fail: inspect and remove only
+the obsolete generated copies, not source files or recordings.
+The [MCP recording guide](../videos/mcp-showcase.md) documents the shared entry
+point and its automation boundary: browser question entry and tool expansion
+are automatic; real VS Code interaction and sharing approvals remain manual.
+Browser assets require the local runner's in-process MCP bridge; opening their
+HTML from Pages or the filesystem does not connect to the live index.
 
 Index data, repository source text, model caches, credentials and private
 runtime configuration must not be placed in this directory or included in the

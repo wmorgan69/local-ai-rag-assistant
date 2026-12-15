@@ -12,7 +12,7 @@ from typing import Any, TypeVar
 
 import httpx
 
-from repo_rag.chunking import DEFAULT_CHUNK_OVERLAP, Chunk
+from repo_core.chunking import DEFAULT_CHUNK_OVERLAP, Chunk
 
 MAX_TERM_LENGTH = 80
 MAX_QUESTION_CHARS = 2_000

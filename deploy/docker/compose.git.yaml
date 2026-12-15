@@ -12,6 +12,20 @@ services:
         read_only: true
       - index-data:/data
       - embedding-models:/models
+  mcp:
+    environment:
+      REPOSITORY_ROOT: /repository
+      REPOSITORY_LABEL: ${REPOSITORY_URL:-Managed repositories}
+      REPOSITORY_URL: ${REPOSITORY_URL:-}
+      REPOSITORY_URLS: ${REPOSITORY_URLS:-}
+      INDEX_DIR: /data/git-index
+    volumes: !override
+      - type: volume
+        source: repository-data
+        target: /repository
+        read_only: true
+      - index-data:/data:ro
+      - embedding-models:/models:ro
   repository-sync:
     profiles: ["sync"]
     read_only: true
@@ -27,7 +41,7 @@ services:
       REPOSITORY_SYNC_URL: ${REPOSITORY_SYNC_URL:-}
     volumes:
       - repository-data:/repository
-    entrypoint: ["python", "-m", "repo_rag.repository"]
+    entrypoint: ["python", "-m", "repo_core.repository"]
     command: ["/repository"]
 
 volumes:

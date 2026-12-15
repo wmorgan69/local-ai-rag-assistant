@@ -5,9 +5,9 @@ import faiss
 import numpy as np
 import pytest
 
-from repo_rag.chunking import Chunk
-from repo_rag.cpu_tuning import SynchronizedEmbeddings
-from repo_rag.indexing import (
+from repo_core.chunking import Chunk
+from repo_core.cpu_tuning import SynchronizedEmbeddings
+from repo_core.indexing import (
     build_index,
     hybrid_search,
     hybrid_search_all,
@@ -19,9 +19,9 @@ from repo_rag.indexing import (
     search_all,
     semantic_rerank,
 )
-from repo_rag.repository import Repository
-from repo_rag.retrieval import Source, iterative_search
-from repo_rag.scanner import scan_repository
+from repo_core.repository import Repository
+from repo_core.retrieval import Source, iterative_search
+from repo_core.scanner import scan_repository
 
 
 def test_persist_reload_retrieve_and_reject_wrong_model(repository, tmp_path, fake_embeddings):
@@ -35,6 +35,29 @@ def test_persist_reload_retrieve_and_reject_wrong_model(repository, tmp_path, fa
         load_index(destination, repository, "other")
     with pytest.raises(ValueError, match="different repository"):
         load_index(destination, tmp_path, "test-model")
+
+
+def test_index_rejects_a_different_repository_identity(repository, tmp_path, fake_embeddings):
+    destination = tmp_path / "index"
+    identity = "a" * 64
+    metadata = build_index(
+        scan_repository(repository),
+        repository,
+        destination,
+        "model",
+        fake_embeddings,
+        repository_identity=identity,
+    )
+
+    _, _, loaded = load_index(destination, repository, "model", repository_identity=identity)
+    assert loaded["repository_identity"] == metadata["repository_identity"] == identity
+    with pytest.raises(ValueError, match="Repository identity changed"):
+        load_index(
+            destination,
+            repository,
+            "model",
+            repository_identity="b" * 64,
+        )
 
 
 def test_new_indexes_exclude_secrets_and_old_scan_policy_requires_rebuild(
@@ -52,7 +75,7 @@ def test_new_indexes_exclude_secrets_and_old_scan_policy_requires_rebuild(
     path.write_text(json.dumps(metadata), encoding="utf-8")
     with pytest.raises(ValueError, match="scan policy changed; rebuild"):
         load_index(destination, repository, "model")
-    metadata["scan_policy_version"] = 2
+    metadata["scan_policy_version"] = 6
     path.write_text(json.dumps(metadata), encoding="utf-8")
     with pytest.raises(ValueError, match="scan policy changed; rebuild"):
         load_index(destination, repository, "model")
@@ -169,7 +192,7 @@ def test_semantic_reranking_uses_manifest_and_ui_query_relevance():
 def test_build_reports_embedding_batches_and_index_saving(
     repository, tmp_path, fake_embeddings, monkeypatch
 ):
-    monkeypatch.setattr("repo_rag.indexing.EMBEDDING_BATCH_SIZE", 1)
+    monkeypatch.setattr("repo_core.indexing.EMBEDDING_BATCH_SIZE", 1)
     progress = []
     metadata = build_index(
         scan_repository(repository),
@@ -270,6 +293,37 @@ def test_refresh_reuses_only_unchanged_chunks(repository, tmp_path, fake_embeddi
         reuse_embeddings=False,
     )
     assert len(embeddings.texts) == 2
+
+
+def test_refresh_rechunks_changed_cached_metadata_only_once(
+    repository, tmp_path, fake_embeddings, monkeypatch
+):
+    import repo_core.indexing as indexing
+
+    destination = tmp_path / "index"
+    build_index(scan_repository(repository), repository, destination, "model", fake_embeddings)
+    generation = (destination / "current").read_text()
+    metadata_path = destination / generation / "metadata.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    for chunk in metadata["chunks"]:
+        if chunk["path"] == "README.md":
+            chunk["text"] = "tampered cached chunk"
+            break
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+    original_split_file = indexing.split_file
+    split_paths = []
+
+    def track_split_file(source):
+        split_paths.append(source.path)
+        return original_split_file(source)
+
+    monkeypatch.setattr(indexing, "split_file", track_split_file)
+    build_index(scan_repository(repository), repository, destination, "model", fake_embeddings)
+    _, chunks, _ = load_index(destination, repository, "model")
+
+    assert split_paths == ["README.md", "module.cs"]
+    assert all(chunk.text != "tampered cached chunk" for chunk in chunks)
 
 
 def test_refresh_publishes_file_manifest_and_counts(repository, tmp_path, fake_embeddings):
@@ -506,7 +560,7 @@ def test_missing_legacy_fingerprint_is_reported(repository, tmp_path, fake_embed
 def test_edit_during_serialization_does_not_replace_current(
     repository, tmp_path, fake_embeddings, monkeypatch
 ):
-    import repo_rag.indexing as indexing
+    import repo_core.indexing as indexing
 
     destination = tmp_path / "index"
     scan = scan_repository(repository)
@@ -664,7 +718,7 @@ def test_semantic_rerank_checks_deadline_after_query_lock(monkeypatch):
         if expired[0]:
             raise TimeoutError("deadline")
 
-    monkeypatch.setattr("repo_rag.cpu_tuning._LOCK", Lock())
+    monkeypatch.setattr("repo_core.cpu_tuning._LOCK", Lock())
     with pytest.raises(TimeoutError, match="deadline"):
         semantic_rerank(
             "question",
@@ -763,7 +817,7 @@ def test_hybrid_bootstrap_checks_deadline_after_embedding_lock(
         if expired[0]:
             raise TimeoutError("deadline")
 
-    monkeypatch.setattr("repo_rag.cpu_tuning._LOCK", Lock())
+    monkeypatch.setattr("repo_core.cpu_tuning._LOCK", Lock())
     chunks = [Chunk("one.py", 1, 1, "text")]
     repo = Repository("a" * 64, "alpha", tmp_path)
     embeddings = SynchronizedEmbeddings(Backend())
@@ -872,7 +926,7 @@ def test_limits_do_not_publish_over_previous_index(
     scan = scan_repository(repository)
     build_index(scan, repository, destination, "model", fake_embeddings)
     original = (destination / "current").read_text()
-    monkeypatch.setattr(f"repo_rag.indexing.{limit}", 1)
+    monkeypatch.setattr(f"repo_core.indexing.{limit}", 1)
     with pytest.raises(ValueError, match=message):
         build_index(scan, repository, destination, "model", fake_embeddings)
     assert (destination / "current").read_text() == original
@@ -880,7 +934,7 @@ def test_limits_do_not_publish_over_previous_index(
 
 
 def test_size_and_load_can_pin_generation_across_rebuild(repository, tmp_path, fake_embeddings):
-    from repo_rag.indexing import index_generation, index_storage_size
+    from repo_core.indexing import index_generation, index_storage_size
 
     destination = tmp_path / "index"
     original = build_index(

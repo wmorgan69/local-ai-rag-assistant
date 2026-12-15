@@ -5,14 +5,7 @@ import threading
 import httpx
 import pytest
 
-from repo_rag import ollama_transport
-from repo_rag.ollama_transport import (
-    MAX_STREAM_BYTES,
-    GenerationCancellation,
-    GenerationCancelled,
-    generate,
-)
-from repo_rag.retrieval import (
+from repo_core.retrieval import (
     EVIDENCE_EVALUATION_SCHEMA,
     EVIDENCE_EXPLANATION_SCHEMA,
     EVIDENCE_SELECTION_SCHEMA,
@@ -20,6 +13,13 @@ from repo_rag.retrieval import (
     ITERATIVE_RESPONSE_SCHEMA,
     MAX_ANSWER_CHARS,
     MAX_ANSWER_TOKENS,
+)
+from repo_rag import ollama_transport
+from repo_rag.ollama_transport import (
+    MAX_STREAM_BYTES,
+    GenerationCancellation,
+    GenerationCancelled,
+    generate,
 )
 
 

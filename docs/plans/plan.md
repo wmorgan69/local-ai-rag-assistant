@@ -169,21 +169,32 @@ AGENTS.md
   instructions/
   workflows/
 src/
-  repo_rag/
-    app.py
+  repo_core/
+    repository.py
     scanner.py
     indexing.py
     retrieval.py
+  repo_rag/
+    app.py
+    answer_worker.py
+  repo_mcp/
+    server.py
   presentation/
     slides.md
     src/
     package.json
     tsconfig.json
 tests/
+  repo_core/
+  repo_rag/
+  repo_mcp/
 deploy/docker/
   Dockerfile
+  Dockerfile.mcp
   compose.yaml
-requirements.txt
+requirements-core.txt
+requirements-streamlit.txt
+requirements-mcp.txt
 .env.example               # non-secret configuration only
 docs/
   plans/plan.md

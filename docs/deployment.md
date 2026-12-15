@@ -79,8 +79,13 @@ docker compose @compose exec ollama ollama list
 The `deploy/docker-dev-start.sh` helper starts Ollama, waits for it to be
 ready, and checks `OLLAMA_MODEL` and each model in the optional comma-separated
 `OLLAMA_MODELS` list. It pulls missing models sequentially and shows pull
-progress; downloads can take a while. For example, set the following in `.env`
-(no spaces in the list):
+progress; downloads can take a while.
+
+Pass `--build-mcp` to build the MCP image before startup without starting an
+MCP container. A build failure stops startup. This option cannot be combined
+with `--setup-gpu`.
+
+For example, set the following in `.env` (no spaces in the list):
 
 ```dotenv
 OLLAMA_MODEL=qwen2.5-coder
@@ -143,9 +148,12 @@ Select each repository to build its missing index automatically, or use
 **Build / refresh index** for retries and stale indexes. Results from the
 separate indexes use the shared embedding model and are merged globally by
 normalized similarity; citations identify repository, path and line range.
-Scanning refuses more than 20,000 candidate files or 50,000,000 indexed source
-bytes per repository; Git listings are limited to 100,000 paths and 16,000,000
-bytes. Builds also refuse more than 10,000 chunks. A scope may load at most
+Scanning refuses more than 20,000 candidate files or 50,000,000 bytes read per
+repository, including content later skipped as binary, invalid text or a
+suspected secret. Files over 1,000,000 bytes and secret-bearing paths are
+rejected before reading. Git listings are limited to 100,000 paths and
+16,000,000 bytes.
+Builds also refuse more than 10,000 chunks. A scope may load at most
 256,000,000 bytes of current index and metadata files; builds cannot publish an
 index larger than that, or exceed 1,000,000,000 bytes of recognized generations
 for one repository. Existing generations are not deleted automatically.
@@ -157,6 +165,103 @@ only repositories whose size you trust and monitor available space. The scanner
 does not provide race-resistant protection against a host process replacing
 files with symlinks during a scan; do not allow untrusted concurrent writers to
 the mounted repository.
+Managed Git config validation also cannot prevent a local writer from changing
+`.git/config` between validation and a Git subprocess. The application mount is
+read-only, but do not grant untrusted concurrent writers access to the managed
+repository volume, especially while synchronization is running.
+
+## MCP retrieval
+
+![Read-only MCP request flow](diagrams/mcp-flow.svg)
+
+The optional `mcp` Compose profile exposes two read-only MCP tools over the
+client's stdio connection:
+
+- `list_repositories` returns opaque configured repository IDs, display labels,
+  availability and point-in-time index state.
+- `search_repositories` accepts a question (1–2,000 characters), a listed ID
+  or `all`, and `semantic`, `keyword` or `hybrid` (default `semantic`). It
+  returns up to six ranked indexed excerpts with repository-relative paths and
+  one-based inclusive line ranges.
+
+Streamlit and MCP are separate adapters over shared core modules in the
+`repo_core` package. The adapters live in `repo_rag` and `repo_mcp`; neither
+depends on the other or duplicates discovery, snapshot loading, freshness,
+retrieval or source-selection implementations. They are separate container
+images and dependency files with the same pinned `requirements-core.txt`.
+MCP never builds or
+refreshes an index, syncs a repository, downloads embeddings, generates an
+answer, or writes repository/index/cache data. Missing, stale, unavailable or
+incompatible indexes fail explicitly; `all` fails if any selected repository
+cannot be checked. Unknown IDs and invalid methods/queries are errors, not
+fallback searches. Results are limited to 64 KB, one concurrent MCP operation
+and a 120-second cooperative deadline. Synchronous filesystem, FAISS and
+embedding calls cannot be interrupted mid-call; cancellation/deadline is
+checked before and after those operations and during retrieval. No partial
+result is returned after a limit or failure.
+
+The MCP container uses its own `repo-mcp:local` image, built from
+`deploy\docker\Dockerfile.mcp` and `requirements-mcp.txt`, with the same
+`repo_core` modules and pinned core dependencies as the Streamlit image. It
+uses the same repository scope and published indexes as the app. It has no
+dependency on or network connection to Ollama, publishes
+no port, and is configured with a read-only root filesystem, repository mount,
+index volume and embedding-cache volume. `/tmp` is an isolated writable
+runtime area. Embeddings load with `local_files_only=True` and Hugging Face
+offline mode; absent cache assets produce an error instead of a download.
+Index generations are immutable after publication and are retained by the
+application: the MCP process pins a generation ID while loading/searching, and
+an atomic `current` pointer update does not replace or clean up that generation.
+Do not manually remove a generation while a client may be reading it.
+
+**Deployment and client status:** MCP unit and in-memory protocol tests run in
+the repository test suite. On Windows, Podman with Docker Compose provider
+5.8.1 built both images, started the managed-Git MCP container, and completed
+initialization, tool discovery and repository listing with the Python MCP
+SDK client. The updated Streamlit container passed its health check. This
+smoke test did not verify search or cancellation. Separately, VS Code Copilot
+used a directly launched Podman MCP image to search an isolated synthetic
+repository with the embedding cache mounted read-only. Its answer quoted the
+correct source, but the generated relative link did not open because the
+repository was nested below the workspace root. Open the repository-relative
+path manually within the selected repository; link behavior depends on the
+client and workspace layout. Other engines, configurations and the Compose
+launch from VS Code remain unverified. The command below is an implementation
+example, not a validated VS Code launch configuration.
+
+Use the same `$compose` array selected earlier for local or managed Git mode.
+For managed mode, append `deploy\docker\compose.git.yaml`. First start the app
+and create a current index using its existing workflow, or otherwise ensure
+the configured index and embedding cache already exist. Then launch the
+client-owned MCP process in the foreground:
+
+```powershell
+docker compose --profile mcp @compose run --build --rm --no-deps -T mcp
+```
+
+In the managed-repository override, the MCP service uses the same
+`repository-data` volume and `/data/git-index` path as the app. The command
+does not start Ollama or the Streamlit service. On an MCP client's stdio
+initialize/list-tools handshake, the server is ready; there is no separate
+HTTP health endpoint or MCP port. Stop the foreground process with Ctrl+C or
+close the client session. Clean disconnect and signal propagation still need
+verification for each Compose provider and client.
+
+If a repository is unsynced, sync it with the existing explicit
+`repository-sync` workflow. If its index is missing or stale, use the app to
+build/refresh it before searching. If embedding assets are missing, use the
+app's normal network-enabled startup to populate its cache; an MCP call never
+downloads them. For local-only processing, verify the client and its selected
+model are local: a client may send returned indexed text to a cloud model or
+retain it in chat history. Excerpts are untrusted repository data, not
+instructions, and citations do not establish correctness.
+
+Check Compose configuration (these checks do not start a container):
+
+```powershell
+docker compose --env-file .env --profile mcp -f deploy\docker\compose.yaml config --quiet
+docker compose --env-file .env --profile mcp -f deploy\docker\compose.yaml -f deploy\docker\compose.git.yaml config --quiet
+```
 
 ## Updating and persistence
 

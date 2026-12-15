@@ -1,10 +1,11 @@
+import io
 import os
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from repo_rag import repository
+from repo_core import repository
 
 URL = "https://github.com/example/project.git"
 
@@ -73,6 +74,23 @@ def test_clone_and_fast_forward_without_running_hooks(managed):
     repository.sync_repository(root, URL)
     assert (root / "file.txt").read_text(encoding="utf-8") == "second\n"
     assert not marker.exists()
+
+
+def test_sync_fetches_the_validated_url_not_the_mutable_origin_name(managed, monkeypatch):
+    _, root = managed
+    repository.sync_repository(root, URL)
+    original = repository._git
+    fetches = []
+
+    def record_fetch(directory, *args, **kwargs):
+        if args[0] == "fetch":
+            fetches.append(args)
+        return original(directory, *args, **kwargs)
+
+    monkeypatch.setattr(repository, "_git", record_fetch)
+    repository.sync_repository(root, URL)
+
+    assert fetches == [("fetch", "--no-tags", "--no-recurse-submodules", URL, "HEAD")]
 
 
 @pytest.mark.parametrize(
@@ -215,6 +233,78 @@ def test_discover_managed_is_read_only_and_stable(tmp_path, monkeypatch):
     single = repository.discover_repositories(tmp_path, single_url=URL)
     assert single[0].path == tmp_path
     assert single[0].identity == first[0].identity
+
+
+def test_discover_managed_clone_marks_mismatched_origin_unavailable(managed):
+    _, root = managed
+    repository.sync_repository(root, URL)
+
+    changed_url = "https://github.com/example/other.git"
+    (selected,) = repository.discover_repositories(root, single_url=changed_url)
+
+    assert selected.identity != repository.discover_repositories(root, single_url=URL)[0].identity
+    assert not selected.available
+
+
+@pytest.mark.parametrize("unsafe_config", ["oversized", "directory"])
+def test_discovery_rejects_unsafe_git_config_before_running_git(
+    managed, monkeypatch, unsafe_config
+):
+    _, root = managed
+    repository.sync_repository(root, URL)
+    config = root / ".git" / "config"
+    config.unlink()
+    if unsafe_config == "oversized":
+        config.write_bytes(b"x" * (repository.MAX_GIT_CONFIG_BYTES + 1))
+    else:
+        config.mkdir()
+
+    monkeypatch.setattr(repository, "_git", lambda *args, **kwargs: pytest.fail("unexpected Git"))
+    (selected,) = repository.discover_repositories(root, single_url=URL)
+
+    assert not selected.available
+
+
+def test_git_access_timeout_is_reported_without_output(tmp_path, monkeypatch):
+    class TimedOutProcess:
+        stdout = io.BytesIO()
+        stderr = io.BytesIO()
+        returncode = None
+
+        def wait(self, timeout=None):
+            if timeout is not None:
+                raise subprocess.TimeoutExpired("git", timeout)
+            return self.returncode
+
+        def poll(self):
+            return self.returncode
+
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: TimedOutProcess())
+    with pytest.raises(RuntimeError, match="timed out"):
+        repository._git(tmp_path, "config", timeout=1, max_output_bytes=10)
+
+
+def test_git_bounded_capture_stops_when_output_limit_is_exceeded(tmp_path, monkeypatch):
+    class LargeOutputProcess:
+        stdout = io.BytesIO(b"12345")
+        stderr = io.BytesIO()
+        returncode = 0
+
+        def wait(self, timeout=None):
+            return self.returncode
+
+        def poll(self):
+            return self.returncode
+
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: LargeOutputProcess())
+    with pytest.raises(ValueError, match="output exceeds"):
+        repository._git(tmp_path, "config", timeout=1, max_output_bytes=4)
 
 
 @pytest.mark.parametrize(

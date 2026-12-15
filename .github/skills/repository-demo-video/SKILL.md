@@ -10,6 +10,13 @@ Record a real, reproducible workflow using the project setup in the
 either a dedicated synthetic test repository or an isolated, clean copy of a
 public repository owned and explicitly approved by the user. Verify that the
 copy and anything visible in the recording contain no sensitive content.
+For an explicitly requested MCP demo against the running app, use its existing
+approved public repository, index and model volumes read-only in a separate,
+network-disabled MCP container instead. Do not copy or re-index the repository,
+modify the running app, sync sources or rebuild its index during capture.
+Use the [MCP showcase runner](../../../docs/videos/mcp-showcase.md) to rehearse
+and generate client configuration; keep setup off-camera and show both expanded
+MCP tools, source excerpts and citations for "What UI frameworks are used?".
 Never record another person's repository, credentials, private source, model
 data, or unrelated desktop activity.
 

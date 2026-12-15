@@ -8,14 +8,16 @@ engine=docker
 git_mode=false
 gpu_mode=false
 setup_gpu=false
+build_mcp=false
 for option in "$@"; do
     case "$option" in
         --podman) engine=podman ;;
         --git) git_mode=true ;;
         --gpu) gpu_mode=true ;;
         --setup-gpu) setup_gpu=true ;;
+        --build-mcp) build_mcp=true ;;
         --help)
-            echo 'Usage: docker-dev-start.sh [--podman] [--git] [--gpu]'
+            echo 'Usage: docker-dev-start.sh [--podman] [--git] [--gpu] [--build-mcp]'
             echo '       docker-dev-start.sh --podman --setup-gpu'
             exit 0
             ;;
@@ -26,8 +28,8 @@ for option in "$@"; do
     esac
 done
 
-if $setup_gpu && { [[ "$engine" != podman ]] || $git_mode || $gpu_mode; }; then
-    echo '--setup-gpu requires --podman and cannot be combined with --git or --gpu; setup does not start the app.' >&2
+if $setup_gpu && { [[ "$engine" != podman ]] || $git_mode || $gpu_mode || $build_mcp; }; then
+    echo '--setup-gpu requires --podman and cannot be combined with --git, --gpu or --build-mcp; setup does not start the app.' >&2
     exit 1
 fi
 
@@ -95,6 +97,10 @@ if $gpu_mode; then
     else
         compose+=(-f deploy/docker/compose.gpu.yaml)
     fi
+fi
+
+if $build_mcp; then
+    "$container_cmd" "${compose[@]}" --profile mcp build mcp
 fi
 
 "$container_cmd" "${compose[@]}" up -d ollama

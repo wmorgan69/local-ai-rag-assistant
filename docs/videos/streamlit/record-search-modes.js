@@ -1,9 +1,9 @@
-// Paste this entire script into the VS Code Integrated Browser's runPlaywrightCode
-// tool with a visible page open at http://localhost:8501/. Change the path below
-// if the workspace is elsewhere. The output file is overwritten.
+// Paste this script into the VS Code Integrated Browser's runPlaywrightCode
+// tool with a visible page open at http://localhost:8501/. Set videoPath to a
+// writable session-storage path before recording; the placeholder is not a path.
 // Prerequisites: the public simulator is indexed, mimo-v2.6:9b is loaded, and
 // the answer area is clear. Verify the repository revision and citations separately.
-const videoPath = 'C:\\Users\\wmorg\\Documents\\vscode\\rag\\docs\\videos\\search-modes-demo.webm';
+const videoPath = 'C:\\path\\to\\session-storage\\search-modes-demo.webm';
 const question = 'what UI frameworks are used?';
 const modes = ['Semantic', 'Keyword', 'Hybrid', 'Iterative'];
 const results = [];

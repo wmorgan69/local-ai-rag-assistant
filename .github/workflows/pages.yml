@@ -24,14 +24,30 @@ jobs:
           node-version: "22"
       - run: npm ci
         working-directory: src/presentation
+      - name: Install pinned Playwright Chromium
+        run: node node_modules/playwright/cli.js install --with-deps chromium
+        working-directory: src/presentation
       - run: npm run slides
         working-directory: src/presentation
       - run: npm test
         working-directory: src/presentation
-      - name: Add search modes demo
+      - name: Verify packaged demo assets
         run: |
-          mkdir -p src/presentation/site/videos
-          cp docs/videos/search-modes-demo.webm src/presentation/site/videos/search-modes-demo.webm
+          test -s src/presentation/site/videos/demo.html
+          test -s src/presentation/site/videos/search-modes-demo.webm
+          test -s src/presentation/site/videos/mcp-search-demo.webm
+          test -s src/presentation/site/videos/mcp-vscode-demo.webm
+          test -s src/presentation/site/videos/streamlit/record-search-modes.js
+          test -s src/presentation/site/videos/mcp/run-mcp-showcase.py
+          test -s src/presentation/site/videos/mcp/record-mcp-demo.mjs
+          test -s src/presentation/site/videos/mcp/browser/mcp-browser-demo.html
+          test -s src/presentation/site/videos/mcp/browser/mcp-browser-demo.css
+          test -s src/presentation/site/videos/mcp/browser/mcp-browser-demo.js
+          test -s src/presentation/site/videos/mcp-showcase.md
+          test -s src/presentation/site/videos/mcp/vscode/vscode-window-share.html
+          test -s src/presentation/site/videos/mcp/vscode/record-vscode-window-share.js
+          test -s src/presentation/site/videos/mcp/vscode/record-vscode-external.mjs
+          test -s src/presentation/site/videos/vscode-window-share.md
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: src/presentation/site

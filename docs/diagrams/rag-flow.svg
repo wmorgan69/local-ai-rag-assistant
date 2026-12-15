@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 620" role="img" aria-labelledby="title description">
-  <title id="title">How repository RAG works</title>
-  <desc id="description">A read-only repository is scanned and chunked, embedded locally and stored in FAISS. A question retrieves matching chunks, which are sent with a prompt to Ollama to produce an answer with citations.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 760" role="img" aria-labelledby="title description">
+  <title id="title">Shared core and independent repository assistant adapters</title>
+  <desc id="description">Repository files are scanned and indexed by the shared repo_core library. Independent Streamlit and MCP adapters use that core. Streamlit can send retrieved context to local Ollama for an answer; MCP returns bounded indexed excerpts to its client without generating answers.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#9fb4ca"/>
@@ -13,11 +13,11 @@
       .arrow { fill: none; stroke: #9fb4ca; stroke-width: 3; marker-end: url(#arrow); }
     </style>
   </defs>
-  <rect width="1400" height="620" rx="28" fill="#111827"/>
+  <rect width="1400" height="760" rx="28" fill="#111827"/>
 
-  <text x="54" y="52" class="title">1 / BUILD THE INDEX</text>
+  <text x="54" y="52" class="title">1 / BUILD A PUBLISHED INDEX WITH repo_core</text>
   <rect x="45" y="82" width="290" height="150" class="card" fill="#1e293b" stroke="#60a5fa"/>
-  <text x="190" y="143" text-anchor="middle" class="label">Read-only repository</text>
+  <text x="190" y="143" text-anchor="middle" class="label">Repository</text>
   <text x="190" y="180" text-anchor="middle" class="detail">supported source files</text>
   <path d="M340 157 H375" class="arrow"/>
   <rect x="390" y="82" width="290" height="150" class="card" fill="#1e293b" stroke="#2dd4bf"/>
@@ -26,36 +26,53 @@
   <path d="M685 157 H720" class="arrow"/>
   <rect x="735" y="82" width="290" height="150" class="card" fill="#1e293b" stroke="#a78bfa"/>
   <text x="880" y="143" text-anchor="middle" class="label">Local embeddings</text>
-  <text x="880" y="180" text-anchor="middle" class="detail">one vector per chunk</text>
+  <text x="880" y="180" text-anchor="middle" class="detail">vectors per chunk</text>
   <path d="M1030 157 H1065" class="arrow"/>
   <rect x="1080" y="82" width="275" height="150" class="card" fill="#1e293b" stroke="#fbbf24"/>
   <text x="1217" y="143" text-anchor="middle" class="label">FAISS index</text>
-  <text x="1217" y="180" text-anchor="middle" class="detail">vectors + source metadata</text>
+  <text x="1217" y="180" text-anchor="middle" class="detail">published generation</text>
 
-  <text x="54" y="304" class="title">2 / ANSWER A QUESTION</text>
-  <rect x="45" y="335" width="175" height="170" class="card" fill="#1e293b" stroke="#60a5fa"/>
-  <text x="132" y="405" text-anchor="middle" class="label">Question</text>
-  <text x="132" y="444" text-anchor="middle" class="detail">user prompt</text>
-  <path d="M225 420 H252" class="arrow"/>
-  <rect x="265" y="335" width="175" height="170" class="card" fill="#1e293b" stroke="#a78bfa"/>
-  <text x="352" y="405" text-anchor="middle" class="label">Embed query</text>
-  <text x="352" y="444" text-anchor="middle" class="detail">local model</text>
-  <path d="M445 420 H472" class="arrow"/>
-  <rect x="485" y="335" width="190" height="170" class="card" fill="#1e293b" stroke="#fbbf24"/>
-  <text x="580" y="405" text-anchor="middle" class="label">Retrieve</text>
-  <text x="580" y="444" text-anchor="middle" class="detail">nearest chunks</text>
-  <path d="M680 420 H707" class="arrow"/>
-  <rect x="720" y="335" width="200" height="170" class="card" fill="#1e293b" stroke="#2dd4bf"/>
-  <text x="820" y="405" text-anchor="middle" class="label">Add context</text>
-  <text x="820" y="444" text-anchor="middle" class="detail">text + citations</text>
-  <path d="M925 420 H952" class="arrow"/>
-  <rect x="965" y="335" width="170" height="170" class="card" fill="#1e293b" stroke="#fb7185"/>
-  <text x="1050" y="405" text-anchor="middle" class="label">Ollama</text>
-  <text x="1050" y="444" text-anchor="middle" class="detail">local LLM</text>
-  <path d="M1140 420 H1167" class="arrow"/>
-  <rect x="1180" y="335" width="175" height="170" class="card" fill="#1e293b" stroke="#60a5fa"/>
-  <text x="1267" y="405" text-anchor="middle" class="label">Answer</text>
-  <text x="1267" y="444" text-anchor="middle" class="detail">with citations</text>
+  <text x="54" y="300" class="title">2 / INDEPENDENT ADAPTERS · SHARED CORE</text>
+  <rect x="45" y="350" width="220" height="125" class="card" fill="#1e293b" stroke="#60a5fa"/>
+  <text x="155" y="400" text-anchor="middle" class="label">Browser user</text>
+  <text x="155" y="438" text-anchor="middle" class="detail">question</text>
+  <path d="M270 412 H300" class="arrow"/>
+  <rect x="315" y="350" width="250" height="125" class="card" fill="#172554" stroke="#60a5fa"/>
+  <text x="440" y="400" text-anchor="middle" class="label">repo_rag</text>
+  <text x="440" y="438" text-anchor="middle" class="detail">Streamlit adapter</text>
 
-  <text x="700" y="574" text-anchor="middle" class="detail">The model sees retrieved excerpts, not the whole repository.</text>
+  <rect x="45" y="535" width="220" height="125" class="card" fill="#1e293b" stroke="#2dd4bf"/>
+  <text x="155" y="585" text-anchor="middle" class="label">MCP client</text>
+  <text x="155" y="623" text-anchor="middle" class="detail">stdio tools</text>
+  <path d="M270 597 H300" class="arrow"/>
+  <rect x="315" y="535" width="250" height="125" class="card" fill="#12302f" stroke="#2dd4bf"/>
+  <text x="440" y="585" text-anchor="middle" class="label">repo_mcp</text>
+  <text x="440" y="623" text-anchor="middle" class="detail">read-only adapter</text>
+
+  <path d="M570 412 H610 V460 H635" class="arrow"/>
+  <path d="M570 597 H610 V525 H635" class="arrow"/>
+  <rect x="650" y="385" width="330" height="215" class="card" fill="#292044" stroke="#a78bfa"/>
+  <text x="815" y="438" text-anchor="middle" class="label">repo_core</text>
+  <text x="815" y="480" text-anchor="middle" class="detail">discovery · snapshots · freshness</text>
+  <text x="815" y="515" text-anchor="middle" class="detail">validation · shared retrieval</text>
+  <text x="815" y="558" text-anchor="middle" class="detail">one implementation · no UI</text>
+
+  <path d="M650 520 H590 V450 H570" class="arrow"/>
+  <path d="M570 375 H1020 V412 H1040" class="arrow"/>
+  <text x="805" y="370" text-anchor="middle" class="detail">retrieved context for answer</text>
+  <rect x="1055" y="350" width="150" height="125" class="card" fill="#3f1d2e" stroke="#fb7185"/>
+  <text x="1130" y="400" text-anchor="middle" class="label">Ollama</text>
+  <text x="1130" y="438" text-anchor="middle" class="detail">local LLM</text>
+  <path d="M1210 412 H1230" class="arrow"/>
+  <rect x="1245" y="350" width="120" height="125" class="card" fill="#1e293b" stroke="#60a5fa"/>
+  <text x="1305" y="400" text-anchor="middle" class="label">Answer</text>
+  <text x="1305" y="438" text-anchor="middle" class="detail">citations</text>
+
+  <path d="M985 535 H1040" class="arrow"/>
+  <rect x="1055" y="505" width="310" height="155" class="card" fill="#12302f" stroke="#2dd4bf"/>
+  <text x="1210" y="558" text-anchor="middle" class="label">Indexed excerpts</text>
+  <text x="1210" y="597" text-anchor="middle" class="detail">bounded results + source lines</text>
+  <text x="1210" y="630" text-anchor="middle" class="detail">client decides any model use</text>
+
+  <text x="700" y="720" text-anchor="middle" class="detail">Separate adapter images · same pinned core dependencies · MCP does not generate answers or write data.</text>
 </svg>

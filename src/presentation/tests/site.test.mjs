@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 
@@ -10,22 +11,26 @@ test('built site loads local assets and initializes slide navigation', async () 
   assert.match(html, /## 1\. Purpose/)
   assert.match(html, /## 2\. How RAG works/)
   assert.match(html, /## 3\. Local Docker composition/)
-  assert.match(html, /## 5\. UI: repository readiness/)
-  assert.match(html, /## 6\. UI: asking a question/)
+  assert.match(html, /## 7\. Streamlit UI: repository readiness/)
+  assert.match(html, /## 8\. Streamlit UI: asking a question/)
   assert.doesNotMatch(html, /Actual local capture of the example repository's ready state/)
-  assert.doesNotMatch(html, /## 12\./)
-  assert.match(html, /!\[Desktop UI overview\]\(ui-desktop\.png\)/)
-  assert.match(html, /!\[Question form in the local app\]\(ui-question-panel\.png\)/)
-  assert.match(html, /## 4\. Configure `\.env`/)
+  assert.match(html, /## 13\. Limitations and safe use/)
+  assert.match(html, /!\[Streamlit screenshot: Sample repository is marked index ready[\s\S]*?\]\(ui-desktop\.png\)/)
+  assert.match(html, /!\[Streamlit question form with a telemetry question and Ask button[\s\S]*?\]\(ui-question-panel\.png\)/)
+  assert.match(html, /\[Watch the search-modes demo\]\(videos\/demo\.html\)/)
+  assert.match(html, /## 4\. Read-only MCP retrieval/)
+  assert.match(html, /## 5\. MCP limits and privacy/)
+  assert.match(html, /No MCP client screenshot is included/)
+  assert.match(html, /## 6\. Configure `\.env`/)
   assert.match(html, /REPOSITORY_URL=https:\/\/github\.com\/wmorgan69\/light-controller-simulator\.git/)
   assert.match(html, /OLLAMA_MODEL=mimo-v2\.6:9b/)
   assert.match(html, /OLLAMA_MODELS=qwen2\.5-coder,llama3\.1:8b,qwen3\.5:9b-q4_K_M,phi4,qwen3:8b,ministral-3:8b/)
   assert.match(html, /HF_HUB_OFFLINE=0/)
-  assert.match(html, /### 4\.1 Start the app[\s\S]*?bash deploy\/docker-dev-start\.sh --git/)
+  assert.match(html, /### 6\.1 Start the app[\s\S]*?bash deploy\/docker-dev-start\.sh --git/)
   assert.match(html, /\nUse a local `REPOSITORY_PATH` instead of `REPOSITORY_URL` for local mode\./)
   assert.match(html, /&lt;!-- \.element: class="startup-command" --&gt;/)
-  assert.match(html, /Sync the managed clone first \(see 4\.2 and `deploy\/readme-docker\.md`\)/)
-  assert.match(html, /### 4\.2 Sync the example repository/)
+  assert.match(html, /Sync the managed clone first \(see 6\.2 and `deploy\/readme-docker\.md`\)/)
+  assert.match(html, /### 6\.2 Sync the example repository/)
   assert.match(html, /docker compose "\$\{compose\[@\]\}" run --rm --no-deps repository-sync/)
   assert.match(html, /first run `docker compose "\$\{compose\[@\]\}" stop app`, then sync again and restart/)
   assert.doesNotMatch(html, /Never put credentials in the slide deck/)
@@ -34,6 +39,11 @@ test('built site loads local assets and initializes slide navigation', async () 
   assert.doesNotMatch(html, /ollama pull/)
   assert.match(html, /!\[RAG indexing and question-answer flow\]\(rag-flow\.svg\)/)
   assert.match(html, /!\[Local Docker Compose architecture\]\(docker-compose\.svg\)/)
+  assert.match(
+    html,
+    /!\[Read-only MCP request flow: the client sends a listed repository ID[\s\S]*?without partial results\.\]\(mcp-flow\.svg\)/,
+  )
+  assert.match(html, /\[Read the mobile-friendly flow summary\]\(mcp-flow\.html\)/)
   assert.match(html, /data-separator-vertical=/)
   assert.match(html, /\r?\n--\r?\n/)
   assert.match(html, /bash deploy\/docker-dev-start\.sh --git/)
@@ -49,11 +59,35 @@ test('built site loads local assets and initializes slide navigation', async () 
   const codeSize = css.match(/section pre code\s*\{[^}]*font-size:\s*([\d.]+)em/s)
   const enlargedCodeSize = css.match(/section pre code\.dotenv,\s*\.reveal \.slides section pre\.startup-command code\s*\{[^}]*font-size:\s*([\d.]+)em/s)
   assert.ok(codeSize && enlargedCodeSize && Number(enlargedCodeSize[1]) > Number(codeSize[1]))
-  assert.match(await readFile('site/rag-flow.svg', 'utf8'), /Read-only repository/)
-  assert.match(await readFile('site/docker-compose.svg', 'utf8'), /private/)
+  const ragFlow = await readFile('site/rag-flow.svg', 'utf8')
+  assert.match(ragFlow, /repo_core/)
+  assert.match(ragFlow, /repo_rag/)
+  assert.match(ragFlow, /repo_mcp/)
+  const compose = await readFile('site/docker-compose.svg', 'utf8')
+  assert.match(compose, /private/)
+  assert.match(compose, /repo-mcp:local/)
+  assert.match(compose, /read-only/)
   assert.ok((await readFile('site/ui-desktop.png')).length > 0)
-  for (const asset of ['rag-flow.svg', 'docker-compose.svg']) {
+  for (const asset of ['rag-flow.svg', 'docker-compose.svg', 'mcp-flow.svg']) {
     assert.deepEqual(await readFile(`site/${asset}`), await readFile(`../../docs/diagrams/${asset}`))
+  }
+  const mcpFlowPage = await readFile('site/mcp-flow.html', 'utf8')
+  assert.match(mcpFlowPage, /repo_core/)
+  assert.match(mcpFlowPage, /without partial results/)
+  assert.match(mcpFlowPage, /class="diagram-scroll" role="region" tabindex="0"/)
+  assert.match(mcpFlowPage, /href="mcp-flow\.svg">Open the SVG directly to zoom/)
+  assert.match(mcpFlowPage, /href="index\.html"/)
+  assert.doesNotMatch(mcpFlowPage, /(?:src|href)="https?:\/\//)
+  assert.deepEqual(await readFile('site/mcp-flow.html'), await readFile('mcp-flow.html'))
+  for (const asset of [
+    'demo.html', 'search-modes-demo.webm', 'mcp-search-demo.webm', 'streamlit/record-search-modes.js',
+    'mcp-vscode-demo.webm',
+    'mcp/run-mcp-showcase.py', 'mcp/record-mcp-demo.mjs', 'mcp-showcase.md',
+    'mcp/browser/mcp-browser-demo.html', 'mcp/browser/mcp-browser-demo.css', 'mcp/browser/mcp-browser-demo.js',
+    'mcp/vscode/vscode-window-share.html', 'mcp/vscode/record-vscode-window-share.js',
+    'mcp/vscode/record-vscode-external.mjs', 'vscode-window-share.md',
+  ]) {
+    assert.deepEqual(await readFile(`site/videos/${asset}`), await readFile(`../../docs/videos/${asset}`))
   }
   for (const asset of ['ui-desktop.png', 'ui-question-panel.png']) {
     assert.deepEqual(await readFile(`site/${asset}`), await readFile(`../../docs/screenshots/${asset}`))
@@ -78,16 +112,419 @@ test('built site loads local assets and initializes slide navigation', async () 
   assert.equal(options.plugins[0], plugin)
 })
 
+test('video demo page publishes its video and recording scripts at working relative paths', async () => {
+  const demo = await readFile('../../docs/videos/demo.html', 'utf8')
+  assert.match(demo, /<video controls/)
+  assert.match(demo, /preload="none"/)
+  assert.match(demo, /aria-describedby="search-description"/)
+  assert.match(demo, /<source src="search-modes-demo\.webm"/)
+  assert.match(demo, /href="search-modes-demo\.webm" download/)
+  assert.match(demo, /<source src="mcp-search-demo\.webm"/)
+  assert.match(demo, /href="mcp-search-demo\.webm" download/)
+  assert.match(demo, /aria-describedby="mcp-description"/)
+  assert.match(demo, /<source src="mcp-vscode-demo\.webm"/)
+  assert.match(demo, /href="mcp-vscode-demo\.webm" download/)
+  assert.match(demo, /aria-describedby="vscode-description vscode-limitations"/)
+  assert.match(demo, /lockfile line citations are inaccurate/)
+  assert.doesNotMatch(demo, /no VS Code recording is included|VS Code prompt entry and tool expansion remain manual/)
+  assert.doesNotMatch(demo, /No MCP video is included|No new MCP video is published here/)
+  assert.match(demo, /href="streamlit\/record-search-modes\.js"/)
+  assert.match(demo, /href="mcp\/run-mcp-showcase\.py"/)
+  assert.match(demo, /href="mcp\/vscode\/vscode-window-share\.html"/)
+  assert.match(demo, /href="mcp\/vscode\/record-vscode-window-share\.js"/)
+  assert.match(demo, /local Streamlit application, a dedicated MCP browser client and VS Code/)
+  assert.match(demo, /not a verbatim transcript/)
+  assert.match(demo, /Playback, audio and a full transcript have not been verified/)
+  assert.doesNotMatch(demo, /\bexisting\b/i)
+  assert.doesNotMatch(demo, /(?:src|href)="https?:\/\//)
+
+  const readme = await readFile('../../README.md', 'utf8')
+  assert.match(readme, /\[Open demo page\]\(https:\/\/wmorgan69\.github\.io\/local-ai-rag-assistant\/videos\/demo\.html\)/)
+  assert.doesNotMatch(readme, /\[Watch demo video\]\([^)]*\.webm\)/)
+
+  const assets = [
+    'search-modes-demo.webm',
+    'mcp-search-demo.webm',
+    'mcp-vscode-demo.webm',
+    'streamlit/record-search-modes.js',
+    'mcp/run-mcp-showcase.py',
+    'mcp/record-mcp-demo.mjs',
+    'mcp/browser/mcp-browser-demo.html',
+    'mcp/browser/mcp-browser-demo.css',
+    'mcp/browser/mcp-browser-demo.js',
+    'mcp-showcase.md',
+    'mcp/vscode/vscode-window-share.html',
+    'mcp/vscode/record-vscode-window-share.js',
+    'mcp/vscode/record-vscode-external.mjs',
+    'vscode-window-share.md',
+  ]
+  for (const asset of assets) {
+    assert.ok((await readFile(`../../docs/videos/${asset}`)).length > 0, `${asset} exists`)
+  }
+  const sharePage = await readFile('../../docs/videos/mcp/vscode/vscode-window-share.html', 'utf8')
+  assert.match(sharePage, /startButton\.addEventListener\('click'/)
+  assert.match(sharePage, /getDisplayMedia/)
+  assert.match(sharePage, /manually select the VS Code window/)
+  assert.match(sharePage, /does not record by itself/)
+  assert.match(sharePage, /if \(surface === 'window'\)/)
+  assert.match(sharePage, /reviewed\.checked = false;[\s\S]*reviewed\.disabled = true;/)
+  assert.match(sharePage, /body\.recording main > :not\(#window-preview\):not\(#share-controls\)/)
+  assert.match(sharePage, /id="share-controls"[\s\S]*?id="stop-sharing"/)
+  assert.doesNotMatch(sharePage, /(?:src|href)="https?:\/\//)
+
+  const shareGuide = await readFile('../../docs/videos/vscode-window-share.md', 'utf8')
+  assert.match(shareGuide, /Integrated Browser returned `NotSupportedError`/)
+  assert.match(shareGuide, /VS Code MCP search\s+returned the\s+correct synthetic excerpt/)
+  assert.match(shareGuide, /generated link\s+did not open\s+from the parent workspace/)
+  assert.match(shareGuide, /Obtain the user's participation/)
+  assert.match(shareGuide, /serializes pending picker requests/)
+  assert.match(shareGuide, /cancels startup\s+immediately/)
+  assert.match(shareGuide, /node_modules\\playwright\\cli\.js install chromium/)
+  assert.match(shareGuide, /PLAYWRIGHT_SKIP_BROWSER_GC=1/)
+  assert.match(shareGuide, /record-vscode-external\.mjs/)
+
+  const recorder = await readFile('../../docs/videos/streamlit/record-search-modes.js', 'utf8')
+  assert.match(recorder, /session-storage/)
+  assert.doesNotMatch(recorder, /C:\\\\Users\\\\wmorg/)
+
+  const workflow = await readFile('../../.github/workflows/pages.yml', 'utf8')
+  assert.match(workflow, /npm run slides/)
+  assert.match(workflow, /path: src\/presentation\/site/)
+  for (const asset of ['demo.html', ...assets]) {
+    assert.match(
+      workflow,
+      new RegExp(`test -s src/presentation/site/videos/${asset.replaceAll('.', '\\.')}`),
+    )
+  }
+})
+
+test('window-share recorder gates capture and always stops a started screencast', async () => {
+  const require = createRequire(import.meta.url)
+  const record = require('../../../docs/videos/mcp/vscode/record-vscode-window-share.js')
+  const runRecorder = (page) => record(page, 'C:/session/vscode-window-share.webm', 1000)
+
+  function makePage({
+    reviewed = true,
+    visible = true,
+    active = true,
+    displaySurface = 'window',
+    failDuringRecording = false,
+    disconnectDuringRecording = false,
+    brieflyHidden = false,
+    hiddenDuringStop = false,
+    failCleanup = false,
+  } = {}) {
+    const calls = []
+    let evaluationCount = 0
+    const track = {
+      id: 'test-track',
+      readyState: 'live',
+      getSettings: () => ({ displaySurface }),
+    }
+    const video = {
+      srcObject: {
+        active,
+        getVideoTracks: () => [track],
+      },
+      readyState: 2,
+      videoWidth: 1280,
+      videoHeight: 720,
+    }
+    const listeners = {}
+    const document = {
+      visibilityState: visible ? 'visible' : 'hidden',
+      querySelector: () => video,
+      addEventListener: (name, handler) => { listeners[name] = handler },
+      removeEventListener: name => { delete listeners[name] },
+    }
+    return {
+      calls,
+      evaluate: async (callback, argument) => {
+        evaluationCount += 1
+        if (evaluationCount === 2) return { width: 1280, height: 720 }
+        if (callback.toString().includes('removeEventListener') && failCleanup) {
+          throw new Error('test cleanup failure')
+        }
+        if (evaluationCount === 3 || callback.toString().includes('removeEventListener')) {
+          return runInNewContext(`(${callback.toString()})`, { document })()
+        }
+        if (evaluationCount === 4) {
+          calls.push(['wait', argument.duration])
+          if (failDuringRecording) throw new Error('test recording failure')
+          let intervalCallback
+          let timeoutCallback
+          const wait = runInNewContext(`(${callback.toString()})`, {
+            document,
+            setInterval: handler => { intervalCallback = handler; return 1 },
+            clearInterval: () => {},
+            setTimeout: handler => { timeoutCallback = handler; return 2 },
+            clearTimeout: () => {},
+          })(argument)
+          if (disconnectDuringRecording) {
+            track.readyState = 'ended'
+            intervalCallback()
+          } else if (brieflyHidden) {
+            document.visibilityState = 'hidden'
+            listeners.visibilitychange()
+            document.visibilityState = 'visible'
+            intervalCallback()
+          } else {
+            timeoutCallback()
+          }
+          return wait
+        }
+        return visible ? 'visible' : 'hidden'
+      },
+      locator: (selector) => {
+        if (selector === '#content-reviewed') return { isChecked: async () => reviewed }
+        if (selector === '#window-preview') return { evaluate: async (callback, arg) => callback(video, arg) }
+        throw new Error(`Unexpected selector: ${selector}`)
+      },
+      screencast: {
+        start: async (options) => calls.push(['start', options]),
+        showActions: async () => calls.push(['showActions']),
+        showChapter: async (title) => calls.push(['showChapter', title]),
+        stop: async () => {
+          calls.push(['stop'])
+          if (hiddenDuringStop) {
+            document.visibilityState = 'hidden'
+            listeners.visibilitychange()
+            document.visibilityState = 'visible'
+          }
+        },
+      },
+    }
+  }
+
+  const unchecked = makePage({ reviewed: false })
+  await assert.rejects(runRecorder(unchecked), /confirm the approved, non-sensitive content/)
+  assert.equal(unchecked.calls.some(([name]) => name === 'start'), false)
+
+  const inactive = makePage({ active: false })
+  await assert.rejects(runRecorder(inactive), /live window-surface preview/)
+  assert.equal(inactive.calls.some(([name]) => name === 'start'), false)
+
+  const wrongSurface = makePage({ displaySurface: 'monitor' })
+  await assert.rejects(runRecorder(wrongSurface), /live window-surface preview/)
+  assert.equal(wrongSurface.calls.some(([name]) => name === 'start'), false)
+
+  const hidden = makePage({ visible: false })
+  await assert.rejects(runRecorder(hidden), /must be visible/)
+  assert.equal(hidden.calls.some(([name]) => name === 'start'), false)
+
+  const successful = makePage()
+  const result = await runRecorder(successful)
+  assert.equal(result.videoPath, 'C:/session/vscode-window-share.webm')
+  assert.equal(result.recordingDurationMs, 1000)
+  assert.equal(successful.calls[0][0], 'start')
+  assert.equal(successful.calls.at(-1)[0], 'stop')
+
+  const longerTake = makePage()
+  await record(longerTake, 'C:/session/vscode-window-share.webm', 90000)
+  assert.deepEqual(longerTake.calls.find(([name]) => name === 'wait'), ['wait', 90000])
+  assert.equal(longerTake.calls.at(-1)[0], 'stop')
+
+  const failedAfterStart = makePage({ failDuringRecording: true })
+  await assert.rejects(runRecorder(failedAfterStart), /test recording failure/)
+  assert.equal(failedAfterStart.calls.some(([name]) => name === 'start'), true)
+  assert.equal(failedAfterStart.calls.at(-1)[0], 'stop')
+
+  const disconnected = makePage({ disconnectDuringRecording: true })
+  await assert.rejects(runRecorder(disconnected), /preview stopped or became hidden/)
+  assert.equal(disconnected.calls.at(-1)[0], 'stop')
+
+  const brieflyHidden = makePage({ brieflyHidden: true })
+  await assert.rejects(runRecorder(brieflyHidden), /preview stopped or became hidden/)
+  assert.equal(brieflyHidden.calls.at(-1)[0], 'stop')
+
+  const hiddenDuringStop = makePage({ hiddenDuringStop: true })
+  await assert.rejects(runRecorder(hiddenDuringStop), /preview stopped or became hidden/)
+
+  const cleanupFailed = makePage({ failDuringRecording: true, failCleanup: true })
+  await assert.rejects(runRecorder(cleanupFailed), error => {
+    assert.ok(error instanceof AggregateError)
+    assert.match(error.errors[0].message, /test recording failure/)
+    assert.match(error.errors[1].message, /test cleanup failure/)
+    return true
+  })
+})
+
+test('window-share page serializes pending picker requests and denies unsafe surface confirmation', async () => {
+  const html = await readFile('../../docs/videos/mcp/vscode/vscode-window-share.html', 'utf8')
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1]
+  assert.ok(script, 'the page includes its user-activated sharing script')
+
+  class Element {
+    listeners = {}
+    disabled = false
+    checked = false
+    textContent = ''
+    srcObject = null
+    addEventListener(name, callback) { this.listeners[name] = callback }
+    play() { return Promise.resolve() }
+  }
+  const preview = new Element()
+  const startButton = new Element()
+  const stopButton = new Element()
+  const reviewed = new Element()
+  const status = new Element()
+  const elements = {
+    '#window-preview': preview,
+    '#start-sharing': startButton,
+    '#stop-sharing': stopButton,
+    '#content-reviewed': reviewed,
+    '#share-status': status,
+  }
+  let resolvePermission
+  let requestCount = 0
+  let endActiveTrack
+  const permission = new Promise((resolve) => { resolvePermission = resolve })
+  const track = {
+    readyState: 'live',
+    stop() {},
+    getSettings: () => ({ displaySurface: 'monitor' }),
+    addEventListener: (name, callback) => {
+      if (name === 'ended') endActiveTrack = callback
+    },
+  }
+  const stream = { getTracks: () => [track], getVideoTracks: () => [track] }
+  runInNewContext(script, {
+    document: { querySelector: (selector) => elements[selector] },
+    navigator: {
+      mediaDevices: {
+        getDisplayMedia: () => {
+          requestCount += 1
+          return permission
+        },
+      },
+    },
+  })
+
+  const start = startButton.listeners.click
+  const firstRequest = start()
+  assert.equal(startButton.disabled, true)
+  assert.equal(stopButton.disabled, true)
+  assert.match(status.textContent, /Waiting for you to choose a window/)
+  await start()
+  assert.equal(requestCount, 1)
+
+  resolvePermission(stream)
+  await firstRequest
+  assert.equal(preview.srcObject, stream)
+  assert.equal(startButton.disabled, true)
+  assert.equal(stopButton.disabled, false)
+  assert.equal(reviewed.disabled, true)
+  assert.equal(status.textContent.includes('surface type: monitor'), true)
+  track.readyState = 'ended'
+  endActiveTrack()
+  assert.equal(preview.srcObject, null)
+  assert.equal(startButton.disabled, false)
+  assert.equal(stopButton.disabled, true)
+  assert.match(status.textContent, /Window sharing ended/)
+
+  const retryElements = {
+    '#window-preview': new Element(),
+    '#start-sharing': new Element(),
+    '#stop-sharing': new Element(),
+    '#content-reviewed': new Element(),
+    '#share-status': new Element(),
+  }
+  const denied = Object.assign(new Error('permission denied'), { name: 'NotAllowedError' })
+  let retryCount = 0
+  let resolveRetry
+  const retryPermission = new Promise((resolve) => { resolveRetry = resolve })
+  const windowTrack = {
+    readyState: 'live',
+    stop() {},
+    getSettings: () => ({ displaySurface: 'window' }),
+    addEventListener() {},
+  }
+  const windowStream = { getTracks: () => [windowTrack], getVideoTracks: () => [windowTrack] }
+  runInNewContext(script, {
+    document: { querySelector: (selector) => retryElements[selector] },
+    navigator: {
+      mediaDevices: {
+        getDisplayMedia: () => {
+          retryCount += 1
+          return retryCount === 1 ? Promise.reject(denied) : retryPermission
+        },
+      },
+    },
+  })
+  const retryStart = retryElements['#start-sharing']
+  await retryStart.listeners.click()
+  assert.equal(retryStart.disabled, false)
+  assert.equal(retryElements['#stop-sharing'].disabled, true)
+  assert.equal(retryElements['#content-reviewed'].disabled, true)
+  assert.equal(retryElements['#window-preview'].srcObject, null)
+  assert.match(retryElements['#share-status'].textContent, /NotAllowedError/)
+
+  const retry = retryStart.listeners.click()
+  assert.equal(retryStart.disabled, true)
+  assert.equal(retryCount, 2)
+  resolveRetry(windowStream)
+  await retry
+  assert.equal(retryElements['#window-preview'].srcObject, windowStream)
+  assert.equal(retryElements['#content-reviewed'].disabled, false)
+  assert.equal(retryElements['#stop-sharing'].disabled, false)
+
+  const endedElements = {
+    '#window-preview': new Element(),
+    '#start-sharing': new Element(),
+    '#stop-sharing': new Element(),
+    '#content-reviewed': new Element(),
+    '#share-status': new Element(),
+  }
+  let endTrack
+  let resolvePlay
+  let signalPlayStarted
+  const previewStarted = new Promise((resolve) => { signalPlayStarted = resolve })
+  const previewPlayback = new Promise((resolve) => { resolvePlay = resolve })
+  endedElements['#window-preview'].play = () => {
+    signalPlayStarted()
+    return previewPlayback
+  }
+  const endedTrack = {
+    readyState: 'live',
+    stop() { this.readyState = 'ended' },
+    getSettings: () => ({ displaySurface: 'window' }),
+    addEventListener: (name, callback) => {
+      if (name === 'ended') endTrack = callback
+    },
+  }
+  const endedStream = { getTracks: () => [endedTrack], getVideoTracks: () => [endedTrack] }
+  runInNewContext(script, {
+    document: { querySelector: (selector) => endedElements[selector] },
+    navigator: { mediaDevices: { getDisplayMedia: () => Promise.resolve(endedStream) } },
+  })
+  const startingEndedShare = endedElements['#start-sharing'].listeners.click()
+  await previewStarted
+  endedTrack.readyState = 'ended'
+  endTrack()
+  assert.equal(endedElements['#window-preview'].srcObject, null)
+  assert.equal(endedElements['#start-sharing'].disabled, false)
+  assert.equal(endedElements['#stop-sharing'].disabled, true)
+  assert.equal(endedElements['#content-reviewed'].disabled, true)
+  resolvePlay()
+  await startingEndedShare
+  assert.equal(endedElements['#window-preview'].srcObject, null)
+  assert.equal(endedElements['#start-sharing'].disabled, false)
+  assert.equal(endedElements['#stop-sharing'].disabled, true)
+  assert.equal(endedElements['#content-reviewed'].disabled, true)
+  assert.match(endedElements['#share-status'].textContent, /Window sharing ended/)
+})
+
 test('build refuses to publish unexpected files without deleting them', async () => {
-  const unexpected = 'site/unexpected-test-file'
-  await writeFile(unexpected, 'preserve', { flag: 'wx' })
-  try {
-    const result = spawnSync(process.execPath, ['dist/build-slides.js'], { encoding: 'utf8' })
-    assert.notEqual(result.status, 0)
-    assert.match(result.stderr, /Unexpected item/)
-    assert.equal(await readFile(unexpected, 'utf8'), 'preserve')
-  } finally {
-    await unlink(unexpected)
+  for (const unexpected of ['site/unexpected-test-file', 'site/videos/mcp/browser/unexpected-test-file']) {
+    await writeFile(unexpected, 'preserve', { flag: 'wx' })
+    try {
+      const result = spawnSync(process.execPath, ['dist/build-slides.js'], { encoding: 'utf8' })
+      assert.notEqual(result.status, 0)
+      assert.match(result.stderr, /Unexpected item/)
+      assert.equal(await readFile(unexpected, 'utf8'), 'preserve')
+    } finally {
+      await unlink(unexpected)
+    }
   }
 })
 

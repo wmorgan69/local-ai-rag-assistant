@@ -45,6 +45,9 @@ fi
 if [[ "${1:-}" == run ]]; then
     exit "${TEST_RUN_EXIT:-0}"
 fi
+if [[ "${1:-}" == compose && " $* " == *" --profile mcp build mcp "* ]]; then
+    exit "${TEST_BUILD_MCP_EXIT:-0}"
+fi
 exit "${TEST_DOCKER_EXIT:-0}"
 EOF
 chmod +x "$test_dir/bin/docker"
@@ -251,6 +254,23 @@ expected_podman_gpu=$(printf '%s\n' "$test_dir/project" compose --env-file .env 
 [[ $(< "$TEST_OUTPUT") == "$expected_podman_gpu" ]]
 assert_model_setup
 
+: > "$TEST_CALLS"
+bash "$test_dir/project/deploy/docker-dev-start.sh" --podman --git --gpu --build-mcp
+calls=$(< "$TEST_CALLS")
+[[ $calls == *$'--profile\nmcp\nbuild\nmcp\nCALL'* ]]
+[[ $calls == *$'-f\ndeploy/docker/compose.git.yaml\n-f\ndeploy/docker/compose.podman-gpu.yaml\n--profile\nmcp\nbuild\nmcp'* ]]
+[[ $calls != *$'run\n'* ]]
+assert_model_setup
+
+: > "$TEST_CALLS"
+if TEST_BUILD_MCP_EXIT=45 bash "$test_dir/project/deploy/docker-dev-start.sh" --podman --build-mcp; then
+    echo 'Expected MCP image build failure to stop startup.' >&2
+    exit 1
+else
+    [[ $? -eq 45 ]]
+fi
+[[ $(< "$TEST_CALLS") != *$'up\n-d\nollama'* ]]
+
 "$rm_cmd" -f -- "$test_dir/project/.env"
 bash "$test_dir/project/deploy/docker-dev-start.sh" --podman --setup-gpu
 expected_probe=$(printf '%s\n' "$test_dir/project" run --rm --network none \
@@ -275,7 +295,7 @@ fi
 [[ $(< "$test_dir/log") != *'GPU access verified'* ]]
 
 "$rm_cmd" -f -- "$TEST_OUTPUT"
-for options in '--unknown' '--setup-gpu' '--podman --setup-gpu --gpu' '--podman --setup-gpu --git'; do
+for options in '--unknown' '--setup-gpu' '--podman --setup-gpu --gpu' '--podman --setup-gpu --git' '--podman --setup-gpu --build-mcp'; do
     if bash "$test_dir/project/deploy/docker-dev-start.sh" $options >"$test_dir/log" 2>&1; then
         echo "Expected invalid options to fail: $options" >&2
         exit 1
@@ -302,4 +322,5 @@ fi
 [[ $(< "$test_dir/log") == *'podman was not found'* ]]
 bash "$test_dir/project/deploy/docker-dev-start.sh" --help >"$test_dir/log"
 [[ $(< "$test_dir/log") == *'Usage:'* ]]
+[[ $(< "$test_dir/log") == *'--build-mcp'* ]]
 echo 'Docker startup script tests passed.'

@@ -17,16 +17,16 @@ from typing import TYPE_CHECKING, Protocol, TypeVar
 import faiss
 import numpy as np
 
-from repo_rag.chunking import DEFAULT_CHUNK_OVERLAP, Chunk, split_file
-from repo_rag.cpu_tuning import SynchronizedEmbeddings
-from repo_rag.repository import Repository
-from repo_rag.retrieval import (
+from repo_core.chunking import DEFAULT_CHUNK_OVERLAP, Chunk, split_file
+from repo_core.cpu_tuning import SynchronizedEmbeddings
+from repo_core.repository import Repository
+from repo_core.retrieval import (
     Source,
     keyword_rank,
     reciprocal_rank_fusion,
     technology_stack_queries,
 )
-from repo_rag.scanner import SCAN_POLICY_VERSION, ScanResult, repository_state
+from repo_core.scanner import SCAN_POLICY_VERSION, ScanResult, repository_state
 
 if TYPE_CHECKING:
     from langchain_huggingface import HuggingFaceEmbeddings
@@ -155,12 +155,12 @@ def _read_previous_manifest(
         return None, "missing or invalid manifest"
 
 
-def create_embeddings(model: str) -> HuggingFaceEmbeddings:
+def create_embeddings(model: str, *, local_files_only: bool = False) -> HuggingFaceEmbeddings:
     from langchain_huggingface import HuggingFaceEmbeddings
 
     return HuggingFaceEmbeddings(
         model_name=model,
-        model_kwargs={"device": "cpu"},
+        model_kwargs={"device": "cpu", "local_files_only": local_files_only},
         encode_kwargs={"normalize_embeddings": True},
     )
 
@@ -184,12 +184,15 @@ def build_index(
     on_progress: ProgressCallback | None = None,
     tune_embeddings: Callable[[list[str]], None] | None = None,
     reuse_embeddings: bool = True,
+    repository_identity: str | None = None,
 ) -> dict:
     previous_chunks: list[Chunk] | None = None
     previous_index = None
     if reuse_embeddings and (destination / "current").exists():
         try:
-            previous_index, previous_chunks, _ = load_index(destination, repository, model)
+            previous_index, previous_chunks, _ = load_index(
+                destination, repository, model, repository_identity=repository_identity
+            )
         except IncompatibleIndexError:
             previous_index = None
             previous_chunks = None
@@ -223,10 +226,11 @@ def build_index(
             source_hash = _source_hash(source)
             entry = previous_files.get(source.path)
             reusable: list[Chunk] | None = None
+            computed_chunks: list[Chunk] | None = None
             if entry is not None and entry["content_hash"] == source_hash:
                 candidate_chunks = [previous_chunks[index] for index in entry["chunk_indexes"]]
-                live_chunks = split_file(source)
-                if candidate_chunks == live_chunks:
+                computed_chunks = split_file(source)
+                if candidate_chunks == computed_chunks:
                     reusable = candidate_chunks
             if reusable is not None:
                 start_indexes = list(range(len(chunks), len(chunks) + len(reusable)))
@@ -243,7 +247,9 @@ def build_index(
                     }
             else:
                 start_index = len(chunks)
-                split_chunks = split_file(source)
+                split_chunks = (
+                    computed_chunks if computed_chunks is not None else split_file(source)
+                )
                 chunks.extend(split_chunks)
                 if len(chunks) > MAX_CHUNKS:
                     raise ValueError(
@@ -296,7 +302,9 @@ def build_index(
     previous_vectors: dict[str, np.ndarray] = {}
     if reuse_embeddings and (destination / "current").exists():
         try:
-            previous_index, previous_chunks, _ = load_index(destination, repository, model)
+            previous_index, previous_chunks, _ = load_index(
+                destination, repository, model, repository_identity=repository_identity
+            )
             if previous_index.d * len(chunks) * 4 > MAX_SCOPE_INDEX_BYTES:
                 raise ValueError("Reused vectors exceed the index memory limit.")
             needed_texts = {chunk.text for chunk in chunks}
@@ -360,6 +368,7 @@ def build_index(
         "version": 1,
         "scan_policy_version": SCAN_POLICY_VERSION,
         "repository": str(repository.resolve()),
+        "repository_identity": repository_identity,
         "revision": scan.revision,
         "fingerprint": scan.fingerprint,
         "file_state": scan.file_state,
@@ -426,8 +435,9 @@ def build_index(
 
 
 def index_generation(destination: Path) -> str:
+    _validate_index_path(destination)
     pointer = destination / "current"
-    if pointer.is_symlink() or not pointer.is_file():
+    if pointer.is_symlink() or not pointer.is_file() or pointer.stat().st_size > 64:
         raise ValueError("Invalid index generation.")
     generation = pointer.read_text(encoding="ascii").strip()
     if len(generation) != 32 or any(ch not in "0123456789abcdef" for ch in generation):
@@ -436,6 +446,7 @@ def index_generation(destination: Path) -> str:
 
 
 def index_storage_size(destination: Path, generation: str | None = None) -> int:
+    _validate_index_path(destination)
     if generation is None:
         generation = index_generation(destination)
     if len(generation) != 32 or any(ch not in "0123456789abcdef" for ch in generation):
@@ -454,13 +465,28 @@ def index_storage_size(destination: Path, generation: str | None = None) -> int:
         raise ValueError("Invalid index files.")
     size = metadata_path.stat().st_size + faiss_path.stat().st_size
     manifest = directory / MANIFEST_FILENAME
+    if manifest.is_symlink():
+        raise ValueError("Invalid index manifest.")
     if manifest.is_file():
         size += manifest.stat().st_size
     return size
 
 
+def _validate_index_path(destination: Path) -> None:
+    absolute = Path(os.path.abspath(destination))
+    for path in (absolute, *absolute.parents):
+        if path.is_symlink():
+            raise ValueError("Index path must not contain a symbolic link.")
+    if not absolute.is_dir():
+        raise ValueError("Invalid index directory.")
+
+
 def load_index(
-    destination: Path, repository: Path, model: str, generation: str | None = None
+    destination: Path,
+    repository: Path,
+    model: str,
+    generation: str | None = None,
+    repository_identity: str | None = None,
 ) -> tuple:
     try:
         if generation is None:
@@ -486,6 +512,11 @@ def load_index(
             raise ValueError("Missing index fingerprint; rebuild it.")
         if metadata["repository"] != str(repository.resolve()):
             raise IncompatibleIndexError("Index belongs to a different repository; rebuild it.")
+        if (
+            repository_identity is not None
+            and metadata.get("repository_identity") != repository_identity
+        ):
+            raise IncompatibleIndexError("Repository identity changed; rebuild the index.")
         if metadata["model"] != model:
             raise IncompatibleIndexError("Embedding model changed; rebuild the index.")
         if (metadata["chunk_size"], metadata["chunk_overlap"]) != (CHUNK_SIZE, CHUNK_OVERLAP):

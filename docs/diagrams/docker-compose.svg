@@ -1,53 +1,70 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 620" role="img" aria-labelledby="title description">
-  <title id="title">Local Docker Compose architecture</title>
-  <desc id="description">A browser reaches the Streamlit app through a loopback-only port. The app reads the repository through a read-only mount and talks to Ollama over a private Compose network. FAISS, embeddings and Ollama models persist in separate volumes.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 760" role="img" aria-labelledby="title description">
+  <title id="title">Separate Streamlit and MCP Docker Compose services</title>
+  <desc id="description">The browser reaches the Streamlit container on a loopback port and the MCP client starts a separate stdio container. Both use the shared repo_core package and read the repository. Streamlit can write indexes and embeddings and privately reach Ollama; MCP mounts repository, indexes and embedding cache read-only and has no Ollama network. Each adapter has a separate image.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#9fb4ca"/>
     </marker>
     <style>
       .heading { fill: #f8fafc; font: 700 22px 'Segoe UI', sans-serif; letter-spacing: 1.4px; }
-      .label { fill: #f8fafc; font: 700 26px 'Segoe UI', sans-serif; }
+      .label { fill: #f8fafc; font: 700 24px 'Segoe UI', sans-serif; }
       .detail { fill: #cbd5e1; font: 18px 'Segoe UI', sans-serif; }
       .panel { stroke-width: 2; rx: 18; }
       .arrow { fill: none; stroke: #9fb4ca; stroke-width: 3; marker-end: url(#arrow); }
+      .readonly { fill: none; stroke: #2dd4bf; stroke-width: 3; stroke-dasharray: 9 7; marker-end: url(#arrow); }
     </style>
   </defs>
-  <rect width="1400" height="620" rx="28" fill="#111827"/>
+  <rect width="1400" height="760" rx="28" fill="#111827"/>
 
-  <rect x="330" y="48" width="1035" height="530" rx="24" fill="#111827" stroke="#64748b" stroke-width="2" stroke-dasharray="10 9"/>
-  <rect x="370" y="32" width="270" height="34" rx="10" fill="#111827"/>
-  <text x="390" y="57" class="heading">LOCAL DOCKER COMPOSE</text>
+  <rect x="300" y="62" width="1060" height="640" rx="24" fill="#111827" stroke="#64748b" stroke-width="2" stroke-dasharray="10 9"/>
+  <rect x="340" y="45" width="300" height="36" rx="10" fill="#111827"/>
+  <text x="360" y="70" class="heading">DOCKER COMPOSE · MCP PROFILE</text>
 
-  <rect x="38" y="135" width="250" height="120" class="panel" fill="#1e293b" stroke="#60a5fa"/>
-  <text x="163" y="183" text-anchor="middle" class="label">Browser</text>
-  <text x="163" y="220" text-anchor="middle" class="detail">localhost:8501</text>
-  <path d="M293 195 H375" class="arrow"/>
+  <rect x="35" y="130" width="225" height="112" class="panel" fill="#1e293b" stroke="#60a5fa"/>
+  <text x="147" y="177" text-anchor="middle" class="label">Browser</text>
+  <text x="147" y="213" text-anchor="middle" class="detail">loopback app port</text>
+  <path d="M265 186 H330" class="arrow"/>
 
-  <rect x="38" y="370" width="250" height="130" class="panel" fill="#1e293b" stroke="#2dd4bf"/>
-  <text x="163" y="419" text-anchor="middle" class="label">Git repository</text>
-  <text x="163" y="457" text-anchor="middle" class="detail">read-only mount</text>
-  <path d="M293 430 H355 V300 H375" class="arrow"/>
+  <rect x="35" y="325" width="225" height="125" class="panel" fill="#1e293b" stroke="#2dd4bf"/>
+  <text x="147" y="376" text-anchor="middle" class="label">MCP client</text>
+  <text x="147" y="414" text-anchor="middle" class="detail">starts stdio process</text>
+  <path d="M265 387 H330" class="arrow"/>
 
-  <rect x="385" y="120" width="415" height="230" class="panel" fill="#172554" stroke="#60a5fa"/>
-  <text x="592" y="178" text-anchor="middle" class="label">Streamlit app</text>
-  <text x="592" y="217" text-anchor="middle" class="detail">scan · embed · retrieve</text>
-  <text x="592" y="249" text-anchor="middle" class="detail">show answers + citations</text>
-  <path d="M805 235 H885" class="arrow"/>
-  <text x="845" y="215" text-anchor="middle" class="detail">private</text>
+  <rect x="35" y="550" width="225" height="112" class="panel" fill="#1e293b" stroke="#fbbf24"/>
+  <text x="147" y="597" text-anchor="middle" class="label">Repository</text>
+  <text x="147" y="633" text-anchor="middle" class="detail">read-only to both</text>
+  <path d="M265 590 H292 V278 H330" class="readonly"/>
+  <path d="M292 430 H330" class="readonly"/>
 
-  <rect x="900" y="120" width="415" height="230" class="panel" fill="#3f1d2e" stroke="#fb7185"/>
-  <text x="1107" y="178" text-anchor="middle" class="label">Ollama</text>
-  <text x="1107" y="217" text-anchor="middle" class="detail">local language model</text>
-  <text x="1107" y="249" text-anchor="middle" class="detail">no host-published API</text>
+  <rect x="335" y="115" width="405" height="205" class="panel" fill="#172554" stroke="#60a5fa"/>
+  <text x="537" y="165" text-anchor="middle" class="label">Streamlit image</text>
+  <text x="537" y="207" text-anchor="middle" class="detail">repo-rag:local</text>
+  <text x="537" y="244" text-anchor="middle" class="detail">repo_rag + repo_core</text>
+  <text x="537" y="281" text-anchor="middle" class="detail">index / embedding cache: read-write</text>
 
-  <path d="M592 355 V405" class="arrow"/>
-  <rect x="385" y="420" width="415" height="112" class="panel" fill="#1e293b" stroke="#a78bfa"/>
-  <text x="592" y="466" text-anchor="middle" class="label">Persistent app data</text>
-  <text x="592" y="501" text-anchor="middle" class="detail">FAISS index + embedding cache</text>
+  <rect x="335" y="355" width="405" height="205" class="panel" fill="#12302f" stroke="#2dd4bf"/>
+  <text x="537" y="405" text-anchor="middle" class="label">MCP image · optional</text>
+  <text x="537" y="447" text-anchor="middle" class="detail">repo-mcp:local</text>
+  <text x="537" y="484" text-anchor="middle" class="detail">repo_mcp + repo_core</text>
+  <text x="537" y="521" text-anchor="middle" class="detail">repository / indexes / cache: read-only</text>
 
-  <path d="M1107 355 V405" class="arrow"/>
-  <rect x="900" y="420" width="415" height="112" class="panel" fill="#1e293b" stroke="#fbbf24"/>
-  <text x="1107" y="466" text-anchor="middle" class="label">Persistent model volume</text>
-  <text x="1107" y="501" text-anchor="middle" class="detail">downloaded Ollama models</text>
+  <path d="M745 218 H805" class="arrow"/>
+  <text x="775" y="199" text-anchor="middle" class="detail">private</text>
+  <rect x="820" y="115" width="495" height="205" class="panel" fill="#3f1d2e" stroke="#fb7185"/>
+  <text x="1067" y="165" text-anchor="middle" class="label">Ollama</text>
+  <text x="1067" y="207" text-anchor="middle" class="detail">local language model · app network only</text>
+  <text x="1067" y="244" text-anchor="middle" class="detail">no host-published model API</text>
+  <text x="1067" y="281" text-anchor="middle" class="detail">separate persistent model volume</text>
+
+  <rect x="820" y="355" width="495" height="205" class="panel" fill="#292044" stroke="#a78bfa"/>
+  <text x="1067" y="405" text-anchor="middle" class="label">Shared persistent data</text>
+  <text x="1067" y="447" text-anchor="middle" class="detail">FAISS index generations + current pointer</text>
+  <text x="1067" y="484" text-anchor="middle" class="detail">local embedding model cache</text>
+  <text x="1067" y="521" text-anchor="middle" class="detail">Streamlit writes · MCP reads only</text>
+
+  <path d="M740 268 H780 V458 H805" class="arrow"/>
+  <path d="M740 500 H805" class="readonly"/>
+
+  <text x="1067" y="610" text-anchor="middle" class="detail">MCP has no published port, Ollama dependency or network path.</text>
+  <text x="1067" y="644" text-anchor="middle" class="detail">Both images install pinned repo_core dependencies; adapters stay independent.</text>
 </svg>
