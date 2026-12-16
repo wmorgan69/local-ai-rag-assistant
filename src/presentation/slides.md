@@ -1,14 +1,20 @@
 # Git Repository local AI and RAG Assistant
 
-Local repository search, grounded answers and citations
+Local RAG, read-only MCP and optional VS Code Ollama
 
 ---
 
 ## 1. Purpose
 
-- Learn how RAG connects search with a local language model.
-- Ask questions across Git repositories and inspect the cited source.
+- Three related but distinct workflows share infrastructure:
+  - **RAG (Streamlit):** search indexed repositories and generate answers with
+    source citations.
+  - **MCP:** return read-only repository excerpts to a client; MCP does not
+    generate answers.
+  - **VS Code Ollama:** use an installed local model for inference; it does not
+    search the repository index.
 - Repositories are read-only; the assistant never executes repository code.
+- Ollama host access for VS Code stays private by default and requires opt-in.
 - The simulator is an example repository, not part of this application.
 - [Watch the search-modes demo](videos/demo.html); it is Streamlit footage, not an MCP client recording.
 
@@ -36,13 +42,14 @@ Separate adapters share `repo_core`; the client supplies a listed ID, query and 
 
 ---
 
-## 5. MCP limits and privacy
+## 5. Optional VS Code Ollama integration
 
-- Search is limited to 2,000 query characters, six excerpts, 64 KB per response, one concurrent operation and a 120-second cooperative deadline.
-- Synchronous filesystem, FAISS and embedding calls cannot be interrupted mid-call; no partial result is returned after a failure.
-- Repository excerpts are untrusted data; citations do not establish relevance or correctness.
-- A client may forward excerpts to a cloud model or retain them in chat history.
-- No MCP client screenshot is included: the current implementation is stdio-only and a real VS Code client was not verified. The UI screenshots on the following slides show Streamlit, not MCP.
+![Local VS Code access to the project Ollama service](vscode-ollama-integration.svg)
+
+VS Code uses installed Ollama, not repository search. Host publishing is
+private by default; `--host-ollama` opts in to `127.0.0.1:11434`. Streamlit
+keeps its private Compose connection and MCP remains isolated. Verify host
+forwarding and provider behavior on the target setup.
 
 ---
 
@@ -62,52 +69,31 @@ HF_HUB_OFFLINE=0
 
 Use a local `REPOSITORY_PATH` instead of `REPOSITORY_URL` for local mode.
 
---
+---
 
-### 6.1 Start the app
+## 7. Start the app
 
 From the project root, use Bash, WSL or Git Bash:
 
 ```bash
-bash deploy/docker-dev-start.sh --git
+bash deploy/docker-dev-start.sh --git --gpu
 ```
 <!-- .element: class="startup-command" -->
 
-- Sync the managed clone first (see 6.2 and `deploy/readme-docker.md`).
+- Sync the managed clone first; see `deploy/readme-docker.md`.
 - Omit `--git` when using a local `REPOSITORY_PATH`.
-- Add `--gpu` only for supported NVIDIA container setups.
+- This command enables NVIDIA GPU acceleration; remove `--gpu` for CPU inference and use it only with a supported, configured NVIDIA container runtime.
 - The script starts Ollama and pulls configured models only if they are missing. The first download may take a while. The app lists models configured in `.env` and shows whether they are installed; selecting one does not download it.
 
 Open `http://localhost:8501` after the script finishes.
 
---
-
-### 6.2 Sync the example repository
-
-From the project root, use Bash, WSL or Git Bash:
-
-```bash
-compose=(--env-file .env -f deploy/docker/compose.yaml
-         -f deploy/docker/compose.git.yaml)
-docker compose "${compose[@]}" build repository-sync
-docker compose "${compose[@]}" run --rm --no-deps repository-sync
-```
-
-For updates, first run `docker compose "${compose[@]}" stop app`, then sync again and restart the app.
-
 ---
 
-## 7. Streamlit UI: repository readiness
+## 8. Streamlit UI: repository readiness
 
 ![Streamlit screenshot: Sample repository is marked index ready, the model and Semantic method are selected, and the main panel contains a telemetry question.](ui-desktop.png)
 
 _Streamlit application screenshot from a disposable repository fixture and mock Ollama status; index and model state are illustrative. The Iterative note reflects the UI at capture time; current app code evaluates multiple sources. This is not an MCP client screenshot._
-
----
-
-## 8. Streamlit UI: asking a question
-
-![Streamlit question form with a telemetry question and Ask button; the note says Iterative returns quoted evidence, not a verified answer.](ui-question-panel.png)
 
 ---
 
@@ -120,32 +106,7 @@ _Streamlit application screenshot from a disposable repository fixture and mock 
 
 ---
 
-## 10. Search and repository scope
-
-- **Semantic** finds conceptually similar passages.
-- **Keyword** finds literal, case-insensitive matches.
-- **Hybrid** combines both rankings.
-- **Iterative** uses bounded local-model planning to search matching excerpts.
-
----
-
-## 11. Querying multiple repositories
-
-- Select one repository or **All repositories**.
-- All requires every repository to be available with a valid, current index; it does not build indexes.
-- Results merge by normalized similarity; citations include repository, path and lines.
-
----
-
-## 12. Status and timing
-
-- See repository and model availability, indexing progress and operational errors.
-- Follow live time for repository checks, retrieval and model response.
-- The completed phase breakdown includes first-use model loading.
-
----
-
-## 13. Limitations and safe use
+## 10. Limitations and safe use
 
 - Repository text is untrusted and may contain prompt injection or sensitive content.
 - Exclusions and secret heuristics reduce exposure but can miss secrets or flag examples; inspect repositories before indexing.

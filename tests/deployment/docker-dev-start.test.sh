@@ -35,6 +35,13 @@ if [[ "${1:-}" == machine ]]; then
         printf '%s\n' "$line" >> "$TEST_SETUP"
     done
 fi
+if [[ "${1:-}" == info ]]; then
+    printf '%s\n' "${TEST_DOCKER_SERVER_VERSION:-28.0.0}"
+    exit "${TEST_INFO_EXIT:-0}"
+fi
+if [[ "${1:-}" == compose && " $* " == *" config --quiet "* ]]; then
+    exit "${TEST_CONFIG_EXIT:-0}"
+fi
 if [[ "${1:-}" == compose && " $* " == *" exec -T ollama sh -c "* ]]; then
     if [[ "${TEST_RUN_MODEL:-0}" == 1 ]]; then
         REPO_RAG_OLLAMA_MODELS="${OLLAMA_MODELS:-}" sh -c "${@: -1}"
@@ -118,6 +125,39 @@ expected=$(printf '%s\n' "$test_dir/project" compose --env-file .env \
     -p repo-rag -f deploy/docker/compose.yaml up --build -d)
 [[ $(< "$TEST_OUTPUT") == "$expected" ]]
 assert_model_setup
+[[ $(< "$TEST_CALLS") != *'compose.ollama-local.yaml'* ]]
+
+: > "$TEST_CALLS"
+bash "$test_dir/project/deploy/docker-dev-start.sh" --host-ollama >"$test_dir/log" 2>&1
+expected_host_ollama=$(printf '%s\n' "$test_dir/project" compose --env-file .env \
+    -p repo-rag -f deploy/docker/compose.yaml \
+    -f deploy/docker/compose.ollama-local.yaml up --build -d)
+[[ $(< "$TEST_OUTPUT") == "$expected_host_ollama" ]]
+calls=$(< "$TEST_CALLS")
+[[ $calls == *$'info\n--format\n{{.ServerVersion}}'* ]]
+[[ $calls == *$'compose\n--env-file\n.env\n-p\nrepo-rag\n-f\ndeploy/docker/compose.yaml\n-f\ndeploy/docker/compose.ollama-local.yaml\nconfig\n--quiet'* ]]
+[[ $calls == *$'-f\ndeploy/docker/compose.ollama-local.yaml\nup\n-d\nollama'* ]]
+[[ $calls == *$'-f\ndeploy/docker/compose.ollama-local.yaml\nup\n--build\n-d'* ]]
+[[ $(< "$test_dir/log") == *'Ollama will be published on 127.0.0.1:11434 only.'* ]]
+assert_model_setup
+
+: > "$TEST_CALLS"
+if TEST_DOCKER_SERVER_VERSION=27.4.0 \
+    bash "$test_dir/project/deploy/docker-dev-start.sh" --host-ollama >"$test_dir/log" 2>&1; then
+    echo 'Expected Docker Engine older than 28.0.0 to block host publishing.' >&2
+    exit 1
+fi
+[[ $(< "$test_dir/log") == *'requires Docker Engine 28.0.0 or newer'* ]]
+[[ $(< "$TEST_CALLS") != *$'compose\n'* ]]
+
+: > "$TEST_CALLS"
+if TEST_CONFIG_EXIT=46 \
+    bash "$test_dir/project/deploy/docker-dev-start.sh" --host-ollama >"$test_dir/log" 2>&1; then
+    echo 'Expected invalid host-publishing Compose config to stop startup.' >&2
+    exit 1
+fi
+[[ $(< "$test_dir/log") == *'configuration is invalid; startup stopped'* ]]
+[[ $(< "$TEST_CALLS") != *$'up\n'* ]]
 
 : > "$TEST_CALLS"
 : > "$TEST_MODELS"
@@ -129,12 +169,12 @@ expected_models=$(printf '%s\n' 'list' 'list' 'list' \
 [[ $(< "$test_dir/log") == *'Download progress: qwen2.5-coder'* ]]
 [[ $(< "$test_dir/log") == *'Download progress: llama3.2:3b'* ]]
 
-for default_model in 'qwen2.5-coder' 'phi4:latest'; do
+for default_model in 'mimo-v2.6:9b' 'phi4:latest'; do
     : > "$TEST_MODELS"
     TEST_RUN_MODEL=1 OLLAMA_MODEL="$default_model" OLLAMA_MODELS= \
         bash "$test_dir/project/deploy/docker-dev-start.sh" >"$test_dir/log" 2>&1
-    if [[ "$default_model" == qwen2.5-coder ]]; then
-        [[ $(< "$TEST_MODELS") == $'list\nlist\npull qwen2.5-coder' ]]
+    if [[ "$default_model" == mimo-v2.6:9b ]]; then
+        [[ $(< "$TEST_MODELS") == $'list\nlist\npull mimo-v2.6:9b' ]]
     else
         [[ $(< "$TEST_MODELS") == $'list\nlist' ]]
     fi
@@ -146,7 +186,7 @@ done
     TEST_RUN_MODEL=1 OLLAMA_MODELS= \
         bash "$test_dir/project/deploy/docker-dev-start.sh" >"$test_dir/log" 2>&1
 )
-[[ $(< "$TEST_MODELS") == $'list\nlist\npull qwen2.5-coder' ]]
+[[ $(< "$TEST_MODELS") == $'list\nlist\npull mimo-v2.6:9b' ]]
 
 : > "$TEST_MODELS"
 TEST_RUN_MODEL=1 OLLAMA_MODEL=NAME OLLAMA_MODELS= \
@@ -295,7 +335,7 @@ fi
 [[ $(< "$test_dir/log") != *'GPU access verified'* ]]
 
 "$rm_cmd" -f -- "$TEST_OUTPUT"
-for options in '--unknown' '--setup-gpu' '--podman --setup-gpu --gpu' '--podman --setup-gpu --git' '--podman --setup-gpu --build-mcp'; do
+for options in '--unknown' '--setup-gpu' '--podman --setup-gpu --gpu' '--podman --setup-gpu --git' '--podman --setup-gpu --build-mcp' '--podman --setup-gpu --host-ollama'; do
     if bash "$test_dir/project/deploy/docker-dev-start.sh" $options >"$test_dir/log" 2>&1; then
         echo "Expected invalid options to fail: $options" >&2
         exit 1
@@ -323,4 +363,5 @@ fi
 bash "$test_dir/project/deploy/docker-dev-start.sh" --help >"$test_dir/log"
 [[ $(< "$test_dir/log") == *'Usage:'* ]]
 [[ $(< "$test_dir/log") == *'--build-mcp'* ]]
+[[ $(< "$test_dir/log") == *'--host-ollama'* ]]
 echo 'Docker startup script tests passed.'

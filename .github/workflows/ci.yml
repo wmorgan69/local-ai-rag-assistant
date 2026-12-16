@@ -73,6 +73,8 @@ jobs:
           persist-credentials: false
       - name: Test Docker development startup script
         run: bash tests/deployment/docker-dev-start.test.sh
+      - name: Verify opt-in localhost-only Ollama configuration
+        run: python tests/deployment/check_ollama_local_compose.py
       - name: Validate CPU Compose configuration
         run: docker compose -f deploy/docker/compose.yaml config --quiet
       - name: Validate managed Git Compose configuration

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Recorded walkthroughs of Streamlit search modes, semantic MCP retrieval and a live VS Code MCP interaction.">
+  <meta name="description" content="Recorded walkthroughs of Streamlit search, MCP retrieval, and local Ollama in VS Code.">
   <title>Repository Assistant Demo</title>
   <style>
     :root {
@@ -34,6 +34,8 @@
     a { color: #93c5fd; }
     figure { margin: 1.5rem 0; }
     figcaption { margin-top: 0.5rem; color: #cbd5e1; line-height: 1.6; }
+    code { overflow-wrap: anywhere; }
+    pre { white-space: pre-wrap; }
     details { margin: 1rem 0; }
     summary { cursor: pointer; }
   </style>
@@ -41,7 +43,7 @@
 <body>
   <main>
     <h1>Repository Assistant Demo</h1>
-    <p>This page presents separate recordings of the local Streamlit application, a dedicated MCP browser client and VS Code. They demonstrate repository search and source evidence. The text below is a high-level workflow summary, not a verbatim transcript; it does not reproduce every displayed answer or source excerpt.</p>
+    <p>This page presents separate recordings of the local Streamlit application, a dedicated MCP browser client and VS Code, including local Ollama chat in VS Code. They demonstrate repository search, source evidence and local model use. Each silent recording has a descriptive transcript with approximate timestamps, visible questions and answers, and key source references; long or partially visible excerpts are described rather than reproduced in full.</p>
 
     <h2>Compare search modes and inspect source evidence</h2>
     <p id="search-description">The walkthrough asks one repository question using Semantic, Keyword, Hybrid and Iterative search, then inspects retrieved evidence and citations. It shows the application as recorded; it does not establish that each answer is correct or that a citation proves a claim.</p>
@@ -53,17 +55,23 @@
       <figcaption>Search-modes demo. The video is served as a separate local WebM asset.</figcaption>
     </figure>
     <p>If playback fails, <a href="search-modes-demo.webm" download>download the search-modes recording</a>.</p>
-    <p>Playback, audio and a full transcript have not been verified. The workflow summary is not a substitute for captions or a transcript of the displayed answers and source excerpts.</p>
-
-    <details>
-      <summary>High-level text summary (not a transcript)</summary>
+    <details id="search-transcript">
+      <summary>Search-modes transcript</summary>
+      <p>Silent recording. The selected repository is <code>wmorgan69/light-controller-simulator</code>, the answer model is <code>mimo-v2.6:9b</code>, and the index reports ready with seven files skipped.</p>
       <ol>
-        <li>Ask the same question about UI frameworks in Semantic mode and inspect the answer and retrieved source evidence.</li>
-        <li>Repeat in Keyword and Hybrid modes to compare their source results.</li>
-        <li>Use Iterative mode and inspect its search details, selected evidence and source citations.</li>
-        <li>Clear the previous answer between modes so each run starts from a known UI state.</li>
+        <li><strong>0:00–0:25 — Semantic.</strong> The title card reads “Repository Assistant — Search modes demo” and names an NVIDIA RTX 2000 Ada Laptop GPU, 8 GB. The user selects Semantic and asks “what UI frameworks are used?” After a model-response wait, the answer reads: “The UI frameworks are React with strict TypeScript and Material UI; the frontends are Vite bundles served by ASP.NET Core [3]. The repository structure includes <code>ui/</code> for the simulator/editor frontend and <code>frontend/</code> for shared account state and signed-in header [1].”</li>
+        <li><strong>0:25–0:35 — Semantic evidence.</strong> Six source cards appear, including <code>README.md</code> lines 238–255 [1] and <code>docs/ux/README.md</code> lines 27–35 [3]. The latter is expanded and states that both applications use React with strict TypeScript and Material UI. The answer is cleared.</li>
+        <li><strong>0:35–1:10 — Keyword.</strong> The same question is submitted with Keyword selected. The answer reads: “Based on the source excerpts, the UI framework evidence is:
+          <ul>
+            <li>React — <code>src/shell/ui/frontend/building-map.tsx</code> imports React hooks (<code>useEffect</code>, <code>useId</code>, <code>useLayoutEffect</code>, <code>useMemo</code>, <code>useRef</code>, <code>useState</code>) and <code>ReactNode</code> type [2].</li>
+            <li>MUI (Material UI) — the same file imports <code>@mui/icons-material</code> icons (<code>PrivacyTipOutlinedIcon</code>, <code>ReportProblemOutlinedIcon</code>, <code>RefreshIcon</code>, <code>LayersOutlinedIcon</code>) [2].</li>
+          </ul>
+          The excerpts also reference TypeScript as the UI code language and Vite/Vitest for the test tooling (<code>vitest.config.js</code>, tsx loader) [1][6], but no other UI framework is explicitly named.” The user expands source [2], showing React and Material UI imports, and <code>vitest.config.js</code> lines 1–18 [6], then clears the answer.
+        </li>
+        <li><strong>1:10–1:35 — Hybrid.</strong> The same question is submitted in Hybrid mode. The answer reads: “The UI is built with React, strict TypeScript, and Material UI [5]. The frontend uses Vite bundles served by ASP.NET Core [1].” Retrieved source cards include <code>.github/instructions/testing.instructions.md</code> lines 12–16 [1] and <code>docs/ux/README.md</code> lines 27–35 [5]; both are inspected before the answer is cleared.</li>
+        <li><strong>1:35–2:30 — Iterative.</strong> The same question is submitted in Iterative mode. Progress reports one literal search and that iterative search stopped with no further evidence progress. The answer reads: “Both applications use React with strict TypeScript and Material UI. [3]” The app warns that the model-generated explanation and its support are not verified. Search details show source [3] selected for a quoted claim; supporting evidence and retrieved source excerpts, including <code>docs/ux/README.md</code> lines 27–35, are opened.</li>
       </ol>
-      <p>The recording script expects a running Streamlit app, an available indexed repository and a loaded answer model. Its exact prerequisites and portability notes are in the linked source and recording guide.</p>
+      <p>Citation numbers are as displayed for each separate answer; they do not prove the cited source supports the claim. Some source text is clipped on screen.</p>
     </details>
 
     <h2>Semantic MCP search and source evidence</h2>
@@ -76,15 +84,15 @@
       <figcaption>Reviewed MCP browser demo, approximately 56 seconds, without audio. This is not a recording of Streamlit or VS Code.</figcaption>
     </figure>
     <p>If playback fails, <a href="mcp-search-demo.webm" download>download the MCP recording</a>.</p>
-    <details>
-      <summary>MCP workflow summary (not a transcript)</summary>
+    <details id="mcp-transcript">
+      <summary>MCP browser transcript</summary>
+      <p>Silent recording of a dedicated browser client, not VS Code. No answer model is called.</p>
       <ol>
-        <li>Click Discover repositories: list_repositories returns the configured repository and its availability and index status.</li>
-        <li>Enter the question and click Search with MCP: search_repositories uses local embedding vectors for semantic retrieval.</li>
-        <li>Inspect the returned source list and expand the excerpt describing React, TypeScript and Material UI. Boundary lines may be partial.</li>
-        <li>Read how a client could combine the question and evidence for a language model, as Repository Assistant does with local Ollama. This demo stops at retrieval.</li>
+        <li><strong>0:00–0:15 — Discover.</strong> The page explains that <code>list_repositories</code> lists repositories, availability and index status without searching contents. The user clicks “Discover repositories” and opens the result. Input is <code>{}</code>; the returned label is <code>wmorgan69/light-controller-simulator</code>, availability is <code>available</code>, and index status is <code>current</code>.</li>
+        <li><strong>0:15–0:35 — Search.</strong> The user enters “What UI frameworks are used?” and clicks “Search with MCP”. The displayed <code>search_repositories</code> request uses that question, the discovered repository ID and method <code>semantic</code>. Six source excerpts are returned: <code>README.md:238–255</code>, <code>docs/ux/README.md:45–47</code>, <code>docs/ux/README.md:27–35</code>, <code>docs/README.md:332–338</code>, <code>docs/CHANGELOG.md:140–143</code> and <code>docs/ux/design-language.md:73–84</code>.</li>
+        <li><strong>0:35–0:45 — Inspect.</strong> The user expands <code>docs/ux/README.md:27–35</code>. The displayed excerpt says: “Both applications use React with strict TypeScript and Material UI”; it also mentions Vite bundles served by ASP.NET Core and links to design guidance. The page warns that excerpt boundary lines may be partial.</li>
+        <li><strong>0:45–0:55 — Next step.</strong> The page explains that a client could combine the question, excerpts and source references for a language model to generate a cited answer. It says Repository Assistant performs that step with local Ollama and warns that model answers and citations can be wrong. This recording stops at retrieval.</li>
       </ol>
-      <p>The summary does not reproduce all visible source text. Retrieval relevance and model-generated answers still require inspection; citations do not establish factual correctness.</p>
     </details>
 
     <h2>Live VS Code MCP interaction</h2>
@@ -94,26 +102,51 @@
         <source src="mcp-vscode-demo.webm" type="video/webm">
         Your browser does not support WebM playback.
       </video>
-      <figcaption>Reviewed VS Code MCP demo, approximately 80 seconds, without audio. The prompt is pasted. Only empty lead-in was trimmed; there are no internal cuts or speed changes.</figcaption>
+      <figcaption id="vscode-limitations">Reviewed VS Code MCP demo, approximately 80 seconds, without audio. The prompt is pasted; only the empty lead-in was trimmed.</figcaption>
     </figure>
     <p>If playback fails, <a href="mcp-vscode-demo.webm" download>download the VS Code MCP recording</a>.</p>
-    <p id="vscode-limitations">The recorded answer identifies React and Material UI correctly, but its lockfile line citations are inaccurate. The original model output is shown unchanged; citations still require source verification. No captions or full transcript are provided.</p>
-    <details>
-      <summary>VS Code workflow summary (not a transcript)</summary>
+    <details id="vscode-transcript">
+      <summary>VS Code MCP transcript</summary>
+      <p>Silent recording. MCP retrieves evidence; Copilot generates the answer.</p>
       <ol>
-        <li>Enter the question about UI frameworks and request semantic search through showcaseRepository.</li>
-        <li>Allow Copilot to discover the indexed repository with list_repositories and retrieve evidence with search_repositories.</li>
-        <li>Expand the discovery response and semantic-search input and output to inspect the real MCP interaction.</li>
-        <li>Read Copilot's generated answer and check its source citations rather than assuming they are correct.</li>
+        <li><strong>0:00–0:15 — Prompt.</strong> In VS Code Chat, the user pastes and submits: “What UI frameworks are used in light-controller-simulator? Use only showcaseRepository, search semantically, and cite the source lines.”</li>
+        <li><strong>0:15–0:45 — Tool calls.</strong> Copilot Fusion selects GPT-6 Luna. The chat shows “Gathering repository info”, a <code>list_repositories</code> call, “Exploring UI frameworks” and a <code>search_repositories</code> call. The user opens the repository-list result: input <code>{}</code>; repository <code>wmorgan69/light-controller-simulator</code>; availability <code>available</code>; index status <code>current</code>.</li>
+        <li><strong>0:45–1:20 — Search and answer.</strong> The expanded search request uses <code>semantic</code> and asks to identify UI frameworks from package manifests, framework imports and app entry points, returning source lines. The output shows source excerpts. The final visible answer reads: “The UI uses React and Material UI (MUI). The UX guide names both (<code>docs/ux/README.md:29</code>); the dependency lockfile lists <code>react</code> and <code>@mui/material</code> (<code>package-lock.json:14</code>, <code>package-lock.json:16</code>).”</li>
       </ol>
+      <p>The displayed citations and answer require independent verification; the recording does not establish that the cited links resolve.</p>
     </details>
 
-    <h2>MCP showcase runner</h2>
-    <p>The MCP runner searches the running Repository Assistant's approved public repository and index through read-only mounts. It asks “What UI frameworks are used?”, shows real list_repositories and search_repositories results, and can generate matching VS Code configuration. The runner itself does not record video; the separate browser recorder produces the MCP demonstration above.</p>
-    <h2>VS Code window-share recording setup</h2>
-    <p>The local share page previews a window only after you manually approve the browser/OS picker and confirm it contains only approved public content. During capture, expand both MCP tools to show the question, repository, source excerpts and line ranges, followed by the answer. No repository copy or re-indexing is needed; setup stays off-camera. Read the limitations before recording.</p>
-    <h2>Two MCP recording paths</h2>
-    <p>The shared recording entry point supports an automated dedicated browser client, real VS Code window capture, or both as separate files. The browser types the question and expands real MCP search evidence; it does not generate an answer or imitate VS Code. VS Code window selection and content-review confirmation remain manual. The VS Code take above used separate native UI automation for prompt entry and tool expansion; the window-share recorder does not automate Copilot itself. Separate recordings of both MCP clients are included here.</p>
+    <h2>Local Ollama in VS Code</h2>
+    <p id="ollama-description">The recording shows installation of the official Ollama extension, selection of a local model and an HTML question answered in VS Code. It uses a synthetic workspace; it does not demonstrate a file-reading tool or repository retrieval.</p>
+    <figure>
+      <video controls preload="none" playsinline aria-label="VS Code Ollama extension installation and local model chat" aria-describedby="ollama-description ollama-limitations">
+        <source src="ollama-vscode.webm" type="video/webm">
+        Your browser does not support WebM playback.
+      </video>
+      <figcaption id="ollama-limitations">VS Code Ollama demo, approximately 92 seconds, without audio.</figcaption>
+    </figure>
+    <p>If playback fails, <a href="ollama-vscode.webm" download>download the VS Code Ollama recording</a>.</p>
+    <details id="ollama-transcript">
+      <summary>VS Code Ollama transcript</summary>
+      <p>Silent recording in a synthetic workspace. The initial chapter title mentions a read-only tool, but no tool call is shown.</p>
+      <ol>
+        <li><strong>0:00–0:30 — Extension.</strong> VS Code opens in the Extensions view. The user searches for <code>@id:Ollama.ollama</code> and installs the verified Ollama extension. Its detail page shows identifier <code>ollama.ollama</code>, version <code>0.0.14</code>, and the installed-state Disable and Uninstall controls.</li>
+        <li><strong>0:30–1:05 — Model and prompt.</strong> The user switches the chat to Local, leaves Ask selected, and chooses the Ollama model <code>mimo-v2.6:9b</code>. The user enters and submits: “show me helloworld in html in this chat”.</li>
+        <li><strong>1:05–1:32 — Response.</strong> Chat displays “Analyzing”, then “Here's a Hello World in HTML:” followed by:
+          <pre><code>&lt;!DOCTYPE html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+  &lt;meta charset="UTF-8"&gt;
+  &lt;title&gt;Hello World&lt;/title&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;h1&gt;Hello, World!&lt;/h1&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+          The response says to save it as <code>hello.html</code> and open it in a browser, or run <code>notepad hello.html</code>. The recording does not show either action being performed.
+        </li>
+      </ol>
+    </details>
     <p><a href="streamlit/record-search-modes.js">Download the search-modes recording script</a> · <a href="mcp/run-mcp-showcase.py">Download the MCP stdio showcase runner</a> · <a href="mcp/record-mcp-demo.mjs">Download the shared MCP recording entry point</a> · <a href="mcp/vscode/vscode-window-share.html">Open the VS Code window-share preview</a> · <a href="mcp/vscode/record-vscode-window-share.js">Download its recording script</a> · <a href="vscode-window-share.md">Window-share prerequisites and limitations</a> · <a href="mcp-showcase.md">MCP showcase prerequisites and limitations</a></p>
   </main>
 </body>

@@ -5,7 +5,7 @@ const escaped = source.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceA
 await mkdir('site', { recursive: true })
 const videoFiles = new Set([
   'demo.html', 'search-modes-demo.webm', 'mcp-search-demo.webm', 'streamlit/record-search-modes.js',
-  'mcp-vscode-demo.webm',
+  'mcp-vscode-demo.webm', 'ollama-vscode.webm',
   'mcp/run-mcp-showcase.py', 'mcp/record-mcp-demo.mjs', 'mcp-showcase.md',
   'mcp/browser/mcp-browser-demo.html', 'mcp/browser/mcp-browser-demo.css', 'mcp/browser/mcp-browser-demo.js',
   'mcp/vscode/vscode-window-share.html', 'mcp/vscode/record-vscode-window-share.js',
@@ -23,8 +23,9 @@ async function validateVideoDirectory(directory: string, prefix = ''): Promise<v
 }
 const outputFiles = new Set([
   'index.html', 'presentation.js', 'reveal.css', 'reveal.js', 'markdown.js', 'theme.css',
-  'presentation.css', 'rag-flow.svg', 'docker-compose.svg', 'mcp-flow.svg', 'ui-desktop.png',
-  'ui-question-panel.png', 'mcp-flow.html',
+  'presentation.css', 'rag-flow.svg', 'docker-compose.svg', 'mcp-flow.svg',
+  'vscode-ollama-integration.svg', 'ui-desktop.png',
+  'mcp-flow.html',
   'videos',
   'REVEAL-LICENSE.txt', 'SOURCE-SANS-PRO-LICENSE.txt', 'THIRD-PARTY-NOTICES.txt',
 ])
@@ -45,8 +46,8 @@ await cp('presentation.css', 'site/presentation.css')
 await cp('../../docs/diagrams/rag-flow.svg', 'site/rag-flow.svg')
 await cp('../../docs/diagrams/docker-compose.svg', 'site/docker-compose.svg')
 await cp('../../docs/diagrams/mcp-flow.svg', 'site/mcp-flow.svg')
+await cp('../../docs/diagrams/vscode-ollama-integration.svg', 'site/vscode-ollama-integration.svg')
 await cp('../../docs/screenshots/ui-desktop.png', 'site/ui-desktop.png')
-await cp('../../docs/screenshots/ui-question-panel.png', 'site/ui-question-panel.png')
 await cp('mcp-flow.html', 'site/mcp-flow.html')
 await mkdir('site/videos', { recursive: true })
 for (const video of videoFiles) {

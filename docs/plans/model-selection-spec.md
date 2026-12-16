@@ -8,7 +8,7 @@ verified.
 ## Goal
 
 Let users choose an installed local Ollama model for generating answers
-without rebuilding repository indexes. Set `OLLAMA_MODEL=qwen2.5-coder` as the
+without rebuilding repository indexes. Set `OLLAMA_MODEL=mimo-v2.6:9b` as the
 default and preserve the existing grounded-answer and citation workflow.
 Actual speed and answer quality depend on the hardware and workload; benchmark
 them rather than assuming a speedup.
@@ -26,7 +26,7 @@ selector is not restricted to these examples.
   configured Ollama service to report whether each choice is installed. Do not
   download or pull models automatically.
 - Initially select the model configured by `OLLAMA_MODEL`, defaulting to
-  `qwen2.5-coder` when unset. Treat an untagged name and its `:latest` form as
+  `mimo-v2.6:9b` when unset. Treat an untagged name and its `:latest` form as
   equivalent when matching the configured default to an installed model.
 - If the configured or selected model is missing, show it as unavailable,
   explain how to install it or select another installed model, and disable
@@ -86,7 +86,7 @@ memory. Do not expose Ollama publicly or execute repository content.
 For example, the project's configuration file is named `.env` (not `env.ini`):
 
 ```dotenv
-OLLAMA_MODEL=qwen2.5-coder
+OLLAMA_MODEL=mimo-v2.6:9b
 OLLAMA_MODELS=phi4,llama3.2:3b
 ```
 

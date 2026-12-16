@@ -16,7 +16,7 @@ services:
       EMBEDDING_CPU_TUNE: ${EMBEDDING_CPU_TUNE:-0}
       EMBEDDING_REUSE: ${EMBEDDING_REUSE:-1}
       OLLAMA_URL: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5-coder}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-mimo-v2.6:9b}
       OLLAMA_MODELS: ${OLLAMA_MODELS:-}
     ports:
       - "127.0.0.1:${APP_PORT:-8501}:8501"
@@ -66,7 +66,7 @@ services:
   ollama:
     image: ollama/ollama:0.40.21
     environment:
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5-coder}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-mimo-v2.6:9b}
       REPO_RAG_OLLAMA_MODELS: ${OLLAMA_MODELS:-}
     volumes:
       - ollama-models:/root/.ollama

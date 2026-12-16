@@ -1,7 +1,8 @@
 # MCP integration specification
 
-**Status:** First-version read-only tools implemented. Compose syntax and
-container/provider/real-client validation are incomplete; see
+**Status:** First-version read-only tools implemented and validation complete
+for the tested configurations. Other engines, configurations and Compose-based
+client launch remain unverified; see
 [deployment status](../deployment.md#mcp-retrieval).
 
 ## Goal

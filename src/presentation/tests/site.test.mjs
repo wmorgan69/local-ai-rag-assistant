@@ -4,49 +4,72 @@ import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
+import { chromium } from 'playwright'
 
 test('built site loads local assets and initializes slide navigation', async () => {
   const html = await readFile('site/index.html', 'utf8')
   assert.match(html, /Git Repository local AI and RAG Assistant/)
   assert.match(html, /## 1\. Purpose/)
+  assert.match(html, /Three related but distinct workflows share infrastructure/)
+  assert.match(html, /Three related but distinct workflows share infrastructure:\s+- \*\*RAG \(Streamlit\):\*\*/)
+  assert.match(html, /\n  - \*\*MCP:\*\*/)
+  assert.match(html, /\n  - \*\*VS Code Ollama:\*\*/)
   assert.match(html, /## 2\. How RAG works/)
   assert.match(html, /## 3\. Local Docker composition/)
-  assert.match(html, /## 7\. Streamlit UI: repository readiness/)
-  assert.match(html, /## 8\. Streamlit UI: asking a question/)
-  assert.doesNotMatch(html, /Actual local capture of the example repository's ready state/)
-  assert.match(html, /## 13\. Limitations and safe use/)
-  assert.match(html, /!\[Streamlit screenshot: Sample repository is marked index ready[\s\S]*?\]\(ui-desktop\.png\)/)
-  assert.match(html, /!\[Streamlit question form with a telemetry question and Ask button[\s\S]*?\]\(ui-question-panel\.png\)/)
-  assert.match(html, /\[Watch the search-modes demo\]\(videos\/demo\.html\)/)
   assert.match(html, /## 4\. Read-only MCP retrieval/)
-  assert.match(html, /## 5\. MCP limits and privacy/)
-  assert.match(html, /No MCP client screenshot is included/)
+  assert.match(html, /## 5\. Optional VS Code Ollama integration/)
+  assert.doesNotMatch(html, /MCP limits and privacy|Synchronous filesystem, FAISS and embedding calls/)
+  assert.ok(
+    html.indexOf('## 2. How RAG works') < html.indexOf('## 4. Read-only MCP retrieval')
+      && html.indexOf('## 4. Read-only MCP retrieval') < html.indexOf('## 5. Optional VS Code Ollama integration'),
+    'RAG, MCP, and VS Code Ollama flows should be presented in that order',
+  )
+  assert.ok(
+    html.indexOf('## 6. Configure `.env`') < html.indexOf('## 7. Start the app')
+      && html.indexOf('## 7. Start the app') < html.indexOf('## 8. Streamlit UI: repository readiness')
+      && html.indexOf('## 8. Streamlit UI: repository readiness') < html.indexOf('## 9. Try it')
+      && html.indexOf('## 9. Try it') < html.indexOf('## 10. Limitations and safe use'),
+    'remaining setup and walkthrough slides should use sequential numbering',
+  )
+  assert.match(html, /## 8\. Streamlit UI: repository readiness/)
+  assert.match(html, /## 9\. Try it/)
+  assert.doesNotMatch(html, /Streamlit UI: asking a question|Search and repository scope|Querying multiple repositories|Status and timing/)
+  assert.doesNotMatch(html, /Actual local capture of the example repository's ready state/)
+  assert.match(html, /## 10\. Limitations and safe use/)
+  assert.match(html, /!\[Streamlit screenshot: Sample repository is marked index ready[\s\S]*?\]\(ui-desktop\.png\)/)
+  assert.match(html, /\[Watch the search-modes demo\]\(videos\/demo\.html\)/)
   assert.match(html, /## 6\. Configure `\.env`/)
   assert.match(html, /REPOSITORY_URL=https:\/\/github\.com\/wmorgan69\/light-controller-simulator\.git/)
   assert.match(html, /OLLAMA_MODEL=mimo-v2\.6:9b/)
   assert.match(html, /OLLAMA_MODELS=qwen2\.5-coder,llama3\.1:8b,qwen3\.5:9b-q4_K_M,phi4,qwen3:8b,ministral-3:8b/)
   assert.match(html, /HF_HUB_OFFLINE=0/)
-  assert.match(html, /### 6\.1 Start the app[\s\S]*?bash deploy\/docker-dev-start\.sh --git/)
+  assert.match(html, /## 7\. Start the app[\s\S]*?bash deploy\/docker-dev-start\.sh --git --gpu/)
   assert.match(html, /\nUse a local `REPOSITORY_PATH` instead of `REPOSITORY_URL` for local mode\./)
   assert.match(html, /&lt;!-- \.element: class="startup-command" --&gt;/)
-  assert.match(html, /Sync the managed clone first \(see 6\.2 and `deploy\/readme-docker\.md`\)/)
-  assert.match(html, /### 6\.2 Sync the example repository/)
-  assert.match(html, /docker compose "\$\{compose\[@\]\}" run --rm --no-deps repository-sync/)
-  assert.match(html, /first run `docker compose "\$\{compose\[@\]\}" stop app`, then sync again and restart/)
+  assert.match(html, /Sync the managed clone first; see `deploy\/readme-docker\.md`\./)
   assert.doesNotMatch(html, /Never put credentials in the slide deck/)
   assert.match(html, /pulls configured models only if they are missing/)
   assert.match(html, /lists models configured in `\.env`/)
   assert.doesNotMatch(html, /ollama pull/)
   assert.match(html, /!\[RAG indexing and question-answer flow\]\(rag-flow\.svg\)/)
   assert.match(html, /!\[Local Docker Compose architecture\]\(docker-compose\.svg\)/)
+  assert.match(html, /!\[Local VS Code access to the project Ollama service\]\(vscode-ollama-integration\.svg\)/)
+  assert.match(html, /Host publishing is\s+private by default/)
+  assert.match(html, /`--host-ollama` opts in to `127\.0\.0\.1:11434`/)
+  assert.match(html, /VS Code uses installed Ollama, not repository search/)
+  assert.match(html, /Streamlit\s+keeps its private Compose connection and MCP remains isolated/)
+  assert.match(html, /Verify host\s+forwarding and provider behavior on the target setup/)
   assert.match(
     html,
     /!\[Read-only MCP request flow: the client sends a listed repository ID[\s\S]*?without partial results\.\]\(mcp-flow\.svg\)/,
   )
+  const mcpFlowSvg = await readFile('site/mcp-flow.svg', 'utf8')
+  assert.match(mcpFlowSvg, /Client may choose to forward text onward\./)
   assert.match(html, /\[Read the mobile-friendly flow summary\]\(mcp-flow\.html\)/)
   assert.match(html, /data-separator-vertical=/)
-  assert.match(html, /\r?\n--\r?\n/)
-  assert.match(html, /bash deploy\/docker-dev-start\.sh --git/)
+  assert.doesNotMatch(html, /\r?\n--\r?\n/)
+  assert.match(html, /bash deploy\/docker-dev-start\.sh --git --gpu/)
+  assert.match(html, /enables NVIDIA GPU acceleration; remove `--gpu` for CPU inference/)
   assert.doesNotMatch(html, /Wayne/)
   assert.match(html, /How does Instrumentation receive telemetry\?/)
   assert.doesNotMatch(html, /(?:src|href)="https?:\/\//)
@@ -67,8 +90,15 @@ test('built site loads local assets and initializes slide navigation', async () 
   assert.match(compose, /private/)
   assert.match(compose, /repo-mcp:local/)
   assert.match(compose, /read-only/)
+  assert.match(compose, /VS Code/)
+  assert.match(compose, /127\.0\.0\.1/)
+  const vscodeOllama = await readFile('site/vscode-ollama-integration.svg', 'utf8')
+  assert.match(vscodeOllama, /127\.0\.0\.1:11434/)
+  assert.match(vscodeOllama, /network_mode: none/)
+  assert.match(vscodeOllama, /Docker Engine 28\.0\.0\+/)
+  assert.match(vscodeOllama, /Verify Podman\/VM forwarding/)
   assert.ok((await readFile('site/ui-desktop.png')).length > 0)
-  for (const asset of ['rag-flow.svg', 'docker-compose.svg', 'mcp-flow.svg']) {
+  for (const asset of ['rag-flow.svg', 'docker-compose.svg', 'mcp-flow.svg', 'vscode-ollama-integration.svg']) {
     assert.deepEqual(await readFile(`site/${asset}`), await readFile(`../../docs/diagrams/${asset}`))
   }
   const mcpFlowPage = await readFile('site/mcp-flow.html', 'utf8')
@@ -81,7 +111,7 @@ test('built site loads local assets and initializes slide navigation', async () 
   assert.deepEqual(await readFile('site/mcp-flow.html'), await readFile('mcp-flow.html'))
   for (const asset of [
     'demo.html', 'search-modes-demo.webm', 'mcp-search-demo.webm', 'streamlit/record-search-modes.js',
-    'mcp-vscode-demo.webm',
+    'mcp-vscode-demo.webm', 'ollama-vscode.webm',
     'mcp/run-mcp-showcase.py', 'mcp/record-mcp-demo.mjs', 'mcp-showcase.md',
     'mcp/browser/mcp-browser-demo.html', 'mcp/browser/mcp-browser-demo.css', 'mcp/browser/mcp-browser-demo.js',
     'mcp/vscode/vscode-window-share.html', 'mcp/vscode/record-vscode-window-share.js',
@@ -89,10 +119,7 @@ test('built site loads local assets and initializes slide navigation', async () 
   ]) {
     assert.deepEqual(await readFile(`site/videos/${asset}`), await readFile(`../../docs/videos/${asset}`))
   }
-  for (const asset of ['ui-desktop.png', 'ui-question-panel.png']) {
-    assert.deepEqual(await readFile(`site/${asset}`), await readFile(`../../docs/screenshots/${asset}`))
-  }
-  assert.ok((await readFile('site/ui-question-panel.png')).length > 0)
+  assert.deepEqual(await readFile('site/ui-desktop.png'), await readFile('../../docs/screenshots/ui-desktop.png'))
   assert.doesNotMatch(await readFile('site/theme.css', 'utf8'), /@import|https?:\/\//)
   assert.match(await readFile('site/REVEAL-LICENSE.txt', 'utf8'), /Permission is hereby granted/)
   assert.match(await readFile('site/SOURCE-SANS-PRO-LICENSE.txt', 'utf8'), /SIL OPEN FONT LICENSE/)
@@ -125,7 +152,16 @@ test('video demo page publishes its video and recording scripts at working relat
   assert.match(demo, /<source src="mcp-vscode-demo\.webm"/)
   assert.match(demo, /href="mcp-vscode-demo\.webm" download/)
   assert.match(demo, /aria-describedby="vscode-description vscode-limitations"/)
-  assert.match(demo, /lockfile line citations are inaccurate/)
+  assert.match(demo, /<source src="ollama-vscode\.webm"/)
+  assert.match(demo, /href="ollama-vscode\.webm" download/)
+  assert.match(demo, /aria-describedby="ollama-description ollama-limitations"/)
+  for (const id of ['search-transcript', 'mcp-transcript', 'vscode-transcript', 'ollama-transcript']) {
+    assert.match(demo, new RegExp(`<details id="${id}">\\s*<summary>[^<]*transcript</summary>`))
+  }
+  assert.match(demo, /show me helloworld in html in this chat/)
+  assert.match(demo, /docs\/ux\/README\.md:29/)
+  assert.doesNotMatch(demo, /lockfile citations are inaccurate|need source verification/)
+  assert.doesNotMatch(demo, /VS Code workflow summary|MCP showcase runner|VS Code window-share recording setup|Two MCP recording paths/)
   assert.doesNotMatch(demo, /no VS Code recording is included|VS Code prompt entry and tool expansion remain manual/)
   assert.doesNotMatch(demo, /No MCP video is included|No new MCP video is published here/)
   assert.match(demo, /href="streamlit\/record-search-modes\.js"/)
@@ -133,8 +169,8 @@ test('video demo page publishes its video and recording scripts at working relat
   assert.match(demo, /href="mcp\/vscode\/vscode-window-share\.html"/)
   assert.match(demo, /href="mcp\/vscode\/record-vscode-window-share\.js"/)
   assert.match(demo, /local Streamlit application, a dedicated MCP browser client and VS Code/)
-  assert.match(demo, /not a verbatim transcript/)
-  assert.match(demo, /Playback, audio and a full transcript have not been verified/)
+  assert.match(demo, /local Ollama chat in VS Code/)
+  assert.match(demo, /approximate timestamps/)
   assert.doesNotMatch(demo, /\bexisting\b/i)
   assert.doesNotMatch(demo, /(?:src|href)="https?:\/\//)
 
@@ -146,6 +182,7 @@ test('video demo page publishes its video and recording scripts at working relat
     'search-modes-demo.webm',
     'mcp-search-demo.webm',
     'mcp-vscode-demo.webm',
+    'ollama-vscode.webm',
     'streamlit/record-search-modes.js',
     'mcp/run-mcp-showcase.py',
     'mcp/record-mcp-demo.mjs',
@@ -195,6 +232,23 @@ test('video demo page publishes its video and recording scripts at working relat
       workflow,
       new RegExp(`test -s src/presentation/site/videos/${asset.replaceAll('.', '\\.')}`),
     )
+  }
+})
+
+test('transcripts open by keyboard without overflowing a narrow viewport', async () => {
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 800 } })
+    await page.goto(new URL('../../../docs/videos/demo.html', import.meta.url).href)
+    for (const id of ['search-transcript', 'mcp-transcript', 'vscode-transcript', 'ollama-transcript']) {
+      const details = page.locator(`#${id}`)
+      await details.locator('summary').focus()
+      await page.keyboard.press('Enter')
+      assert.equal(await details.evaluate(element => element.open), true, `${id} opens`)
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true)
+  } finally {
+    await browser.close()
   }
 })
 

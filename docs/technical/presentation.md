@@ -9,6 +9,7 @@ through GitHub Pages.
 | Path | Purpose |
 |---|---|
 | [slides.md](../../src/presentation/slides.md) | Markdown slide content |
+| [preview.sh](../../src/presentation/preview.sh) | Builds and serves the local presentation |
 | [src/build-slides.ts](../../src/presentation/src/build-slides.ts) | Builds `site/index.html` and copies local assets |
 | [src/presentation.ts](../../src/presentation/src/presentation.ts) | Initializes Reveal.js with Markdown and hash navigation |
 | [package.json](../../src/presentation/package.json) | npm scripts and pinned presentation dependencies |
@@ -19,7 +20,7 @@ through GitHub Pages.
 | [docs/videos/mcp/browser/](../videos/mcp/browser/) | Automated dedicated MCP browser client; not VS Code footage |
 | [docs/videos/mcp/vscode/](../videos/mcp/vscode/) | User-approved real VS Code window-share preview and capture code |
 | [docs/videos/streamlit/](../videos/streamlit/) | Streamlit search-modes recording code |
-| [docs/diagrams/](../diagrams/) | Shared RAG, Compose and MCP flow diagrams |
+| [docs/diagrams/](../diagrams/) | Shared RAG, Compose, MCP and VS Code Ollama flow diagrams |
 | [docs/screenshots/](../screenshots/) | Desktop UI and question-panel screenshots |
 | `site/` | Generated presentation output (not committed) |
 
@@ -34,6 +35,12 @@ Run the following commands from `src/presentation`:
 npm ci
 npm run slides
 ```
+
+For a one-command local preview, run `bash src/presentation/preview.sh` from
+the repository root. It builds the slides, then serves `site/` on
+`http://127.0.0.1:8000/`; pass a port argument if 8000 is occupied. Open the
+printed URL in a browser and press Ctrl+C to stop the server. The script does
+not install dependencies or expose the preview beyond the local machine.
 
 The process:
 
@@ -87,10 +94,11 @@ relative names. The build currently publishes this set:
 - `rag-flow.svg`
 - `docker-compose.svg`
 - `mcp-flow.svg`
+- `vscode-ollama-integration.svg`
 - `mcp-flow.html`
 - `presentation.css`
 
-The sources for all three diagrams live in
+The sources for all four diagrams live in
 [docs/diagrams/](../diagrams/). The UI screenshots, `ui-desktop.png` and
 `ui-question-panel.png`, live in [docs/screenshots/](../screenshots/).
 The build copies these assets into `site/` under the same filenames, so slide

@@ -86,13 +86,13 @@ export async function publishVideo(temporaryPath, videoPath) {
   await copyFile(temporaryPath, videoPath, constants.COPYFILE_EXCL)
 }
 
-export async function recordAndPublish(page, videoPath, recordingDurationMs = 55000) {
+export async function recordAndPublish(page, videoPath, recordingDurationMs = 55000, chapterTitle) {
   const temporaryRoot = await requireExternalDirectory(os.tmpdir())
   const directory = await mkdtemp(path.join(temporaryRoot, 'repo-rag-vscode-'))
   const temporaryPath = path.join(directory, 'capture.webm')
   let recordingError
   try {
-    await record(page, temporaryPath, recordingDurationMs)
+    await record(page, temporaryPath, recordingDurationMs, chapterTitle)
   } catch (error) {
     recordingError = error
   }
@@ -119,8 +119,8 @@ export async function recordAndPublish(page, videoPath, recordingDurationMs = 55
 }
 
 export async function recordVscodeDemo(output, durationSeconds = 55) {
-  if (![55, 90].includes(durationSeconds)) {
-    throw new Error('Choose a 55- or 90-second recording.')
+  if (![55, 90, 120, 180].includes(durationSeconds)) {
+    throw new Error('Choose a 55-, 90-, 120- or 180-second recording.')
   }
   const videoPath = await validateVideoPath(output)
   const server = await startPreviewServer()
@@ -157,7 +157,7 @@ export async function recordVscodeDemo(output, durationSeconds = 55) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   if (process.argv.length !== 3 && process.argv.length !== 4) {
-    throw new Error('Usage: node record-vscode-external.mjs <absolute-new-video.webm> [55|90]')
+    throw new Error('Usage: node record-vscode-external.mjs <absolute-new-video.webm> [55|90|120|180]')
   }
   await recordVscodeDemo(process.argv[2], process.argv[3] === undefined ? 55 : Number(process.argv[3]))
 }

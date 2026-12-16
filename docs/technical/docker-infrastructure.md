@@ -7,12 +7,24 @@ model server on a private Compose network.
 
 ## Base topology
 
-![Docker Compose architecture showing separate Streamlit and optional MCP images, shared persistent data, read-only MCP mounts and private Ollama access](../diagrams/docker-compose.svg)
+![Docker Compose architecture showing browser and VS Code consumers, separate Streamlit and optional MCP images, read-only MCP mounts and opt-in loopback access to Ollama](../diagrams/docker-compose.svg)
 
 The services communicate over the Compose network; it is not configured as an
 `internal: true` network. Ollama is not published to the host. The application
 publishes only port `8501` on `127.0.0.1`; an optional `APP_PORT` changes the
 host port.
+
+For local Windows VS Code use only, the separate
+[Compose opt-in](../../deploy/docker/compose.ollama-local.yaml) adds
+`127.0.0.1:11434:11434` to the existing Ollama service. It is not part of the
+base topology or startup helper defaults. It preserves the service's model
+volume and private Compose-network connection from the app. It does not change
+MCP's `network_mode: none`; MCP remains disconnected from Ollama. Recreating
+Ollama to add or remove the mapping may interrupt in-flight requests. See the
+[VS Code Ollama guide](../how-to-guide/vscode-ollama.md). Docker Engine must
+be version 28.0.0 or newer: older releases can permit same-layer-2 access to
+ports published on loopback. Podman behavior is separate and must be checked
+on the Windows host.
 
 ## Application image
 
@@ -173,11 +185,15 @@ and must not be combined with the Docker NVIDIA override.
 
 - The application UI uses loopback host binding.
 - The application and Ollama communicate on the private Compose network.
-- Ollama has no host-published port.
+- Ollama has no host-published port by default. An optional override publishes
+  only `127.0.0.1:11434`; it must not use a wildcard or LAN address.
+  Docker Engine 28.0.0 or newer is required for Docker's documented
+  same-host-only loopback behavior.
 - The repository bind mount is read-only.
 - Managed repository writes are restricted to the explicit sync service.
 - Sync does not accept private repositories or credentials.
 - Sync disables credential prompts and Git hooks.
+- MCP uses `network_mode: none` and has no access to Ollama.
 - Repository source is untrusted, but the app does not execute it.
 - The UI is unauthenticated and must not be exposed to an untrusted network.
 
@@ -194,13 +210,13 @@ Typical local/CPU startup:
 ```powershell
 docker compose --env-file .env -f deploy\docker\compose.yaml up -d --build
 # Replace this with OLLAMA_MODEL from .env for direct Compose use.
-docker compose --env-file .env -f deploy\docker\compose.yaml exec ollama ollama pull qwen2.5-coder
+docker compose --env-file .env -f deploy\docker\compose.yaml exec ollama ollama pull mimo-v2.6:9b
 ```
 
 The startup helper starts Ollama, waits up to 30 seconds for its API, checks
 `OLLAMA_MODEL` and optional comma-separated `OLLAMA_MODELS`, and pulls missing
 models before starting the app. Pull progress and errors are shown in the
-terminal. `OLLAMA_MODEL` defaults to `qwen2.5-coder`; `OLLAMA_MODELS` is an
+terminal. `OLLAMA_MODEL` defaults to `mimo-v2.6:9b`; `OLLAMA_MODELS` is an
 optional comma-separated list of additional models to ensure. The application
 lists only models configured through `OLLAMA_MODEL` and `OLLAMA_MODELS`, and
 checks those names against installed Ollama models; direct Compose startup does
