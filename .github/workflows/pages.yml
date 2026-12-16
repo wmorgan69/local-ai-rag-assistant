@@ -37,6 +37,7 @@ jobs:
           test -s src/presentation/site/videos/search-modes-demo.webm
           test -s src/presentation/site/videos/mcp-search-demo.webm
           test -s src/presentation/site/videos/mcp-vscode-demo.webm
+          test -s src/presentation/site/videos/ollama-vscode.webm
           test -s src/presentation/site/videos/streamlit/record-search-modes.js
           test -s src/presentation/site/videos/mcp/run-mcp-showcase.py
           test -s src/presentation/site/videos/mcp/record-mcp-demo.mjs

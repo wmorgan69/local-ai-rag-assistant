@@ -9,6 +9,7 @@ git_mode=false
 gpu_mode=false
 setup_gpu=false
 build_mcp=false
+publish_ollama=false
 for option in "$@"; do
     case "$option" in
         --podman) engine=podman ;;
@@ -16,8 +17,9 @@ for option in "$@"; do
         --gpu) gpu_mode=true ;;
         --setup-gpu) setup_gpu=true ;;
         --build-mcp) build_mcp=true ;;
+        --host-ollama) publish_ollama=true ;;
         --help)
-            echo 'Usage: docker-dev-start.sh [--podman] [--git] [--gpu] [--build-mcp]'
+            echo 'Usage: docker-dev-start.sh [--podman] [--git] [--gpu] [--build-mcp] [--host-ollama]'
             echo '       docker-dev-start.sh --podman --setup-gpu'
             exit 0
             ;;
@@ -28,8 +30,8 @@ for option in "$@"; do
     esac
 done
 
-if $setup_gpu && { [[ "$engine" != podman ]] || $git_mode || $gpu_mode || $build_mcp; }; then
-    echo '--setup-gpu requires --podman and cannot be combined with --git, --gpu or --build-mcp; setup does not start the app.' >&2
+if $setup_gpu && { [[ "$engine" != podman ]] || $git_mode || $gpu_mode || $build_mcp || $publish_ollama; }; then
+    echo '--setup-gpu requires --podman and cannot be combined with --git, --gpu, --build-mcp or --host-ollama; setup does not start the app.' >&2
     exit 1
 fi
 
@@ -98,6 +100,30 @@ if $gpu_mode; then
         compose+=(-f deploy/docker/compose.gpu.yaml)
     fi
 fi
+if $publish_ollama; then
+    if [[ "$engine" == docker ]]; then
+        if ! server_version=$("$container_cmd" info --format '{{.ServerVersion}}'); then
+            echo 'Failed to read the Docker Engine server version; cannot safely publish Ollama.' >&2
+            exit 1
+        fi
+        if [[ "$server_version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+            server_major=${BASH_REMATCH[1]}
+        else
+            echo "Could not parse Docker Engine server version: $server_version" >&2
+            exit 1
+        fi
+        if (( server_major < 28 )); then
+            echo "Publishing Ollama requires Docker Engine 28.0.0 or newer; found $server_version." >&2
+            exit 1
+        fi
+    fi
+    compose+=(-f deploy/docker/compose.ollama-local.yaml)
+    if ! "$container_cmd" "${compose[@]}" config --quiet; then
+        echo 'Ollama host-publishing Compose configuration is invalid; startup stopped.' >&2
+        exit 1
+    fi
+    echo 'Ollama will be published on 127.0.0.1:11434 only.'
+fi
 
 if $build_mcp; then
     "$container_cmd" "${compose[@]}" --profile mcp build mcp
@@ -151,7 +177,7 @@ EOF
         fi
     }
 
-    check_model "${OLLAMA_MODEL:-qwen2.5-coder}"
+    check_model "${OLLAMA_MODEL:-mimo-v2.6:9b}"
     remaining="${REPO_RAG_OLLAMA_MODELS:-}"
     if [ -n "$remaining" ]; then
         while :; do

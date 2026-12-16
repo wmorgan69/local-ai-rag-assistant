@@ -1,11 +1,11 @@
 // The caller must provide a new path in a private temporary directory and
 // publish the result without overwriting existing files.
-async function recordVscodeWindowShare(page, videoPath, recordingDurationMs = 30000) {
+async function recordVscodeWindowShare(page, videoPath, recordingDurationMs = 30000, chapterTitle = 'MCP search: What UI frameworks are used?') {
   if (!videoPath || videoPath.includes('/path/to/session-storage/')) {
     throw new Error('Set videoPath to a writable session-storage path before recording.');
   }
-  if (!Number.isInteger(recordingDurationMs) || recordingDurationMs < 1000 || recordingDurationMs > 90000) {
-    throw new Error('Recording duration must be between 1 and 90 seconds in whole milliseconds.');
+  if (!Number.isInteger(recordingDurationMs) || recordingDurationMs < 1000 || recordingDurationMs > 180000) {
+    throw new Error('Recording duration must be between 1 and 180 seconds in whole milliseconds.');
   }
   if (await page.evaluate(() => document.visibilityState) !== 'visible') {
     throw new Error('The share preview page must be visible.');
@@ -58,7 +58,7 @@ async function recordVscodeWindowShare(page, videoPath, recordingDurationMs = 30
     let captureFailure;
     try {
       await page.screencast.showActions();
-      await page.screencast.showChapter('MCP search: What UI frameworks are used?');
+      await page.screencast.showChapter(chapterTitle);
       const interrupted = await page.evaluate(({ trackId, duration }) => new Promise(resolve => {
         const interval = setInterval(() => {
           const video = document.querySelector('#window-preview');

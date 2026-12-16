@@ -2428,20 +2428,18 @@ def test_invalid_allocation_response_is_reported(
     assert not button(app, "Ask").disabled
 
 
-def test_unset_answer_model_defaults_to_configured_name_and_matches_latest_alias(
-    repository, tmp_path, monkeypatch, fake_embeddings
-):
+def test_unset_answer_model_defaults_to_mimo(repository, tmp_path, monkeypatch, fake_embeddings):
     configure_app(monkeypatch, repository, tmp_path)
     monkeypatch.delenv("OLLAMA_MODEL")
     monkeypatch.setattr(
-        "urllib.request.urlopen", lambda *args, **kwargs: model_list("qwen2.5-coder:latest")
+        "urllib.request.urlopen", lambda *args, **kwargs: model_list("mimo-v2.6:9b")
     )
     monkeypatch.setattr("repo_core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
 
     assert not app.exception
-    assert selectbox(app, "Answer model").value == "qwen2.5-coder"
+    assert selectbox(app, "Answer model").value == "mimo-v2.6:9b"
     assert not button(app, "Ask").disabled
 
 

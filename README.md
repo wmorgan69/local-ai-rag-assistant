@@ -1,21 +1,22 @@
 # Git Repository local AI and RAG Assistant with MCP
 
-Ask questions about Git repositories using local AI and retrieval-augmented generation (RAG).
-
 > Local development tool, not a public service. The UI has no authentication and must not be exposed to untrusted networks. Answers and citations require human verification.
 
 ## Purpose
 
-This learning project explores local AI and retrieval-augmented generation
-(RAG) to make one or more Git repositories searchable and provide answers
-grounded in source citations. It demonstrates how local language models work
-with safe repository scanning, chunking, local embeddings, persistent indexing,
-and local Docker-based operation without relying on a cloud AI service for
-inference. Repositories are mounted read-only and their code is never
-executed. The first example repository is
+This learning project combines three related but distinct local workflows:
+repository search and grounded answers with retrieval-augmented generation
+(RAG), an optional read-only Model Context Protocol (MCP) interface that gives
+MCP clients indexed excerpts, and an optional local AI provider for VS Code
+chat using the project's Ollama service. MCP clients control answer generation
+and may send excerpts to cloud models. VS Code inference is separate from
+repository retrieval and is not exposed by default. The first RAG example
+repository is
 [light-controller-simulator](https://github.com/wmorgan69/light-controller-simulator).
 
-## Why
+## Repository RAG
+
+### Why
 
 Code and documentation are spread across files, making unfamiliar repositories
 hard to explore. Retrieving relevant excerpts gives a model repository-specific
@@ -23,7 +24,7 @@ context instead of relying on its training alone, while source citations let
 you inspect the evidence. The default Streamlit/Ollama workflow keeps search
 and answer generation local.
 
-## How it works
+### How it works
 
 1. **Scan and hash:** Read supported repository files without executing code,
    apply safety exclusions, and calculate content hashes for incremental indexing.
@@ -40,6 +41,58 @@ limitations. Answers and citations still require human verification.
 
 ![How repository RAG works](docs/diagrams/rag-flow.svg)
 
+## MCP Integration
+
+The optional MCP server exposes read-only `list_repositories` and
+`search_repositories` tools over stdio. It reads configured repositories and
+current published indexes, returning indexed excerpts with repository-relative
+paths and line ranges. The server does not build indexes, sync Git, edit files
+or generate answers; the MCP client decides how to use the excerpts. It shares
+the repository and index with the RAG application and does not connect to
+Ollama.
+
+![Read-only MCP repository search flow](docs/diagrams/mcp-flow.svg)
+
+See the [MCP adapter guide](docs/technical/repo_mcp.md) for tool behavior,
+limits and trust boundaries, and [MCP deployment](docs/deployment.md#mcp-retrieval)
+for setup.
+
+## Local AI VS Code Integration
+
+### Why
+
+The optional integration lets local VS Code chat use a model already installed
+in the project's Ollama service, rather than requiring a separate model runtime.
+Host access stays disabled by default. For local Windows, macOS and Linux VS
+Code sessions, the opt-in publishes Ollama on IPv4 loopback; Docker Engine
+28.0.0 or newer is required for Docker's loopback-only guarantee. Verify
+Podman or VM-backed engine forwarding on the target host. WSL, Dev Containers
+and remote VS Code sessions use a different network context. This provider
+does not perform RAG retrieval, and local model inference does not make every
+VS Code feature offline or local-only.
+
+### How it works
+
+For the standard project, run `bash deploy/docker-dev-start.sh --host-ollama`
+from Bash (Git Bash on Windows); use the guide's advanced Compose path for
+custom projects or host ports. The opt-in adds only
+`127.0.0.1:11434:11434` to the existing Ollama service and
+preserves the app's private `http://ollama:11434` connection, model volumes,
+repository mounts and MCP network isolation. In VS Code, install and select
+the official Ollama extension only after review, then explicitly choose an
+installed compatible model. Copilot BYOK availability and settings depend on
+the installed VS Code version; verify the active provider and do not silently
+fall back to a cloud model.
+
+See the [VS Code Ollama integration guide](docs/how-to-guide/vscode-ollama.md)
+for opt-in setup, verification, limitations and volume-preserving rollback.
+The helper validates the merged Compose configuration before startup and,
+when using Docker, requires Docker Engine 28.0.0 or newer. Windows/Podman
+loopback networking and a local VS Code Ollama chat have been validated;
+verify listener forwarding and model behavior on your own setup.
+
+![Local VS Code access to the project Ollama service](docs/diagrams/vscode-ollama-integration.svg)
+
 ## Explore the project
 
 **[View presentation](https://wmorgan69.github.io/local-ai-rag-assistant/)** |
@@ -51,10 +104,12 @@ The presentation and search modes demo contain no index or model data.
 
 - [Documentation index](docs/README.md)
 - [Original project plan](docs/plans/plan.md) (historical)
+- [VS Code Ollama integration guide](docs/how-to-guide/vscode-ollama.md)
 - Specifications:
   - [Incremental index refresh](docs/plans/incremental-indexing-spec.md) (implemented; benchmark pending)
-  - [MCP integration](docs/plans/mcp-integration-spec.md) (implemented; deployment/client validation completed)
+  - [MCP integration](docs/plans/mcp-integration-spec.md) (implemented; validation complete for tested configurations)
   - [MCP HTTP transport](docs/plans/mcp-http-transport-spec.md) (proposed)
+  - [VS Code Ollama integration](docs/plans/vscode-ollama-integration-spec.md) (validated on Windows/Podman and with local VS Code chat)
   - [Recorded demos and MCP showcase runner](docs/videos/demo.html)
   - [Answer-model selection specification](docs/plans/model-selection-spec.md)
   - [Search modes specification](docs/plans/search-modes-spec.md)
@@ -69,7 +124,7 @@ The presentation and search modes demo contain no index or model data.
 | **LangChain integrations** | Connects Hugging Face embeddings and Ollama models to the RAG pipeline |
 | **Sentence Transformers** | Generates local text embeddings with `all-MiniLM-L6-v2` |
 | **FAISS** | Stores and searches the persistent vector index |
-| **Ollama** | Runs local answer models, including `mimo-v2.6:9b` by default |
+| **Ollama** | Runs local answer models; `mimo-v2.6:9b` is the default answer model |
 | **Docker Compose** | Runs the application and Ollama privately on the local machine |
 | **Mermaid** | Renders complete retrieved diagrams locally in the Streamlit UI |
 | **Reveal.js** | Builds the slide presentation published through GitHub Pages |
@@ -266,3 +321,5 @@ Set-Location ..\..\..
 
 See the [presentation technical guide](docs/technical/presentation.md)
 for build, local preview, asset, safety, and GitHub Pages publishing details.
+Run `bash src/presentation/preview.sh` for a one-command build and local
+preview; open the printed loopback URL to review the slides.

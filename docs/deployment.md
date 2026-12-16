@@ -12,6 +12,22 @@ For Linux, macOS and Windows engine installation, startup examples, WSL2 and
 opt-in Podman GPU provisioning, see
 [container installation](../deploy/readme-docker.md).
 
+The base Compose file does not publish Ollama's API. For a local VS Code
+session, the separate
+[`compose.ollama-local.yaml`](../deploy/docker/compose.ollama-local.yaml)
+override is an explicit opt-in that binds only `127.0.0.1:11434`. Append it
+after the same base, Git and GPU files already selected; keep the project name,
+engine and override order. It does not change model/index volumes, the app's
+private `http://ollama:11434` URL, or MCP's isolated network. Recreating the
+Ollama container interrupts requests, so obtain approval first. Do not use
+`down --volumes`; the [VS Code Ollama guide](how-to-guide/vscode-ollama.md)
+covers port conflicts, the Docker Engine 28.0.0 minimum, platform-specific
+listener checks, provider setup and rollback. The `docker-dev-start.sh`
+helper also accepts `--host-ollama` to opt in to this same override; without
+that flag the helper keeps Ollama private. Older Docker Engine versions can
+allow same-layer-2 access to localhost-published ports; Podman requires its
+own actual-listener verification.
+
 Copy `.env.example` to `.env` if needed. For local mode, edit `.env` and set
 `REPOSITORY_PATH` to an absolute existing Git repository root or a parent
 containing immediate Git repository children, accessible to Docker Desktop.
@@ -71,8 +87,8 @@ Then for either mode:
 ```powershell
 docker compose @compose up -d --build
 # Direct Compose use does not run the startup helper's model check.
-# Replace qwen2.5-coder with the value of OLLAMA_MODEL in .env.
-docker compose @compose exec ollama ollama pull qwen2.5-coder
+# Replace mimo-v2.6:9b with the value of OLLAMA_MODEL in .env.
+docker compose @compose exec ollama ollama pull mimo-v2.6:9b
 docker compose @compose exec ollama ollama list
 ```
 
@@ -81,6 +97,11 @@ ready, and checks `OLLAMA_MODEL` and each model in the optional comma-separated
 `OLLAMA_MODELS` list. It pulls missing models sequentially and shows pull
 progress; downloads can take a while.
 
+By default, the helper does not publish Ollama's API to the host. Pass
+`--host-ollama` to append the localhost-only Compose override for a local
+client. This exposes only `127.0.0.1:11434` and is independent of the app's
+internal `http://ollama:11434` connection.
+
 Pass `--build-mcp` to build the MCP image before startup without starting an
 MCP container. A build failure stops startup. This option cannot be combined
 with `--setup-gpu`.
@@ -88,11 +109,11 @@ with `--setup-gpu`.
 For example, set the following in `.env` (no spaces in the list):
 
 ```dotenv
-OLLAMA_MODEL=qwen2.5-coder
+OLLAMA_MODEL=mimo-v2.6:9b
 OLLAMA_MODELS=phi4,llama3.2:3b
 ```
 
-The app initially selects `OLLAMA_MODEL` (default `qwen2.5-coder`) and lists
+The app initially selects `OLLAMA_MODEL` (default `mimo-v2.6:9b`) and lists
 only models configured by `OLLAMA_MODEL` and `OLLAMA_MODELS`. Configured models
 must still be installed; unavailable choices are shown as such. `OLLAMA_MODELS`
 both prepares additional models for the helper and makes them available in the
@@ -350,9 +371,23 @@ podman compose @compose build repository-sync
 podman compose @compose run --rm --no-deps repository-sync
 podman compose @compose up -d --build
 # Direct Compose use requires an explicit model pull if it is missing.
-podman compose @compose exec ollama ollama pull qwen2.5-coder
+podman compose @compose exec ollama ollama pull mimo-v2.6:9b
 podman compose @compose exec ollama ollama ps
 ```
+
+For the optional Windows VS Code API, append the localhost-only override to
+that same array and recreate only Ollama after approval:
+
+```powershell
+$compose += @('-f', 'deploy\docker\compose.ollama-local.yaml')
+podman compose @compose config --quiet
+podman compose @compose up -d --no-deps --force-recreate ollama
+```
+
+The added mapping is `127.0.0.1:11434:11434`; it is not enabled by the
+commands above until the extra file is appended. Use the same Compose project
+and complete override list for later operations. See the [VS Code Ollama
+guide](how-to-guide/vscode-ollama.md) for a non-default host port and rollback.
 
 The sync command shown is for `REPOSITORY_URL`. For `REPOSITORY_URLS`, add
 `-e REPOSITORY_SYNC_URL=<configured-url>` after `run` and run once per URL,

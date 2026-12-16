@@ -57,12 +57,16 @@ explicitly request a 90-second take, leaving time to inspect both tool outputs:
 node docs\videos\mcp\vscode\record-vscode-external.mjs C:\path\to\session-storage\vscode-window-share.webm 90
 ```
 
+For a combined walkthrough, the runner also accepts `120` or `180` seconds.
+
 The runner starts an ephemeral loopback-only server for the preview assets and
 opens a separate Chromium window. Press **Start window sharing** yourself and
 select the VS Code window in the browser/OS permission picker. Do not automate
 or bypass that prompt. Confirm the preview visibly contains only the approved
 workspace, then check the page's content-review box. Press **Start 55-second
-recording** (or **Start 90-second recording**, when requested) when ready;
+recording**, **Start 90-second recording**, **Start 120-second recording**, or
+**Start 180-second recording**
+when requested;
 switch to VS Code, visibly type the question and approved
 MCP instructions, send once and show the response. Do not start with the question
 already filled in. For the UI-frameworks scenario, type "What UI frameworks are
@@ -98,14 +102,20 @@ immediately if preview playback is still pending.
 
 The [recording function](mcp/vscode/record-vscode-window-share.js) rejects a missing
 confirmation, inactive preview, non-window display surface or invalid duration
-before starting `page.screencast`; it records at most 90 seconds and always
+before starting `page.screencast`; it accepts a capture duration of at most
+180 seconds and always
 calls `stop()` in `finally`. The runner captures to a temporary directory, then
 copies the result to the requested path without overwriting existing files. It
 stops capture and reports an error if the preview becomes hidden
 or the selected track ends. A failed capture may leave a
 partial video at the specified path.
-Keep the complete recording under 120 seconds and review every frame and any
-audio before sharing or publishing. The script does not identify VS Code or
+The reusable `recordAndPublish` helper accepts an optional fourth argument for
+the chapter title when a separate runner captures another approved VS Code
+scenario. Its default remains the MCP search title; the same sharing,
+confirmation, duration and visibility checks still apply.
+The finalized video may be slightly longer than the requested capture duration;
+check its actual duration. Review every frame and any audio before sharing or
+publishing. The script does not identify VS Code or
 verify that the client returned a correct citation; the user must inspect the
 recording and source revision.
 
