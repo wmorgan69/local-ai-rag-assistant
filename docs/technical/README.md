@@ -7,3 +7,4 @@
 - [Presentation build guide](presentation.md)
 - [Docker infrastructure](docker-infrastructure.md)
 - [Git workflows and pull request checks](git-workflows.md)
+- [How repository agents work](how-agents-work.md)

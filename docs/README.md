@@ -1,7 +1,12 @@
 # Documentation
 
+- [Educational guides and deep dives](educational/README.md) (Python,
+  Streamlit, RAG, MCP and local deployment)
+- [What is RAG?](educational/rag-and-search/what-is-rag.md)
+- [What is MCP?](educational/mcp/what-is-mcp.md)
 - [Technical documentation](technical/README.md)
 - [Git workflows and pull request checks](technical/git-workflows.md)
+- [How repository agents work](technical/how-agents-work.md)
 - [Iterative search implementation](technical/iterative-search.md)
 - [Original project plan](plans/plan.md) (historical)
 - [Incremental index refresh specification](plans/incremental-indexing-spec.md) (implemented; benchmark pending)

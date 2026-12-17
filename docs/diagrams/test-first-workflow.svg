@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 850" role="img" aria-labelledby="title description">
+  <title id="title">Test-first development cycle</title>
+  <desc id="description">Specify observable behavior, write a focused test and confirm it fails for the expected reason. Investigate an unexpected result, or implement until the test passes and refactor. Repeat for more cases, then run applicable validation. Exceptions and unverified initial failures are recorded in the accompanying guide.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#60A5FA"/>
+    </marker>
+    <marker id="feedback-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#FBBF24"/>
+    </marker>
+    <style>
+      .stage { fill: #1E293B; stroke: #60A5FA; stroke-width: 2; }
+      .decision { fill: #0F766E; stroke: #14B8A6; stroke-width: 2; }
+      .outcome { fill: #065F46; stroke: #10B981; stroke-width: 2; }
+      .label { fill: #F8FAFC; font: bold 20px Arial, sans-serif; text-anchor: middle; }
+      .detail { fill: #F8FAFC; font: 16px Arial, sans-serif; text-anchor: middle; }
+      .edge-label { fill: #F8FAFC; font: 16px Arial, sans-serif; }
+      .edge { fill: none; stroke: #60A5FA; stroke-width: 2; marker-end: url(#arrow); }
+      .feedback { fill: none; stroke: #FBBF24; stroke-width: 2; marker-end: url(#feedback-arrow); }
+    </style>
+  </defs>
+  <rect width="980" height="850" rx="16" fill="#0F172A"/>
+
+  <rect class="stage" x="250" y="30" width="300" height="65" rx="12"/>
+  <text class="label" x="400" y="59">Specify behavior</text>
+  <text class="detail" x="400" y="82">Requirements and failure cases</text>
+  <path class="edge" d="M 400 95 V 130"/>
+
+  <rect class="stage" x="250" y="130" width="300" height="65" rx="12"/>
+  <text class="label" x="400" y="159">Write a focused test</text>
+  <text class="detail" x="400" y="182">Before implementation</text>
+  <path class="edge" d="M 400 195 V 225"/>
+
+  <polygon class="decision" points="400,225 520,285 400,345 280,285"/>
+  <text class="label" x="400" y="280">Fails for the</text>
+  <text class="label" x="400" y="304">expected reason?</text>
+  <path class="feedback" d="M 520 285 H 620"/>
+  <text class="edge-label" x="555" y="273">No</text>
+  <rect class="stage" x="620" y="250" width="280" height="70" rx="12"/>
+  <text class="label" x="760" y="280">Investigate</text>
+  <text class="detail" x="760" y="305">Test, requirement or setup</text>
+  <path class="feedback" d="M 760 250 V 162 H 550"/>
+
+  <path class="edge" d="M 400 345 V 385"/>
+  <text class="edge-label" x="412" y="372">Yes</text>
+  <rect class="stage" x="250" y="385" width="300" height="65" rx="12"/>
+  <text class="label" x="400" y="414">Implement</text>
+  <text class="detail" x="400" y="437">Make the test pass</text>
+  <path class="edge" d="M 400 450 V 485"/>
+
+  <rect class="stage" x="250" y="485" width="300" height="65" rx="12"/>
+  <text class="label" x="400" y="514">Refactor</text>
+  <text class="detail" x="400" y="537">Keep tests passing</text>
+  <path class="edge" d="M 400 550 V 580"/>
+
+  <polygon class="decision" points="400,580 510,635 400,690 290,635"/>
+  <text class="label" x="400" y="642">More cases?</text>
+  <path class="feedback" d="M 290 635 H 80 V 162 H 250"/>
+  <text class="edge-label" x="220" y="623">Yes</text>
+  <path class="edge" d="M 400 690 V 735"/>
+  <text class="edge-label" x="412" y="718">No</text>
+  <rect class="outcome" x="250" y="735" width="300" height="70" rx="12"/>
+  <text class="label" x="400" y="765">Validate</text>
+  <text class="detail" x="400" y="790">Run applicable checks</text>
+</svg>

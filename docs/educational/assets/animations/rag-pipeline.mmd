@@ -1,0 +1,15 @@
+---
+config:
+  flowchart:
+    stepDuration: 1.4
+    stepNumbers: true
+---
+flowchart LR
+accTitle: RAG pipeline walkthrough
+accDescr: Four stages show the path from scanning repository files to generating and inspecting an answer. Numbered connections show their order.
+    Scan["Scan and hash"] e1@--> Chunk["Chunk and embed"]
+    Chunk e2@--> Index["Index and retrieve"]
+    Index e3@--> Answer["Generate and inspect"]
+    e1@{ step: 1 }
+    e2@{ step: 2 }
+    e3@{ step: 3 }
