@@ -35,6 +35,12 @@ into loopback-only host Ollama access. See
 [deployment modes](docs/deployment.md) for direct Compose commands and managed
 Git configuration.
 
+## Educational content
+
+Explore [learning paths](docs/educational/README.md) covering Python and
+Streamlit, RAG and search, MCP, and local AI deployment. The guides include
+examples, diagrams and review questions using this project.
+
 ## Repository RAG
 
 ### Why
@@ -124,6 +130,7 @@ The presentation and search modes demo contain no index or model data.
 ## Documentation
 
 - [Documentation index](docs/README.md)
+- [Educational guides](docs/educational/README.md)
 - [Original project plan](docs/plans/plan.md) (historical)
 - [VS Code Ollama integration guide](docs/how-to-guide/vscode-ollama.md)
 - Specifications:
@@ -155,10 +162,33 @@ The presentation and search modes demo contain no index or model data.
 
 ## Development and runtime tools
 
-- [Visual Studio Code](https://code.visualstudio.com/) — editor and optional MCP client.
-- [Podman Desktop](https://podman-desktop.io/) or [Docker Desktop](https://www.docker.com/products/docker-desktop/) — choose one container engine to run the application.
-- [Git](https://git-scm.com/) — clone this project and work with repositories.
-- [Python](https://www.python.org/downloads/) — Python 3.11 for development and tests.
+### Running the application
+
+- **Container engine and Compose:** Choose [Docker](https://www.docker.com/)
+  with Compose or [Podman](https://podman.io/) with a Compose provider. Desktop
+  applications are optional; see [container installation](deploy/readme-docker.md)
+  for supported setup and platform limitations.
+- **Bash:** Runs the startup helper; use Git Bash on Windows.
+- **Git:** Clone this project and work with the repositories being indexed.
+- **Web browser:** Opens the local Streamlit interface.
+- **Ollama:** The Compose stack runs the model service; a separate host
+  installation is not required for the container workflow.
+
+### Development and optional tools
+
+- **Python 3.11:** Runs the application directly and supports local development
+  and tests. The container workflow supplies its own Python runtime.
+- **Node.js and npm:** Node.js 22.12 or newer is needed to build the Mermaid
+  renderer for a direct Streamlit run. Node.js 22 is used in CI for the
+  presentation build and tests; the container image already bundles Mermaid.
+- **pytest, coverage and Ruff:** Run Python tests, coverage, lint and format
+  checks; install them from `requirements-dev.txt`.
+- **Playwright and Chromium:** Support browser-backed presentation tests; see
+  the [presentation guide](docs/technical/presentation.md) for setup.
+- **Visual Studio Code:** Optional editor and MCP client. The
+  [Ollama integration](docs/how-to-guide/vscode-ollama.md) is a separate opt-in.
+- **GitHub Actions:** Runs validation and security workflows on GitHub; see
+  [Git workflows](docs/technical/git-workflows.md) for checks and limitations.
 
 ## Prerequisites
 
@@ -267,7 +297,7 @@ client validation are complete for the tested configurations. See
 
 | Situation | What to do |
 |---|---|
-| **Ask** is unavailable | Install or select an available answer model |
+| **Ask** is unavailable | Check that the selected repository indexes are current and an answer model is available |
 | Evidence is missing or stale | Select the repository and build or refresh its index |
 | All repositories cannot answer | Build and refresh each repository before selecting All |
 | Indexing or model errors appear | Inspect `docker compose ... logs app ollama` |
@@ -300,12 +330,33 @@ This project also explores AI-assisted software development. The [plans](docs/pl
 coding agents project context. Agents assist with implementation; the developer
 directs the work, reviews proposed changes and uses tests to validate them.
 Human judgment remains responsible for decisions and acceptance.
+See [how repository agents work](docs/technical/how-agents-work.md) for the
+agent workflow, reviews and test-first development.
 
-Use Python 3.11 in a virtual environment and Git:
+### Development setup
+
+Use Python 3.11 in a virtual environment and Git. On Windows:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+```
+
+The Compose image bundles the pinned Mermaid renderer. For a direct Streamlit
+run, use Node.js 22.12 or newer and npm to install and build that asset first:
+
+```powershell
+Set-Location src\repo_rag\mermaid
+npm.cmd ci
+npm.cmd run build
+Set-Location ..\..\..
+```
+
+### Validation
+
+Run the automated checks on Windows:
+
+```powershell
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format --check .
 .\.venv\Scripts\python.exe -m coverage run -m pytest
@@ -322,9 +373,10 @@ shared fixtures remain in `tests/conftest.py`. Coverage fails below 85%,
 rounded to two decimal places. CI runs the same check.
 
 The [Validate workflow](.github/workflows/ci.yml) runs workflow lint, Python,
-Compose and presentation validation in parallel. Its required **Build and test**
-check succeeds only when all four jobs succeed; failed, cancelled or skipped
-jobs fail the gate. It runs for pull requests, pushes to `main` and manual
+Compose and presentation validation in parallel. Its aggregate **Build and
+test** check succeeds only when all four jobs succeed; failed, cancelled or
+skipped jobs fail the gate. Whether it is required to merge depends on the
+repository's GitHub rules. It runs for pull requests, pushes to `main` and manual
 dispatches. Superseded pull-request runs are cancelled; pushes and manual runs
 remain independent. Job timeouts are 10 minutes for workflow lint, 30 for Python,
 45 for Compose, 15 for presentation and 5 for the final gate.
@@ -336,16 +388,6 @@ with Hugging Face offline mode and an ephemeral loopback port, checks Streamlit'
 health endpoint, prints container logs and removes its isolated containers and
 volumes. It does not start Ollama, download models, exercise a browser session,
 or verify indexing, answers or full-stack integration.
-
-The Compose image bundles the pinned Mermaid renderer. For a direct Streamlit
-run, install and build that asset first:
-
-```powershell
-Set-Location src\repo_rag\mermaid
-npm.cmd ci
-npm.cmd run build
-Set-Location ..\..\..
-```
 
 ## Presentation development
 
