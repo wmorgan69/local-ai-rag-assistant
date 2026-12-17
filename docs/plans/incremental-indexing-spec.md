@@ -4,11 +4,11 @@
 
 ## Goal
 
-Reduce work during an explicit index refresh by reusing chunks for unchanged
-files, while retaining the existing chunk-vector reuse and safe publication of
-a complete replacement index. Measure the benefit before committing to an
-implementation; hashing still requires reading file contents, and scanning or
-writing the complete index may dominate the remaining time.
+The implemented refresh optimization reuses chunks for unchanged files, while
+retaining chunk-vector reuse and safe publication of a complete replacement
+index. Benchmarking its benefit remains pending: hashing still requires reading
+file contents, and scanning or writing the complete index may dominate the
+remaining time.
 
 Today [indexing.py](../../src/repo_core/indexing.py) reuses vectors for
 matching chunk text in a compatible index, but refresh still scans and chunks
@@ -33,7 +33,7 @@ the way to check contents explicitly.
   scan and chunking pass, not a misleading reuse count. Preserve existing
   stale-index and **All repositories** readiness rules.
 
-## Refresh design
+## Implemented refresh behavior
 
 1. Select the current candidate paths using the existing Git listing, ignore
    rules and exclusions. Apply the existing file, path, symlink, size, encoding,
@@ -70,11 +70,10 @@ policy. In particular, cached chunks must not bypass checks whose results or
 redaction depend on other files. The index volume remains trusted local state;
 this feature does not authenticate persisted indexes.
 
-### Proposed refresh flow
+### Refresh flow
 
-The chart describes the proposed process, not an implemented feature. Every
-candidate still passes the current scan policy before any cached chunks are
-reused.
+The chart summarizes the implemented process. Every candidate still passes
+the current scan policy before any cached chunks are reused.
 
 ```mermaid
 flowchart TD
@@ -155,10 +154,11 @@ described below.
 - Verify progress and counts, including first build, no changes, skipped files
   and rename, without revealing sensitive values. Check the summary on desktop
   and mobile layouts.
-- Benchmark the existing and proposed refresh on representative repositories
+- Benchmark the existing full-refresh baseline and incremental refresh on
+  representative repositories
   with no changes and with a small document edit, using the same environment
   and embedding model. Record file and chunk counts, bytes, scan, chunking,
   embedding and index-writing times, total time and memory or storage impact.
   Compare repeated runs and report the method and limitations; do not promise a
-  speedup. If chunk reuse yields no meaningful benefit, reconsider the feature
-  before adding the persistent manifest.
+  speedup. If chunk reuse yields no meaningful benefit, document the result and
+  evaluate whether further optimization is warranted.

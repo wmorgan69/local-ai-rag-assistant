@@ -9,41 +9,44 @@ import { chromium } from 'playwright'
 test('built site loads local assets and initializes slide navigation', async () => {
   const html = await readFile('site/index.html', 'utf8')
   assert.match(html, /Git Repository local AI and RAG Assistant/)
-  assert.match(html, /## 1\. Purpose/)
-  assert.match(html, /Three related but distinct workflows share infrastructure/)
-  assert.match(html, /Three related but distinct workflows share infrastructure:\s+- \*\*RAG \(Streamlit\):\*\*/)
-  assert.match(html, /\n  - \*\*MCP:\*\*/)
-  assert.match(html, /\n  - \*\*VS Code Ollama:\*\*/)
-  assert.match(html, /## 2\. How RAG works/)
-  assert.match(html, /## 3\. Local Docker composition/)
-  assert.match(html, /## 4\. Read-only MCP retrieval/)
-  assert.match(html, /## 5\. Optional VS Code Ollama integration/)
+  assert.match(html, /## Learning RAG through a repository explorer/)
+  assert.match(html, /I built this project to understand RAG by applying it to Git repository\s+exploration\./)
+  assert.match(html, /I'm sharing it as a practical example for others exploring local AI and RAG\./)
+  assert.match(html, /\*\*Example repository:\*\* `light-controller-simulator`/)
+  assert.match(html, /## How RAG works/)
+  assert.match(html, /## Local Docker composition/)
+  assert.match(html, /## Read-only MCP retrieval/)
+  assert.match(html, /## Optional VS Code Ollama integration/)
   assert.doesNotMatch(html, /MCP limits and privacy|Synchronous filesystem, FAISS and embedding calls/)
   assert.ok(
-    html.indexOf('## 2. How RAG works') < html.indexOf('## 4. Read-only MCP retrieval')
-      && html.indexOf('## 4. Read-only MCP retrieval') < html.indexOf('## 5. Optional VS Code Ollama integration'),
+    html.indexOf('## How RAG works') < html.indexOf('## Read-only MCP retrieval')
+      && html.indexOf('## Read-only MCP retrieval') < html.indexOf('## Optional VS Code Ollama integration'),
     'RAG, MCP, and VS Code Ollama flows should be presented in that order',
   )
   assert.ok(
-    html.indexOf('## 6. Configure `.env`') < html.indexOf('## 7. Start the app')
-      && html.indexOf('## 7. Start the app') < html.indexOf('## 8. Streamlit UI: repository readiness')
-      && html.indexOf('## 8. Streamlit UI: repository readiness') < html.indexOf('## 9. Try it')
-      && html.indexOf('## 9. Try it') < html.indexOf('## 10. Limitations and safe use'),
-    'remaining setup and walkthrough slides should use sequential numbering',
+    html.indexOf('## Configure `.env`') < html.indexOf('## Start the app')
+      && html.indexOf('## Start the app') < html.indexOf('## Streamlit UI: repository readiness')
+      && html.indexOf('## Streamlit UI: repository readiness') < html.indexOf('## Try it')
+      && html.indexOf('## Try it') < html.indexOf('## Building with coding agents')
+      && html.indexOf('## Building with coding agents') < html.indexOf('## Limitations and safe use'),
+    'remaining setup and walkthrough slides should stay in the intended order',
   )
-  assert.match(html, /## 8\. Streamlit UI: repository readiness/)
-  assert.match(html, /## 9\. Try it/)
+  assert.match(html, /## Streamlit UI: repository readiness/)
+  assert.match(html, /## Try it/)
+  assert.match(html, /## Building with coding agents/)
+  assert.match(html, /\*\*Guidance:\*\* project plans, UX concepts and technical documentation/)
+  assert.match(html, /\*\*Implementation:\*\* coding agents assist with scoped changes/)
+  assert.match(html, /Human judgment determines which changes are accepted\./)
   assert.doesNotMatch(html, /Streamlit UI: asking a question|Search and repository scope|Querying multiple repositories|Status and timing/)
   assert.doesNotMatch(html, /Actual local capture of the example repository's ready state/)
-  assert.match(html, /## 10\. Limitations and safe use/)
+  assert.match(html, /## Limitations and safe use/)
   assert.match(html, /!\[Streamlit screenshot: Sample repository is marked index ready[\s\S]*?\]\(ui-desktop\.png\)/)
-  assert.match(html, /\[Watch the search-modes demo\]\(videos\/demo\.html\)/)
-  assert.match(html, /## 6\. Configure `\.env`/)
+  assert.match(html, /## Configure `\.env`/)
   assert.match(html, /REPOSITORY_URL=https:\/\/github\.com\/wmorgan69\/light-controller-simulator\.git/)
   assert.match(html, /OLLAMA_MODEL=mimo-v2\.6:9b/)
   assert.match(html, /OLLAMA_MODELS=qwen2\.5-coder,llama3\.1:8b,qwen3\.5:9b-q4_K_M,phi4,qwen3:8b,ministral-3:8b/)
   assert.match(html, /HF_HUB_OFFLINE=0/)
-  assert.match(html, /## 7\. Start the app[\s\S]*?bash deploy\/docker-dev-start\.sh --git --gpu/)
+  assert.match(html, /## Start the app[\s\S]*?bash deploy\/docker-dev-start\.sh --git --gpu/)
   assert.match(html, /\nUse a local `REPOSITORY_PATH` instead of `REPOSITORY_URL` for local mode\./)
   assert.match(html, /&lt;!-- \.element: class="startup-command" --&gt;/)
   assert.match(html, /Sync the managed clone first; see `deploy\/readme-docker\.md`\./)
@@ -66,6 +69,7 @@ test('built site loads local assets and initializes slide navigation', async () 
   const mcpFlowSvg = await readFile('site/mcp-flow.svg', 'utf8')
   assert.match(mcpFlowSvg, /Client may choose to forward text onward\./)
   assert.match(html, /\[Read the mobile-friendly flow summary\]\(mcp-flow\.html\)/)
+  assert.match(html, /A client may send excerpts to a remote model; verify its configuration for local-only use\./)
   assert.match(html, /data-separator-vertical=/)
   assert.doesNotMatch(html, /\r?\n--\r?\n/)
   assert.match(html, /bash deploy\/docker-dev-start\.sh --git --gpu/)
@@ -104,8 +108,7 @@ test('built site loads local assets and initializes slide navigation', async () 
   const mcpFlowPage = await readFile('site/mcp-flow.html', 'utf8')
   assert.match(mcpFlowPage, /repo_core/)
   assert.match(mcpFlowPage, /without partial results/)
-  assert.match(mcpFlowPage, /class="diagram-scroll" role="region" tabindex="0"/)
-  assert.match(mcpFlowPage, /href="mcp-flow\.svg">Open the SVG directly to zoom/)
+  assert.match(mcpFlowPage, /href="mcp-flow\.svg">Open the full-size diagram to zoom/)
   assert.match(mcpFlowPage, /href="index\.html"/)
   assert.doesNotMatch(mcpFlowPage, /(?:src|href)="https?:\/\//)
   assert.deepEqual(await readFile('site/mcp-flow.html'), await readFile('mcp-flow.html'))
@@ -232,6 +235,73 @@ test('video demo page publishes its video and recording scripts at working relat
       workflow,
       new RegExp(`test -s src/presentation/site/videos/${asset.replaceAll('.', '\\.')}`),
     )
+  }
+})
+
+test('slide content fits desktop and mobile viewports and images remain zoomable', async () => {
+  const browser = await chromium.launch({ headless: true })
+  try {
+    for (const [width, height] of [[1366, 768], [934, 768], [320, 700], [390, 844], [1920, 1080]]) {
+      const page = await browser.newPage({ viewport: { width, height } })
+      await page.goto(new URL('../site/index.html', import.meta.url).href)
+      await page.waitForFunction(() => window.Reveal?.isReady() && document.querySelectorAll('.slide-image').length > 0)
+      await page.evaluate(() => window.Reveal.configure({ transition: 'none' }))
+      const count = await page.locator('.reveal .slides > section').count()
+      for (let index = 0; index < count; index += 1) {
+        await page.evaluate(async (slide) => {
+          window.Reveal.slide(slide)
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        }, index)
+        const overflow = await page.evaluate(() => {
+          const slide = document.querySelector('.reveal .slides > section.present')
+          return [...slide.querySelectorAll('h1,h2,h3,p,li,pre,.slide-image')]
+            .filter(element => {
+              const rect = element.getBoundingClientRect()
+              return rect.width > 0 && rect.height > 0
+                && (rect.top < -1 || rect.left < -1 || rect.bottom > innerHeight + 1 || rect.right > innerWidth + 1)
+            })
+            .map(element => element.textContent.trim().slice(0, 80))
+        })
+        assert.deepEqual(overflow, [], `${width}x${height}, slide ${index}: ${overflow.join(', ')}`)
+      }
+      await page.evaluate(() => window.Reveal.slide(8))
+      await page.getByRole('button', { name: /Zoom image: Streamlit screenshot/ }).click()
+      const viewer = page.getByRole('dialog', { name: 'Slide image viewer' })
+      assert.equal(await viewer.isVisible(), true)
+      await viewer.getByRole('button', { name: 'Zoom in' }).click()
+      assert.equal(await viewer.locator('output').textContent(), '150%')
+      await viewer.getByRole('button', { name: 'Close' }).click()
+      await page.close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
+test('MCP flow summary precedes a responsive diagram with a full-size link', async () => {
+  const browser = await chromium.launch({ headless: true })
+  try {
+    for (const width of [320, 1280]) {
+      const page = await browser.newPage({ viewport: { width, height: 800 } })
+      await page.goto(new URL('../site/mcp-flow.html', import.meta.url).href)
+      const layout = await page.evaluate(() => {
+        const summary = document.querySelector('main ol')
+        const image = document.querySelector('figure img')
+        const rect = image.getBoundingClientRect()
+        return {
+          summaryBeforeDiagram: Boolean(summary.compareDocumentPosition(image) & Node.DOCUMENT_POSITION_FOLLOWING),
+          imageLoaded: image.naturalWidth > 0,
+          imageFits: rect.left >= 0 && rect.right <= document.documentElement.clientWidth,
+          pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        }
+      })
+      assert.deepEqual(layout, { summaryBeforeDiagram: true, imageLoaded: true, imageFits: true, pageFits: true })
+      await page.getByRole('link', { name: 'Open the full-size diagram to zoom' }).click()
+      assert.match(page.url(), /mcp-flow\.svg$/)
+      await page.close()
+    }
+  } finally {
+    await browser.close()
   }
 })
 

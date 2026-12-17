@@ -5,7 +5,7 @@ Use a local simulator checkout. Record its commit and whether the working tree h
 | Question | Starting points to inspect | Expected behavior |
 |---|---|---|
 | What is the UI written in? | `docs/ux/README.md`, `package.json` | Identify React, TypeScript, and Material UI, supported by citations. |
-| How does Instrumentation receive telemetry? | `README.md`, `docs/technical/building-instrumentation.md` | Identify MQTT and HTTP snapshot polling where supported by cited text. |
+| How does Instrumentation receive telemetry? | `README.md`, [simulator instrumentation guide](https://github.com/wmorgan69/light-controller-simulator/blob/main/docs/technical/building-instrumentation.md) | Identify MQTT and HTTP snapshot polling where supported by cited text. |
 | How are local Compose services connected? | `README.md`, `deploy/docker/` | Describe the relationships actually present in retrieved configuration. |
 | Where are building roles and access checks implemented? | `README.md`, `src/` | Provide supporting paths and avoid inventing authorization behavior. |
 | How does the simulator control lighting on Mars? | None | Say the evidence is insufficient rather than inventing an integration. |

@@ -2,7 +2,7 @@
 
 **Version:** 1.0  
 **Author:** Wayne  
-**Status:** Historical initial plan. The milestones and acceptance criteria below record the original design, not a current task list. For current behavior and verification, see the [README](../../README.md), [technical documentation](../technical/README.md), [deployment guide](../deployment.md), and [manual evaluation](../evaluation.md). A Compose smoke test indexed a small fixture and queried a smaller local model; full simulator indexing, real-model answer quality, GitHub Actions CI, and Pages deployment remain unverified.
+**Status:** Historical initial plan. The milestones and acceptance criteria below record the original design, not a current task list. For current behavior and verification, see the [README](../../README.md), [technical documentation](../technical/README.md), [deployment guide](../deployment.md), and [manual evaluation](../evaluation.md). The original verification note recorded a Compose smoke test that indexed a small fixture and queried a smaller local model; full simulator indexing and real-model answer quality were unverified at that time. GitHub Actions CI and Pages workflows were added later; consult current workflow runs and deployment status for their present state.
 
 The Streamlit UI also previews complete fenced Mermaid diagrams found in
 retrieved Markdown sources. The original source and citation remain available;
