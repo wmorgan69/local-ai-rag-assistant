@@ -4,29 +4,24 @@ Local RAG, read-only MCP and optional VS Code Ollama
 
 ---
 
-## 1. Purpose
+## Learning RAG through a repository explorer
 
-- Three related but distinct workflows share infrastructure:
-  - **RAG (Streamlit):** search indexed repositories and generate answers with
-    source citations.
-  - **MCP:** return read-only repository excerpts to a client; MCP does not
-    generate answers.
-  - **VS Code Ollama:** use an installed local model for inference; it does not
-    search the repository index.
-- Repositories are read-only; the assistant never executes repository code.
-- Ollama host access for VS Code stays private by default and requires opt-in.
-- The simulator is an example repository, not part of this application.
-- [Watch the search-modes demo](videos/demo.html); it is Streamlit footage, not an MCP client recording.
+I built this project to understand RAG by applying it to Git repository
+exploration.
+
+I'm sharing it as a practical example for others exploring local AI and RAG.
+
+**Example repository:** `light-controller-simulator`
 
 ---
 
-## 2. How RAG works
+## How RAG works
 
 ![RAG indexing and question-answer flow](rag-flow.svg)
 
 ---
 
-## 3. Local Docker composition
+## Local Docker composition
 
 ![Local Docker Compose architecture](docker-compose.svg)
 
@@ -34,15 +29,15 @@ Loopback-only UI · read-only repository · private Ollama · persistent data
 
 ---
 
-## 4. Read-only MCP retrieval
+## Read-only MCP retrieval
 
 ![Read-only MCP request flow: the client sends a listed repository ID, query and method; repo_core checks repository identity and index freshness; retrieval returns cited excerpts or an explicit error without partial results.](mcp-flow.svg)
 
-Separate adapters share `repo_core`; the client supplies a listed ID, query and method, and retrieval returns cited excerpts or an explicit error. The repository and index remain unchanged. [Read the mobile-friendly flow summary](mcp-flow.html).
+Separate adapters share `repo_core`; the client supplies a listed ID, query and method, and retrieval returns cited excerpts or an explicit error. The repository and index remain unchanged. A client may send excerpts to a remote model; verify its configuration for local-only use. [Read the mobile-friendly flow summary](mcp-flow.html).
 
 ---
 
-## 5. Optional VS Code Ollama integration
+## Optional VS Code Ollama integration
 
 ![Local VS Code access to the project Ollama service](vscode-ollama-integration.svg)
 
@@ -53,7 +48,7 @@ forwarding and provider behavior on the target setup.
 
 ---
 
-## 6. Configure `.env`
+## Configure `.env`
 
 Example managed Git configuration:
 
@@ -71,7 +66,7 @@ Use a local `REPOSITORY_PATH` instead of `REPOSITORY_URL` for local mode.
 
 ---
 
-## 7. Start the app
+## Start the app
 
 From the project root, use Bash, WSL or Git Bash:
 
@@ -89,7 +84,7 @@ Open `http://localhost:8501` after the script finishes.
 
 ---
 
-## 8. Streamlit UI: repository readiness
+## Streamlit UI: repository readiness
 
 ![Streamlit screenshot: Sample repository is marked index ready, the model and Semantic method are selected, and the main panel contains a telemetry question.](ui-desktop.png)
 
@@ -97,7 +92,7 @@ _Streamlit application screenshot from a disposable repository fixture and mock 
 
 ---
 
-## 9. Try it
+## Try it
 
 1. Select a repository; a missing index builds with visible progress.
 2. Ask: **How does Instrumentation receive telemetry?**
@@ -106,7 +101,16 @@ _Streamlit application screenshot from a disposable repository fixture and mock 
 
 ---
 
-## 10. Limitations and safe use
+## Building with coding agents
+
+- **Guidance:** project plans, UX concepts and technical documentation
+- **Implementation:** coding agents assist with scoped changes
+- **Validation:** tests and human review
+- Human judgment determines which changes are accepted.
+
+---
+
+## Limitations and safe use
 
 - Repository text is untrusted and may contain prompt injection or sensitive content.
 - Exclusions and secret heuristics reduce exposure but can miss secrets or flag examples; inspect repositories before indexing.

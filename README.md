@@ -4,15 +4,36 @@
 
 ## Purpose
 
-This learning project combines three related but distinct local workflows:
-repository search and grounded answers with retrieval-augmented generation
-(RAG), an optional read-only Model Context Protocol (MCP) interface that gives
-MCP clients indexed excerpts, and an optional local AI provider for VS Code
-chat using the project's Ollama service. MCP clients control answer generation
-and may send excerpts to cloud models. VS Code inference is separate from
-repository retrieval and is not exposed by default. The first RAG example
-repository is
+I built this project to explore local AI and understand how retrieval-augmented
+generation (RAG) works, using a Git repository explorer as a practical example.
+It follows the RAG pipeline from scanning and chunking files through embeddings,
+vector search and answer generation.
+
+It also explores optional read-only Model Context Protocol (MCP) retrieval and
+local Ollama integration with VS Code. These are distinct workflows: MCP
+clients control answer generation and may send excerpts to cloud models, while
+VS Code inference is separate from repository retrieval and is not exposed by
+default. The first RAG example repository is
 [light-controller-simulator](https://github.com/wmorgan69/light-controller-simulator).
+
+I'm sharing it in the hope that others exploring local AI and RAG find it useful.
+
+## Quick start
+
+From the repository root, copy `.env.example` to `.env` and configure
+`REPOSITORY_PATH` for a local Git repository root or a parent of immediate Git
+repository children. Then run the startup helper with Git Bash:
+
+```bash
+bash deploy/docker-dev-start.sh
+```
+
+Open `http://localhost:8501`, or use `http://localhost:<APP_PORT>` when
+`APP_PORT` is configured. Use `--podman` for Podman and `--host-ollama` to opt
+into loopback-only host Ollama access. See
+[container installation](deploy/readme-docker.md) for engine setup and
+[deployment modes](docs/deployment.md) for direct Compose commands and managed
+Git configuration.
 
 ## Repository RAG
 
@@ -37,7 +58,7 @@ and answer generation local.
    MCP clients control answer generation and may send excerpts to cloud models.
 
 See [How RAG works](docs/technical/how-rag-works.md) for the detailed flow and
-limitations. Answers and citations still require human verification.
+limitations.
 
 ![How repository RAG works](docs/diagrams/rag-flow.svg)
 
@@ -110,7 +131,8 @@ The presentation and search modes demo contain no index or model data.
   - [MCP integration](docs/plans/mcp-integration-spec.md) (implemented; validation complete for tested configurations)
   - [MCP HTTP transport](docs/plans/mcp-http-transport-spec.md) (proposed)
   - [VS Code Ollama integration](docs/plans/vscode-ollama-integration-spec.md) (validated on Windows/Podman and with local VS Code chat)
-  - [Recorded demos and MCP showcase runner](docs/videos/demo.html)
+  - [Recorded demo page](docs/videos/demo.html)
+  - [MCP showcase notes](docs/videos/mcp-showcase.md)
   - [Answer-model selection specification](docs/plans/model-selection-spec.md)
   - [Search modes specification](docs/plans/search-modes-spec.md)
 - [UX concept](docs/ux/README.md)
@@ -155,7 +177,8 @@ sync, startup and model setup. For Windows engine installation, see the
 
 ## Operation
 
-Open `http://localhost:8501` after starting the stack.
+Open `http://localhost:8501` after starting the stack, or use
+`http://localhost:<APP_PORT>` when `APP_PORT` is configured.
 
 ### Repositories and indexes
 
@@ -251,7 +274,6 @@ client validation are complete for the tested configurations. See
 
 The UI reports repository-check, retrieval, model-response and total timing.
 Answer cards include repository, path and line citations.
-Citations and retrieved excerpts require human verification.
 
 ### Limits and safety
 
@@ -270,6 +292,14 @@ For model, offline, CPU-tuning and volume details, see
 [deployment modes](docs/deployment.md).
 
 ## Development and validation
+
+### AI-assisted development
+
+This project also explores AI-assisted software development. The [plans](docs/plans/),
+[UX concepts](docs/ux/) and [technical documentation](docs/technical/) give
+coding agents project context. Agents assist with implementation; the developer
+directs the work, reviews proposed changes and uses tests to validate them.
+Human judgment remains responsible for decisions and acceptance.
 
 Use Python 3.11 in a virtual environment and Git:
 

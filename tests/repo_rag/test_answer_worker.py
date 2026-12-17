@@ -853,8 +853,8 @@ def test_iterative_worker_rejects_a_sixth_model_call(monkeypatch):
     worker.start()
     assert worker._done.wait(3)
     _, _, error = worker.outcome()
-    assert str(error) == "Iterative search exceeded its 5-call limit."
-    assert len(calls) == 5
+    assert str(error) == "Iterative search exceeded its 4-call limit."
+    assert len(calls) == 4
 
 
 def test_iterative_model_call_is_limited_by_remaining_budget(monkeypatch):

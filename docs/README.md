@@ -1,6 +1,7 @@
 # Documentation
 
 - [Technical documentation](technical/README.md)
+- [Git workflows and pull request checks](technical/git-workflows.md)
 - [Iterative search implementation](technical/iterative-search.md)
 - [Original project plan](plans/plan.md) (historical)
 - [Incremental index refresh specification](plans/incremental-indexing-spec.md) (implemented; benchmark pending)
@@ -13,7 +14,8 @@
 - [UX design references](ux/README.md)
 - [Presentation source](../src/presentation/slides.md)
 - [Shared diagrams](diagrams/)
-- [Video demo page and MCP showcase notes](videos/demo.html)
+- [Recorded demo page](videos/demo.html)
+- [MCP showcase notes and runner](videos/mcp-showcase.md)
 - [VS Code Ollama recording script and scenarios](videos/vs-ollama/README.md)
 - [UI screenshots](screenshots/)
 - [Manual evaluation](evaluation.md)

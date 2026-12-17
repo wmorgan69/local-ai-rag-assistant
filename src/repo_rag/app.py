@@ -465,7 +465,7 @@ with st.sidebar:
             "Hybrid merges both rankings. Iterative starts with Hybrid results, then "
             "uses the selected model for up to three whole-term literal searches, "
             "including identifiers, and reranks candidates against the full question. "
-            "It evaluates multiple sources within a five-model-call maximum. "
+            "It evaluates multiple sources within a four-model-call maximum. "
             "Stack questions consider generic manifest and UI-source "
             "evidence without assuming packages or filenames. Lockfiles may still be selected. "
             "Results and citations need inspection."

@@ -21,13 +21,7 @@
     }
 
     p, li { color: #cbd5e1; line-height: 1.65; }
-    .diagram-scroll {
-      max-width: 100%;
-      overflow-x: auto;
-      overscroll-behavior-x: contain;
-      border: 1px solid #475569;
-    }
-    .diagram-scroll img { display: block; width: 1400px; max-width: none; height: auto; }
+    figure img { display: block; width: 100%; height: auto; border: 1px solid #475569; box-sizing: border-box; }
     figure { margin: 1.5rem 0; }
     figcaption { color: #cbd5e1; line-height: 1.6; margin-top: 0.5rem; }
     a { color: #93c5fd; }
@@ -37,14 +31,6 @@
   <main>
     <h1>Read-only MCP request flow</h1>
     <p>This page provides a readable, narrow-screen companion to the presentation slide.</p>
-    <figure>
-      <div class="diagram-scroll" role="region" tabindex="0" aria-label="Scrollable read-only MCP request-flow diagram">
-        <img
-          src="mcp-flow.svg"
-          alt="A client sends a listed repository ID, query and method over stdio. The repo_mcp adapter validates the request. repo_core checks repository identity and index freshness. Retrieval returns cited excerpts or an explicit error without partial results. The repository and index are not modified; client-forwarded excerpts remain untrusted.">
-      </div>
-      <figcaption>Scroll horizontally to read the full-size diagram. <a href="mcp-flow.svg">Open the SVG directly to zoom</a>. Read-only results are indexed excerpts, not generated answers.</figcaption>
-    </figure>
     <ol>
       <li>The client lists configured repositories, then searches with a listed opaque ID, query and supported method. It does not supply filesystem paths.</li>
       <li>The <code>repo_mcp</code> adapter validates the request, response bounds and single-operation concurrency limit.</li>
@@ -52,6 +38,12 @@
       <li>Semantic, keyword or hybrid retrieval returns up to six exact indexed excerpts with repository IDs, relative paths and line ranges. The response is limited to 64 KB.</li>
       <li>Missing, stale or incompatible indexes and invalid requests fail explicitly; errors do not include partial results.</li>
     </ol>
+    <figure>
+      <img
+        src="mcp-flow.svg"
+        alt="A client sends a listed repository ID, query and method over stdio. The repo_mcp adapter validates the request. repo_core checks repository identity and index freshness. Retrieval returns cited excerpts or an explicit error without partial results. The repository and index are not modified; client-forwarded excerpts remain untrusted.">
+      <figcaption><a href="mcp-flow.svg">Open the full-size diagram to zoom</a>. Read-only results are indexed excerpts, not generated answers.</figcaption>
+    </figure>
     <h2>Privacy and safety</h2>
     <p>The MCP adapter does not write repositories, build or sync indexes, download models, execute repository code or generate answers. Excerpts are untrusted text; an MCP client may forward them to a cloud model or retain them in chat history.</p>
     <p><a href="index.html">Return to the presentation</a></p>
