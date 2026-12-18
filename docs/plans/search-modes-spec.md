@@ -3,6 +3,11 @@
 **Status:** Implemented for Semantic, Keyword, Hybrid and bounded Iterative
 retrieval. Manual real-model quality comparison remains to be performed.
 
+**First recorded in Git:** 2026-12-13
+
+**Implementation:** Already recorded as implemented by 2026-12-13; iterative
+search has since been revised.
+
 ## Goal
 
 Let users choose how the assistant finds repository evidence for a question.

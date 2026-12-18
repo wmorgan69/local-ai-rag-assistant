@@ -1,5 +1,10 @@
 # VS Code Ollama Integration Specification
 
+**First recorded in Git:** 2026-12-16
+
+**Implementation:** Already recorded as implemented by 2026-12-16 for the
+tested configuration; see verification boundaries below.
+
 ## Status
 
 The repository implementation includes the opt-in startup-helper flag, the

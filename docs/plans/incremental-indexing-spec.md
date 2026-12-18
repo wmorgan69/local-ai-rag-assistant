@@ -2,6 +2,10 @@
 
 **Status:** Implemented; benchmark pending.
 
+**First recorded in Git:** 2026-12-13
+
+**Implementation first recorded:** 2026-12-13
+
 ## Goal
 
 The implemented refresh optimization reuses chunks for unchanged files, while

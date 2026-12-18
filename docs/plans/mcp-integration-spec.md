@@ -5,6 +5,10 @@ for the tested configurations. Other engines, configurations and Compose-based
 client launch remain unverified; see
 [deployment status](../deployment.md#mcp-retrieval).
 
+**First recorded in Git:** 2026-12-13
+
+**Implementation first recorded:** 2026-12-15, first-version read-only tools.
+
 ## Goal
 
 Make the assistant's indexed repository evidence available to VS Code chat

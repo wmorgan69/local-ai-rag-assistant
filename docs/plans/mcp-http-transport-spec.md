@@ -4,6 +4,10 @@
 uses client-launched stdio. This document does not authorize exposing an HTTP
 endpoint or imply that an HTTP deployment is available.
 
+**First recorded in Git:** 2026-12-15
+
+**Implementation:** Not implemented.
+
 ## Goal and scope
 
 Explain and design an optional, independently running MCP service for clients
