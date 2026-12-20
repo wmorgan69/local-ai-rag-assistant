@@ -3,7 +3,8 @@
 This page describes shared product-level UX goals and visual proposals. Each UI
 can realize them using its native patterns; UI-specific layouts, implementation
 status and intentional differences belong in that UI's guide, such as
-[Streamlit UX](streamlit/README.md).
+[Streamlit UX](frontends/streamlit/README.md) and the proposed
+[.NET Avalonia desktop UX](frontends/dotnet-avalonia/README.md).
 
 ## Shared visual proposals
 

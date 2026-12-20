@@ -4,9 +4,10 @@ Streamlit remains the presentation frontend. It connects to the private local
 HTTP API with server-side credentials; it does not open browser-to-API
 connections or execute repository RAG workflows itself.
 
-The [shared UX goals and visual proposals](../README.md) are product-level
+The [shared UX goals and visual proposals](../../README.md) are product-level
 references, not pixel-perfect requirements. This page documents Streamlit's
-concrete presentation and implemented behavior.
+concrete presentation and implemented behavior. For cross-frontend comparison,
+see the [Streamlit behavior baseline](../../../plans/frontends/streamlit-behavior-baseline.md).
 
 ## Implemented experience
 
@@ -45,12 +46,12 @@ Results across repositories are merged globally by normalized similarity using
 the shared embedding model. Managed clone updates are explicit commands, never
 automatic background fetches; stop the app before syncing. The app includes an
 installed-model selector, readiness status, explicit load and recheck actions
-as described in [deployment configuration](../../deployment.md).
+as described in [deployment configuration](../../../deployment.md).
 
 The app presents initial setup, model unavailable, index missing, indexing
 progress, stale index, no results and operational errors. The shared concept
 images do not show verified status, source content or answers. Configuration
-and available controls follow the [project plan](../../plans/plan.md).
+and available controls follow the [project plan](../../../plans/plan.md).
 
 While a selected repository's first index is building, the main area shows the
 current phase and its reported progress instead of the question form. When

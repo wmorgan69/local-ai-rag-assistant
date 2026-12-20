@@ -154,7 +154,7 @@ make API job state durable.
   See [shared core architecture](repo_rag.md) and the
   [MCP adapter guide](repo_mcp.md).
 - The browser does not call this API directly; Streamlit is the authenticated
-  server-to-server client. See the [Streamlit adapter guide](ui/streamlit.md).
+  server-to-server client. See the [Streamlit adapter guide](frontends/streamlit.md).
 
 ## Verification status and limitations
 

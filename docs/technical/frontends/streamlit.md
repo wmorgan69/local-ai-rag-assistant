@@ -1,4 +1,4 @@
-# Streamlit UI and API client
+# Streamlit frontend and API client
 
 The Streamlit presentation adapter lives in
 [`apps/streamlit/src/rag_ui`](../../../apps/streamlit/src/rag_ui/). It keeps
@@ -12,7 +12,7 @@ For the implemented HTTP contract, lifecycle, security boundaries and
 verification limits, see the [API guide](../api.md). This page records the
 adapter and rendering responsibilities; it does not repeat the UX concepts in
 the [UX reference](../../ux/README.md) or
-[Streamlit UX notes](../../ux/streamlit/README.md).
+[Streamlit UX notes](../../ux/frontends/streamlit/README.md).
 
 ## Configuration and request path
 
@@ -77,7 +77,7 @@ that an answer is relevant or correct; users should inspect the cited source.
 
 - [Current implementation architecture](../repo_rag.md)
 - [HTTP API contract and limits](../api.md)
-- [Streamlit UX concepts](../../ux/streamlit/README.md)
+- [Streamlit UX concepts](../../ux/frontends/streamlit/README.md)
 - [Streamlit app and client tests](../../../tests/apps/streamlit/)
 - [UI/API separation proposal and verification status](../../plans/ui-api-separation-spec.md)
 

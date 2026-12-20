@@ -487,6 +487,10 @@ submissions in those cases.
 
 ## Documentation and UX organization
 
+The instructions below are historical. The Streamlit UX guide has since moved
+to [frontend UX](../ux/frontends/streamlit/README.md), shared concepts remain
+separate, and a proposed desktop UX is now documented.
+
 As part of implementation:
 
 - Update the [technical documentation](../technical/README.md), including the
