@@ -166,8 +166,10 @@ if it contains data, it does not recursively change ownership or permissions.
 Both cases must pass a read-only permission inspection under UID/GID 1000,
 including existing files and directories. Failure or an inspection timeout
 blocks startup and requires an explicit operator-controlled migration or a
-fresh volume. The initializer needs SETUID/SETGID only to drop identity for
-this inspection; the API/app capabilities remain dropped.
+fresh volume. The initializer receives only CHOWN, DAC_OVERRIDE, FOWNER,
+SETUID and SETGID: FOWNER permits setting private modes on mounted credential
+directories, while SETUID/SETGID drops identity for the data inspection. The
+API/app capabilities remain dropped.
 The initializer generates the token and verifier inside separate persistent
 credential volumes, owned by UID/GID 1000 with private directory and file
 permissions. The API and Streamlit mount their respective volumes read-only.

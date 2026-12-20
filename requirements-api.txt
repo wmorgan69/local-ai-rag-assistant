@@ -1,4 +1,4 @@
 -r requirements-core.txt
-fastapi==0.128.0
+fastapi==0.168.3
 requests==2.34.2
 uvicorn==0.40.0

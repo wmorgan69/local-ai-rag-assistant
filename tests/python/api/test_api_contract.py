@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
-from rag_repo.api.lifecycle import JobManager
+from rag_repo.api.lifecycle import RESULT_RETENTION_SECONDS, JobManager
 from rag_repo.api.server import create_app
 
 os.environ.setdefault(
@@ -1114,7 +1114,7 @@ def test_answer_result_expires_with_explicit_410():
     )
     job_id = answer.json()["id"]
     record = jobs._jobs[job_id]
-    record.completed_at = 0.0
+    record.completed_at = time.monotonic() - RESULT_RETENTION_SECONDS - 1
     record.state = "success"
     record.result = {"answer": "Answer"}
     response = client.get(f"/v1/jobs/{job_id}", headers=headers)

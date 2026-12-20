@@ -1,7 +1,12 @@
 import time
 
 import pytest
-from rag_repo.api.lifecycle import JobManager, LifecycleError, SessionManager
+from rag_repo.api.lifecycle import (
+    RESULT_RETENTION_SECONDS,
+    JobManager,
+    LifecycleError,
+    SessionManager,
+)
 
 
 def test_idempotency_reuse_and_conflict():
@@ -128,7 +133,7 @@ def test_completed_answer_slot_and_expiration_cleanup():
     jobs.complete(job_id, state="success", result={"answer": "ok"})
     record = jobs.get(job_id)
     assert record.state == "success"
-    jobs._jobs[job_id].completed_at = 0.0
+    jobs._jobs[job_id].completed_at = time.monotonic() - RESULT_RETENTION_SECONDS - 1
     jobs.expire()
     try:
         jobs.get(job_id)

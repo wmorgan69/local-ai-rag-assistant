@@ -54,6 +54,7 @@ def test_native_fresh_and_existing_volume_security(tmp_path):
             "--cap-drop=ALL",
             "--cap-add=CHOWN",
             "--cap-add=DAC_OVERRIDE",
+            "--cap-add=FOWNER",
             "--cap-add=SETUID",
             "--cap-add=SETGID",
             *mounts,

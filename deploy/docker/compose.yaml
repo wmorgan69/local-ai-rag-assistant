@@ -9,7 +9,7 @@ services:
     user: "0:0"
     read_only: true
     cap_drop: ["ALL"]
-    cap_add: ["CHOWN", "DAC_OVERRIDE", "SETUID", "SETGID"]
+    cap_add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"]
     security_opt: ["no-new-privileges:true"]
     network_mode: none
     entrypoint: ["python", "-m", "rag_repo.api.volume_init"]
