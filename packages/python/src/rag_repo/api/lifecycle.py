@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
+import hmac
 from copy import deepcopy
 from dataclasses import dataclass, field
-from secrets import token_urlsafe
+from secrets import token_bytes, token_urlsafe
 from threading import Lock
 from time import monotonic
 from typing import Any, Callable
-
-from rag_repo.api.auth import token_verifier
 
 MAX_SESSIONS = 128
 SESSION_TIMEOUT_SECONDS = 30 * 60
@@ -21,6 +20,12 @@ MAX_RETAINED_RESULTS = 100
 RESULT_RETENTION_SECONDS = 15 * 60
 MAX_IDEMPOTENCY_KEYS = 1_000
 IDEMPOTENCY_RETENTION_SECONDS = 24 * 60 * 60
+_CLIENT_ID_KEY = token_bytes(32)
+
+
+def client_identifier(token: str) -> str:
+    """Derive a process-local identifier without retaining the bearer token."""
+    return hmac.digest(_CLIENT_ID_KEY, token.encode("utf-8"), "sha256").hex()
 
 
 class LifecycleError(Exception):
@@ -92,7 +97,7 @@ class SessionManager:
             record = SessionRecord(
                 id=session_id,
                 credential=credential,
-                client_token_hash=token_verifier(client_token),
+                client_token_hash=client_identifier(client_token),
                 last_activity=now,
             )
             self._sessions[session_id] = record
@@ -112,7 +117,7 @@ class SessionManager:
             if (
                 not record.credential
                 or not credential
-                or token_verifier(client_token) != record.client_token_hash
+                or client_identifier(client_token) != record.client_token_hash
                 or credential != record.credential
             ):
                 raise LifecycleError(
@@ -204,7 +209,7 @@ class JobManager:
                 "A bounded Idempotency-Key header is required.",
             )
         request_json = canonical_request(request)
-        client_hash = token_verifier(client_token)
+        client_hash = client_identifier(client_token)
         key = f"{client_hash}:{session_id}:{operation}:{idempotency_key}"
         now = monotonic()
         with self._lock:

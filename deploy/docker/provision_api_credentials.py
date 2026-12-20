@@ -13,6 +13,7 @@ from pathlib import Path
 from rag_repo.api.auth import (
     ensure_private_directory,
     generate_token,
+    is_valid_verifier,
     read_private_text,
     reject_reparse_points,
     secure_private_file,
@@ -33,11 +34,15 @@ def read_verifier_document(path: Path) -> list[str]:
     if not isinstance(document, dict) or not isinstance(document.get("verifiers"), list):
         raise PermissionError("API credential configuration is invalid.")
     verifiers = document["verifiers"]
-    if any(
-        not isinstance(verifier, str) or re.fullmatch(r"[0-9a-f]{64}", verifier) is None
-        for verifier in verifiers
-    ):
-        raise PermissionError("API credential configuration is invalid.")
+    for verifier in verifiers:
+        if not is_valid_verifier(verifier):
+            if isinstance(verifier, str) and re.fullmatch(r"[0-9a-f]{64}", verifier):
+                raise PermissionError(
+                    "Legacy SHA-256 API credentials are unsupported; back up existing files and "
+                    "use --replace with a new empty --output-dir to reprovision without "
+                    "overwriting them."
+                )
+            raise PermissionError("API credential configuration is invalid.")
     return list(dict.fromkeys(verifiers))
 
 
@@ -171,9 +176,11 @@ def _provision(args: argparse.Namespace, root: Path) -> int:
             if name.casefold() == "streamlit" and name != "streamlit":
                 raise PermissionError("API client registry uses a reserved client name.")
             if isinstance(entry, str):
-                if not re.fullmatch(r"[0-9a-f]{64}", entry):
-                    raise PermissionError("Legacy API client verifier is invalid.")
-                continue
+                raise PermissionError(
+                    "Legacy SHA-256 API client credentials are unsupported; back up existing "
+                    "files and use --replace with a new empty --output-dir to reprovision "
+                    "without overwriting them."
+                )
             if not isinstance(entry, dict):
                 raise PermissionError("API client registry entry is invalid.")
             token_relative = entry.get("token_file")
@@ -181,8 +188,14 @@ def _provision(args: argparse.Namespace, root: Path) -> int:
             if (
                 not isinstance(token_relative, str)
                 or not isinstance(verifier, str)
-                or not re.fullmatch(r"[0-9a-f]{64}", verifier)
+                or not is_valid_verifier(verifier)
             ):
+                if isinstance(verifier, str) and re.fullmatch(r"[0-9a-f]{64}", verifier):
+                    raise PermissionError(
+                        "Legacy SHA-256 API client credentials are unsupported; back up existing "
+                        "files and use --replace with a new empty --output-dir to reprovision "
+                        "without overwriting them."
+                    )
                 raise PermissionError("API client registry entry is invalid.")
             expected = "streamlit_api_token" if name == "streamlit" else f"clients/{name}.token"
             if token_relative != expected:
@@ -208,15 +221,21 @@ def _provision(args: argparse.Namespace, root: Path) -> int:
             )
         verifiers = read_verifier_document(verifier_path)
         token = generate_token()
+        new_verifier = token_verifier(token)
         client_dir = root / "clients"
         ensure_private_directory(client_dir)
         token_path = client_dir / f"{name}.token"
+        reject_reparse_points(token_path)
+        if token_path.exists():
+            raise PermissionError(
+                "Client token file already exists without a registry entry; recover explicitly."
+            )
         write_restricted_token_file(token_path, token)
-        new_verifiers = list(dict.fromkeys([*verifiers, token_verifier(token)]))
+        new_verifiers = list(dict.fromkeys([*verifiers, new_verifier]))
         new_registry = dict(registry)
         new_registry[name] = {
             "token_file": str(token_path.relative_to(root)).replace("\\", "/"),
-            "verifier": token_verifier(token),
+            "verifier": new_verifier,
         }
         try:
             # Register first: a crash before verifier replacement leaves no usable token.
@@ -250,29 +269,6 @@ def _provision(args: argparse.Namespace, root: Path) -> int:
         if name not in registry:
             raise PermissionError("The named API client is not registered.")
         entry = registry[name]
-        if isinstance(entry, str):
-            verifiers = read_verifier_document(verifier_path)
-            new_verifiers = [item for item in verifiers if item != entry]
-            new_registry = dict(registry)
-            new_registry.pop(name)
-            try:
-                write_private_text(
-                    verifier_path,
-                    json.dumps({"verifiers": list(dict.fromkeys(new_verifiers))}, sort_keys=True),
-                    prefix=".api_tokens.",
-                )
-                write_registry(registry_path, new_registry)
-            except Exception:
-                write_private_text(
-                    verifier_path,
-                    json.dumps({"verifiers": verifiers}, sort_keys=True),
-                    prefix=".api_tokens.",
-                )
-                write_registry(registry_path, registry)
-                raise
-            print(f"Revoked legacy API credential for {name}.")
-            print("Restart the API to apply the verifier removal.")
-            return 0
         if not isinstance(entry, dict):
             raise PermissionError("API client registry entry is invalid.")
         token_relative = entry.get("token_file")
@@ -281,7 +277,7 @@ def _provision(args: argparse.Namespace, root: Path) -> int:
             not isinstance(token_relative, str)
             or token_relative != f"clients/{name}.token"
             or not isinstance(verifier, str)
-            or len(verifier) != 64
+            or not is_valid_verifier(verifier)
         ):
             raise PermissionError("API client registry entry is unsafe.")
         token_path = root / token_relative
@@ -312,7 +308,9 @@ def _provision(args: argparse.Namespace, root: Path) -> int:
             "API credentials already exist; use --replace to generate a new pair."
         )
 
+    read_verifier_document(verifier_path)
     streamlit_token = generate_token()
+    streamlit_verifier = token_verifier(streamlit_token)
     write_restricted_token_file(streamlit_path, streamlit_token)
     named_registry = {name: entry for name, entry in registry.items() if name != "streamlit"}
     verifiers = []
@@ -321,7 +319,7 @@ def _provision(args: argparse.Namespace, root: Path) -> int:
             verifiers.append(entry)
         elif isinstance(entry, dict) and isinstance(entry.get("verifier"), str):
             verifiers.append(entry["verifier"])
-    verifiers.append(token_verifier(streamlit_token))
+    verifiers.append(streamlit_verifier)
     verifiers = list(dict.fromkeys(verifiers))
     write_private_text(
         verifier_path,
@@ -331,7 +329,7 @@ def _provision(args: argparse.Namespace, root: Path) -> int:
     registry = dict(named_registry)
     registry["streamlit"] = {
         "token_file": "streamlit_api_token",
-        "verifier": token_verifier(streamlit_token),
+        "verifier": streamlit_verifier,
     }
     write_registry(registry_path, registry)
     print(

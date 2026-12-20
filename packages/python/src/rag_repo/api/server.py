@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
-from threading import Event, Lock, Thread, Timer
+from threading import BoundedSemaphore, Event, Lock, Thread, Timer
 from time import monotonic, perf_counter
 from typing import Any
 
@@ -17,11 +18,12 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from rag_repo.api.answer_worker import AnswerWorkerBusyError
-from rag_repo.api.auth import load_client_verifiers, strict_json_loads, token_verifier
+from rag_repo.api.auth import load_client_verifiers, strict_json_loads, token_verifier, verify_token
 from rag_repo.api.lifecycle import (
     JobManager,
     LifecycleError,
     SessionManager,
+    client_identifier,
 )
 from rag_repo.api.services import (
     MODEL_LOAD_TIMEOUT_SECONDS,
@@ -38,6 +40,38 @@ MAX_REQUEST_BYTES = 64 * 1024
 MAX_RESULT_BYTES = 1024 * 1024
 ANSWER_STARTUP_CLEANUP_SECONDS = 120.0
 LOGGER = logging.getLogger(__name__)
+
+
+class ClientAuthenticator:
+    """Verify credentials with a bounded process-local cache and work limit."""
+
+    def __init__(self, verifiers: set[str]) -> None:
+        self._verifiers = frozenset(verifiers)
+        self._cache: OrderedDict[str, None] = OrderedDict()
+        self._lock = Lock()
+        self._slots = BoundedSemaphore(4)
+
+    def authorize(self, token: str) -> bool:
+        if not token or len(token) > 512:
+            return False
+        key = client_identifier(token)
+        with self._lock:
+            if key in self._cache:
+                self._cache.move_to_end(key)
+                return True
+        if not self._slots.acquire(blocking=False):
+            raise LifecycleError(429, "authentication_busy", "Authentication is busy. Retry.")
+        try:
+            if not any(verify_token(token, verifier) for verifier in self._verifiers):
+                return False
+            with self._lock:
+                self._cache[key] = None
+                self._cache.move_to_end(key)
+                if len(self._cache) > 128:
+                    self._cache.popitem(last=False)
+            return True
+        finally:
+            self._slots.release()
 
 
 def api_error_message(error: Exception, fallback: str) -> str:
@@ -98,12 +132,11 @@ def _bearer_token(request: Request) -> str:
 def _session_dependency(
     request: Request,
     sessions: SessionManager,
-    client_hashes: set[str],
+    authenticator: ClientAuthenticator,
     jobs: JobManager | None = None,
 ):
     token = _bearer_token(request)
-    client_hash = token_verifier(token)
-    if not token or client_hash not in client_hashes:
+    if not authenticator.authorize(token):
         raise LifecycleError(401, "invalid_client_token", "Invalid or missing client token.")
     session_id = request.headers.get("x-session-id")
     credential = request.headers.get("x-session-credential")
@@ -164,20 +197,22 @@ def create_app(
     app.state.jobs = jobs or JobManager()
 
     if client_tokens is not None:
-        app.state.client_hashes = {token_verifier(token) for token in client_tokens}
+        client_verifiers = {token_verifier(token) for token in client_tokens}
         app.state.credential_error = None
     else:
         try:
-            app.state.client_hashes = load_client_verifiers(
+            client_verifiers = load_client_verifiers(
                 os.environ.get("RAG_API_TOKENS_FILE"),
                 os.environ.get("RAG_API_CLIENT_TOKENS"),
             )
             app.state.credential_error = (
-                "API credential configuration is missing." if not app.state.client_hashes else None
+                "API credential configuration is missing." if not client_verifiers else None
             )
         except (OSError, json.JSONDecodeError, PermissionError, ValueError) as exc:
-            app.state.client_hashes = set()
+            LOGGER.exception("API credential configuration could not be loaded.")
+            client_verifiers = set()
             app.state.credential_error = str(exc)
+    app.state.authenticator = ClientAuthenticator(client_verifiers)
 
     @app.exception_handler(LifecycleError)
     async def lifecycle_handler(_request: Request, exc: LifecycleError):
@@ -336,13 +371,13 @@ def create_app(
         return _session_dependency(
             request,
             app.state.sessions,
-            app.state.client_hashes,
+            app.state.authenticator,
             app.state.jobs,
         )
 
     def require_client(request: Request) -> str:
         token = _bearer_token(request)
-        if not token or token_verifier(token) not in app.state.client_hashes:
+        if not app.state.authenticator.authorize(token):
             raise LifecycleError(401, "invalid_client_token", "Invalid or missing client token.")
         return token
 
@@ -389,7 +424,7 @@ def create_app(
         return response
 
     def client_hash(token: str) -> str:
-        return token_verifier(token)
+        return client_identifier(token)
 
     def fail_job_start(job_id: str, code: str, message: str) -> JSONResponse:
         app.state.jobs.complete(
@@ -417,7 +452,7 @@ def create_app(
         app.state.jobs.set_progress(job_id, progress)
 
     @app.post("/v1/sessions", status_code=201)
-    async def create_session(request: Request):
+    def create_session(request: Request):
         token = require_client(request)
         expired = app.state.sessions.expire()
         if expired:

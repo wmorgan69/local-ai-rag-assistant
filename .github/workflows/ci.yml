@@ -105,7 +105,6 @@ jobs:
         timeout-minutes: 5
         shell: bash
         env:
-          APP_PORT: "0"
           HF_HUB_OFFLINE: "1"
         run: |
           set -euo pipefail
@@ -118,6 +117,8 @@ jobs:
             exit "$status"
           }
           trap cleanup EXIT
+          export APP_PORT
+          APP_PORT=$(python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
           "${compose[@]}" up --no-build --detach ollama api app
           "${compose[@]}" exec -T api python -c \
             "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=5).read()"
@@ -125,8 +126,8 @@ jobs:
           address=$(docker inspect --format \
             '{{range (index .NetworkSettings.Ports "8501/tcp")}}{{.HostIp}}:{{.HostPort}}{{end}}' \
             "$container")
-          if [[ ! "$address" =~ ^127\.0\.0\.1:[0-9]+$ ]]; then
-            echo "::error::Expected a loopback-only application port, got: $address"
+          if [[ ! "$address" =~ ^127\.0\.0\.1:[0-9]+$ || "$address" != "127.0.0.1:$APP_PORT" ]]; then
+            echo "::error::Expected application port 127.0.0.1:$APP_PORT, got: $address"
             exit 1
           fi
           health=$(curl --fail --silent --show-error --retry 30 --retry-delay 1 \

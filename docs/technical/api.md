@@ -46,7 +46,11 @@ Provisioned tokens are generated from 256 random bits. If configuring
 equivalent entropy, not passwords or human-chosen strings; the direct setting
 requires the URL-safe format produced by `secrets.token_urlsafe(32)` but cannot
 verify randomness. Existing direct tokens in other formats must be replaced.
-Verifiers are stored as SHA-256 hashes.
+Verifiers use PBKDF2-HMAC-SHA256 with a separate random salt per token.
+Legacy SHA-256 verifier files are rejected and must be re-provisioned; see
+the [deployment guide](../deployment.md#api-credential-provisioning).
+Successful authentications are cached in memory using a process-local keyed
+identifier. Verification concurrency is bounded; a busy verifier returns 429.
 
 The API rejects unapproved `Host` values and, when an `Origin` header is
 present, origins not listed in `RAG_API_ALLOWED_ORIGINS`. These checks do not

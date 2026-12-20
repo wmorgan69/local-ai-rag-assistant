@@ -3,12 +3,15 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import rag_repo.api.auth as auth
 from rag_repo.api.auth import (
     generate_token,
+    is_valid_verifier,
     load_client_verifiers,
     load_restricted_token_file,
     token_verifier,
     validate_private_file,
+    verify_token,
     write_restricted_token_file,
     write_verifier_file,
 )
@@ -16,10 +19,74 @@ from rag_repo.api.auth import (
 
 def test_direct_client_verifiers_accept_generated_tokens():
     first, second = generate_token(), generate_token()
-    assert load_client_verifiers(None, f"{first}, {second}") == {
-        token_verifier(first),
-        token_verifier(second),
-    }
+    verifiers = load_client_verifiers(None, f"{first}, {second}")
+    assert len(verifiers) == 2
+    assert all(
+        verify_token(first, verifier) or verify_token(second, verifier) for verifier in verifiers
+    )
+
+
+def test_direct_tokens_are_deduplicated_before_salted_verifiers_are_generated(
+    monkeypatch,
+):
+    token = generate_token()
+    generated = []
+    original = auth.token_verifier
+
+    def track_generation(value):
+        generated.append(value)
+        return original(value)
+
+    monkeypatch.setattr(auth, "token_verifier", track_generation)
+
+    verifiers = load_client_verifiers(None, f"{token},{token}")
+
+    assert generated == [token]
+    assert len(verifiers) == 1
+
+
+def test_existing_verifier_is_preserved_when_loading_direct_tokens(tmp_path: Path):
+    config = tmp_path / "api_tokens.json"
+    write_verifier_file(config, ["existing-client-token"])
+    existing_verifier = load_client_verifiers(str(config)).pop()
+    direct_token = generate_token()
+
+    verifiers = load_client_verifiers(str(config), direct_token)
+
+    assert existing_verifier in verifiers
+    assert any(verify_token(direct_token, verifier) for verifier in verifiers)
+
+
+def test_token_verifier_uses_random_salt_and_verifies_tokens():
+    token = generate_token()
+    first, second = token_verifier(token), token_verifier(token)
+
+    assert first != second
+    assert is_valid_verifier(first)
+    assert verify_token(token, first)
+    assert not verify_token("different-token", first)
+
+
+def test_token_verifier_rejects_tampered_and_malformed_values():
+    verifier = token_verifier("known-token")
+    tampered = verifier[:-1] + ("0" if verifier[-1] != "0" else "1")
+
+    assert not verify_token("known-token", tampered)
+    assert not is_valid_verifier("a" * 64)
+    assert not verify_token("known-token", "a" * 64)
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        "PBKDF2_SHA256$600000$" + "a" * 32 + "$" + "b" * 64,
+        "pbkdf2_sha256$599999$" + "a" * 32 + "$" + "b" * 64,
+        "pbkdf2_sha256$600000$" + "a" * 31 + "$" + "b" * 64,
+        "pbkdf2_sha256$600000$" + "a" * 32 + "$" + "b" * 63,
+    ],
+)
+def test_verifier_format_is_strict(invalid):
+    assert not is_valid_verifier(invalid)
 
 
 @pytest.mark.parametrize("invalid", ["short", "a" * 42, "a" * 43, "!" * 43])
@@ -95,6 +162,15 @@ def test_client_verifier_rejects_non_hex_value(tmp_path: Path):
         encoding="ascii",
     )
     with pytest.raises(PermissionError, match="invalid"):
+        load_client_verifiers(str(config))
+
+
+def test_client_verifier_rejects_legacy_hash_with_reprovision_guidance(tmp_path: Path):
+    config = tmp_path / "api_tokens.json"
+    write_verifier_file(config, [])
+    config.write_text('{"verifiers":["' + ("a" * 64) + '"]}', encoding="ascii")
+
+    with pytest.raises(PermissionError, match="(?i)legacy.*reprovision"):
         load_client_verifiers(str(config))
 
 

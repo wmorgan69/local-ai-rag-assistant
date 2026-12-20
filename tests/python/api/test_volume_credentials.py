@@ -4,7 +4,7 @@ import stat
 
 import pytest
 from rag_repo.api import volume_init
-from rag_repo.api.auth import token_verifier
+from rag_repo.api.auth import token_verifier, verify_token
 
 
 @pytest.fixture
@@ -33,9 +33,9 @@ def test_fresh_credentials_are_independent_and_preserved(volumes, monkeypatch):
     token_path = app / "streamlit_api_token"
     token = token_path.read_text(encoding="ascii").strip()
     assert token == "synthetic-generated-token-" * 2
-    assert json.loads(verifier_path.read_text(encoding="ascii")) == {
-        "verifiers": [token_verifier(token)]
-    }
+    verifiers = json.loads(verifier_path.read_text(encoding="ascii"))["verifiers"]
+    assert len(verifiers) == 1
+    assert verify_token(token, verifiers[0])
     before = [(p.read_bytes(), p.stat().st_mtime_ns) for p in (verifier_path, token_path)]
     monkeypatch.setattr(volume_init, "generate_token", lambda: pytest.fail("unexpected rotation"))
     assert not initialize(volumes)
@@ -71,6 +71,22 @@ def test_invalid_verifier_fails_without_overwriting(volumes, content):
     assert token.read_bytes() == before
 
 
+def test_legacy_verifier_fails_with_reprovision_guidance_without_overwriting(volumes):
+    initialize(volumes)
+    api, app = volumes
+    verifier = api / "api_tokens.json"
+    token = app / "streamlit_api_token"
+    content = json.dumps({"verifiers": ["a" * 64]})
+    verifier.write_text(content, encoding="ascii")
+    before_token = token.read_bytes()
+
+    with pytest.raises(PermissionError, match="(?i)legacy.*reprovision"):
+        initialize(volumes)
+
+    assert verifier.read_text(encoding="ascii") == content
+    assert token.read_bytes() == before_token
+
+
 def test_mismatched_token_fails_without_overwriting(volumes):
     initialize(volumes)
     api, app = volumes
@@ -88,7 +104,8 @@ def test_additional_independent_verifier_is_preserved(volumes):
     api, _ = volumes
     verifier_path = api / "api_tokens.json"
     document = json.loads(verifier_path.read_text(encoding="ascii"))
-    document["verifiers"].append(token_verifier("different-client-token"))
+    additional_verifier = token_verifier("different-client-token")
+    document["verifiers"].append(additional_verifier)
     verifier_path.write_text(json.dumps(document), encoding="ascii")
     before = verifier_path.read_bytes()
     assert not initialize(volumes)

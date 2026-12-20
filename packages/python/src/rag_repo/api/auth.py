@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes
+import hmac
 import json
 import os
 import re
@@ -11,9 +12,13 @@ import stat
 import subprocess
 import tempfile
 from functools import lru_cache
-from hashlib import sha256
+from hashlib import pbkdf2_hmac
 from pathlib import Path
-from secrets import token_urlsafe
+from secrets import token_bytes, token_urlsafe
+
+_VERIFIER_ITERATIONS = 600_000
+_VERIFIER_PATTERN = re.compile(r"pbkdf2_sha256\$600000\$[0-9a-f]{32}\$[0-9a-f]{64}")
+_LEGACY_VERIFIER_PATTERN = re.compile(r"[0-9a-f]{64}")
 
 
 def generate_token() -> str:
@@ -21,8 +26,26 @@ def generate_token() -> str:
 
 
 def token_verifier(token: str) -> str:
-    """Hash a bearer token; secure verifier storage requires a high-entropy token."""
-    return sha256(token.encode("utf-8")).hexdigest()
+    """Create a versioned, per-token salted PBKDF2-HMAC-SHA256 verifier."""
+    salt = token_bytes(16)
+    digest = pbkdf2_hmac("sha256", token.encode("utf-8"), salt, _VERIFIER_ITERATIONS).hex()
+    return f"pbkdf2_sha256${_VERIFIER_ITERATIONS}${salt.hex()}${digest}"
+
+
+def is_valid_verifier(verifier: str) -> bool:
+    """Return whether a stored verifier uses the supported exact format."""
+    return isinstance(verifier, str) and _VERIFIER_PATTERN.fullmatch(verifier) is not None
+
+
+def verify_token(token: str, verifier: str) -> bool:
+    """Verify a token using a constant-time comparison of derived digests."""
+    if not isinstance(token, str) or not is_valid_verifier(verifier):
+        return False
+    _, _, salt_hex, expected_digest = verifier.split("$")
+    actual_digest = pbkdf2_hmac(
+        "sha256", token.encode("utf-8"), bytes.fromhex(salt_hex), _VERIFIER_ITERATIONS
+    ).hex()
+    return hmac.compare_digest(actual_digest, expected_digest)
 
 
 def _reject_duplicate_keys(pairs):
@@ -693,12 +716,14 @@ def write_verifier_file(path: Path, tokens: list[str]) -> None:
 def load_client_verifiers(path: str | None, direct: str | None = None) -> set[str]:
     verifiers: set[str] = set()
     if direct:
+        direct_tokens = set()
         for token in (item.strip() for item in direct.split(",")):
             if token:
                 # The final Base64 character has two zero padding bits for 32-byte tokens.
                 if re.fullmatch(r"[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]", token) is None:
                     raise PermissionError("API credential configuration is invalid.")
-                verifiers.add(token_verifier(token))
+                direct_tokens.add(token)
+        verifiers.update(token_verifier(token) for token in direct_tokens)
     if path:
         config_path = Path(path)
         validate_private_file(config_path)
@@ -711,7 +736,13 @@ def load_client_verifiers(path: str | None, direct: str | None = None) -> set[st
             raise PermissionError("API credential configuration is invalid.")
         values = document["verifiers"]
         for value in values:
-            if not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None:
+            if not is_valid_verifier(value):
+                if isinstance(value, str) and _LEGACY_VERIFIER_PATTERN.fullmatch(value):
+                    raise PermissionError(
+                        "Legacy SHA-256 API credentials are unsupported; back up the existing "
+                        "credential file and explicitly reprovision credentials in fresh storage "
+                        "before restarting the API."
+                    )
                 raise PermissionError("API credential configuration is invalid.")
             verifiers.add(value)
     return verifiers

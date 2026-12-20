@@ -13,9 +13,11 @@ from pathlib import Path
 
 from rag_repo.api.auth import (
     generate_token,
+    is_valid_verifier,
     reject_reparse_points,
     strict_json_loads,
     token_verifier,
+    verify_token,
 )
 
 
@@ -246,17 +248,23 @@ def initialize_credentials(api_dir: Path, app_dir: Path, uid: int = 1000, gid: i
         document = strict_json_loads(verifier_text)
     except (ValueError, RecursionError) as exc:
         raise PermissionError("Credential verifier document is invalid.") from exc
-    if (
-        not isinstance(document, dict)
-        or set(document) != {"verifiers"}
-        or not isinstance(document["verifiers"], list)
-        or not document["verifiers"]
-        or any(
-            not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None
-            for value in document["verifiers"]
-        )
-        or re.fullmatch(r"[A-Za-z0-9_-]{32,}", token) is None
-        or token_verifier(token) not in document["verifiers"]
+    if not isinstance(document, dict) or set(document) != {"verifiers"}:
+        raise PermissionError("Credential pair is invalid or inconsistent; recover explicitly.")
+    verifiers = document["verifiers"]
+    if not isinstance(verifiers, list) or not verifiers:
+        raise PermissionError("Credential pair is invalid or inconsistent; recover explicitly.")
+    if any(not is_valid_verifier(value) for value in verifiers):
+        if any(
+            isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) for value in verifiers
+        ):
+            raise PermissionError(
+                "Legacy SHA-256 credentials are unsupported; back up the existing credential "
+                "files, explicitly reprovision into fresh volumes, and switch services after "
+                "validation. Existing volumes are unchanged."
+            )
+        raise PermissionError("Credential pair is invalid or inconsistent; recover explicitly.")
+    if re.fullmatch(r"[A-Za-z0-9_-]{32,}", token) is None or not any(
+        verify_token(token, verifier) for verifier in verifiers
     ):
         raise PermissionError("Credential pair is invalid or inconsistent; recover explicitly.")
     return False

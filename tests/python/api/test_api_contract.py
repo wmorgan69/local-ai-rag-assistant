@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from rag_repo.api.auth import generate_token, write_verifier_file
 from rag_repo.api.lifecycle import RESULT_RETENTION_SECONDS, JobManager
-from rag_repo.api.server import create_app
+from rag_repo.api.server import ClientAuthenticator, create_app
 
 os.environ.setdefault(
     "RAG_API_ALLOWED_HOSTS",
@@ -163,6 +163,54 @@ class FakeAnswerWorker:
         )
 
 
+def test_authenticator_caches_only_successful_verifications(monkeypatch):
+    attempts = []
+
+    def verify(token, verifier):
+        attempts.append((token, verifier))
+        return token == "valid"
+
+    monkeypatch.setattr("rag_repo.api.server.verify_token", verify)
+    auth = ClientAuthenticator({"verifier"})
+    assert auth.authorize("valid")
+    assert auth.authorize("valid")
+    assert not auth.authorize("invalid")
+    assert not auth.authorize("invalid")
+    assert attempts == [
+        ("valid", "verifier"),
+        ("invalid", "verifier"),
+        ("invalid", "verifier"),
+    ]
+
+
+def test_authenticator_limits_concurrent_expensive_verification(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from rag_repo.api.lifecycle import LifecycleError
+
+    entered = Barrier(5)
+    release = Event()
+
+    def verify(_token, _verifier):
+        entered.wait(timeout=5)
+        assert release.wait(timeout=5)
+        return False
+
+    monkeypatch.setattr("rag_repo.api.server.verify_token", verify)
+    auth = ClientAuthenticator({"verifier"})
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures = [executor.submit(auth.authorize, f"invalid-{index}") for index in range(4)]
+        try:
+            entered.wait(timeout=5)
+            with pytest.raises(LifecycleError) as error:
+                auth.authorize("another-invalid")
+            assert error.value.status == 429
+        finally:
+            release.set()
+        assert all(not future.result(timeout=5) for future in futures)
+
+
 def test_session_requires_bearer_token():
     app = create_app(FakeService(), client_tokens={"test-token"})
     client = TestClient(app)
@@ -206,6 +254,19 @@ def test_file_backed_client_token_authenticates(tmp_path, monkeypatch):
     assert response.status_code == 201
 
 
+def test_legacy_client_verifiers_fail_closed_with_recovery_in_logs(tmp_path, monkeypatch, caplog):
+    credential_file = tmp_path / "api_tokens.json"
+    write_verifier_file(credential_file, [])
+    credential_file.write_text('{"verifiers":["' + "a" * 64 + '"]}', encoding="ascii")
+    monkeypatch.setenv("RAG_API_TOKENS_FILE", str(credential_file))
+    monkeypatch.delenv("RAG_API_CLIENT_TOKENS", raising=False)
+    client = TestClient(create_app(FakeService()))
+
+    assert client.get("/v1/health").status_code == 503
+    assert "Legacy SHA-256" in caplog.text
+    assert "reprovision" in caplog.text
+
+
 def test_session_and_repository_contract():
     app = create_app(FakeService(), client_tokens={"test-token"})
     client = TestClient(app)
@@ -225,6 +286,20 @@ def test_session_and_repository_contract():
     repositories = client.get("/v1/repositories", headers=session_headers)
     assert repositories.status_code == 200
     assert repositories.json()["repositories"][0]["id"] == "repository-one"
+
+
+def test_authenticated_client_cannot_reuse_another_clients_session():
+    client = TestClient(create_app(FakeService(), client_tokens={"client-one", "client-two"}))
+    created = client.post("/v1/sessions", headers={"Authorization": "Bearer client-one"})
+    assert created.status_code == 201
+    headers = {
+        "Authorization": "Bearer client-one",
+        "X-Session-ID": created.json()["session_id"],
+        "X-Session-Credential": created.json()["session_credential"],
+    }
+    assert client.get("/v1/repositories", headers=headers).status_code == 200
+    headers["Authorization"] = "Bearer client-two"
+    assert client.get("/v1/repositories", headers=headers).status_code == 403
 
 
 @pytest.mark.parametrize("error_type", [OSError, ValueError])

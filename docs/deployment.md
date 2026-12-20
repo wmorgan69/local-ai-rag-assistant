@@ -28,6 +28,14 @@ images run as UID/GID 1000. These controls do not protect credentials from
 administrators or a compromised host. Windows Docker/Podman deployment has
 not yet been verified with the new provisioning path.
 
+The credential format uses salted PBKDF2-HMAC-SHA256 verifiers. Existing
+SHA-256-only verifier files are incompatible and fail closed without modifying
+them. Create fresh credentials rather than reusing those files. For Compose,
+follow the explicit credential-volume reset below; for direct/local use, choose
+a new restricted output directory such as `.secrets/v2` and update both the
+API verifier and Streamlit token paths. Re-create any named clients and
+distribute their new tokens. Existing sessions and jobs do not survive restart.
+
 ### Fail-closed initializer boundary
 
 The retained host-source validation refuses source credentials unless their containing mount is
@@ -96,6 +104,16 @@ For direct/local use (not Compose), first run:
 ```bash
 PYTHONPATH=packages/python/src python deploy/docker/provision_api_credentials.py --replace
 ```
+
+For an existing legacy credential directory, provision into a fresh
+subdirectory instead:
+
+```bash
+PYTHONPATH=packages/python/src python deploy/docker/provision_api_credentials.py --replace --output-dir .secrets/v2
+```
+
+In that case use `.secrets/v2/api_tokens.json` for `RAG_API_TOKENS_FILE` and
+`.secrets/v2/streamlit_api_token` for `RAG_API_TOKEN_FILE`.
 
 The host provisioner replaces the Streamlit credential pair and also provides
 named-client add, list and revoke operations for local future clients.
