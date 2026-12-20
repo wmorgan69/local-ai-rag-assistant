@@ -6,6 +6,6 @@
     "build": "node copy-asset.mjs"
   },
   "dependencies": {
-    "mermaid": "12.4.1"
+    "mermaid": "13.0.0"
   }
 }
