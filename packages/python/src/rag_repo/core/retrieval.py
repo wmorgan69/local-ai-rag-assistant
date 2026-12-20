@@ -260,9 +260,17 @@ class _PlanningEvidence:
 class IterativeLimitError(ValueError):
     """Iterative retrieval exceeded its bounded input or matching work."""
 
+    def __init__(self, public_message: str) -> None:
+        self.public_message = public_message
+        super().__init__(public_message)
+
 
 class IterativeDeadlineError(TimeoutError):
     """Iterative retrieval exceeded its cooperative deadline."""
+
+    def __init__(self, public_message: str) -> None:
+        self.public_message = public_message
+        super().__init__(public_message)
 
 
 class IterativeSearchBudget:

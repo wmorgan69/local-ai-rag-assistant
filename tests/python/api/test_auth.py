@@ -4,12 +4,28 @@ from pathlib import Path
 
 import pytest
 from rag_repo.api.auth import (
+    generate_token,
     load_client_verifiers,
     load_restricted_token_file,
+    token_verifier,
     validate_private_file,
     write_restricted_token_file,
     write_verifier_file,
 )
+
+
+def test_direct_client_verifiers_accept_generated_tokens():
+    first, second = generate_token(), generate_token()
+    assert load_client_verifiers(None, f"{first}, {second}") == {
+        token_verifier(first),
+        token_verifier(second),
+    }
+
+
+@pytest.mark.parametrize("invalid", ["short", "a" * 42, "a" * 43, "!" * 43])
+def test_direct_client_verifiers_reject_invalid_token_format(invalid):
+    with pytest.raises(PermissionError, match="API credential configuration is invalid"):
+        load_client_verifiers(None, f"{generate_token()},{invalid}")
 
 
 def test_restricted_token_writer_rejects_final_symlink(tmp_path: Path):

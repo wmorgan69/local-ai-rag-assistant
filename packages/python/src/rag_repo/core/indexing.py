@@ -53,6 +53,14 @@ class IncompatibleIndexError(ValueError):
     """An existing index cannot be reused under the current configuration."""
 
 
+class IndexBuildInputError(ValueError):
+    """The selected repository contents cannot produce a supported index."""
+
+    def __init__(self, public_message: str) -> None:
+        self.public_message = public_message
+        super().__init__(public_message)
+
+
 def _strict_json_loads(text: str):
     def reject_duplicate_keys(pairs):
         result = {}
@@ -297,7 +305,7 @@ def build_index(
                 start_indexes = list(range(len(chunks), len(chunks) + len(reusable)))
                 chunks.extend(reusable)
                 if len(chunks) > MAX_CHUNKS:
-                    raise ValueError(
+                    raise IndexBuildInputError(
                         f"Repository exceeds {MAX_CHUNKS} chunks; reduce indexed data."
                     )
                 unchanged_files += 1
@@ -313,7 +321,7 @@ def build_index(
                 )
                 chunks.extend(split_chunks)
                 if len(chunks) > MAX_CHUNKS:
-                    raise ValueError(
+                    raise IndexBuildInputError(
                         f"Repository exceeds {MAX_CHUNKS} chunks; reduce indexed data."
                     )
                 modified_or_added_files += 1
@@ -332,7 +340,9 @@ def build_index(
             split_chunks = split_file(source)
             chunks.extend(split_chunks)
             if len(chunks) > MAX_CHUNKS:
-                raise ValueError(f"Repository exceeds {MAX_CHUNKS} chunks; reduce indexed data.")
+                raise IndexBuildInputError(
+                    f"Repository exceeds {MAX_CHUNKS} chunks; reduce indexed data."
+                )
             if split_chunks:
                 manifest_entries[source.path] = {
                     "content_hash": _source_hash(source),
@@ -340,9 +350,9 @@ def build_index(
                 }
                 modified_or_added_files += 1
     if len(chunks) > MAX_CHUNKS:
-        raise ValueError(f"Repository exceeds {MAX_CHUNKS} chunks; reduce indexed data.")
+        raise IndexBuildInputError(f"Repository exceeds {MAX_CHUNKS} chunks; reduce indexed data.")
     if not chunks:
-        raise ValueError("No indexable text found in the repository.")
+        raise IndexBuildInputError("No indexable text found in the repository.")
     removed_or_ineligible_files = 0
     if manifest is not None:
         current_paths = {source.path for source in scan.files}

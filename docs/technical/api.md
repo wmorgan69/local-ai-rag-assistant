@@ -41,6 +41,13 @@ operations. Sessions are held in memory and expire after 30 minutes without
 activity. Jobs are owned by the creating session and are not discoverable from
 another session.
 
+Provisioned tokens are generated from 256 random bits. If configuring
+`RAG_API_CLIENT_TOKENS` directly, use independently generated tokens of
+equivalent entropy, not passwords or human-chosen strings; the direct setting
+requires the URL-safe format produced by `secrets.token_urlsafe(32)` but cannot
+verify randomness. Existing direct tokens in other formats must be replaced.
+Verifiers are stored as SHA-256 hashes.
+
 The API rejects unapproved `Host` values and, when an `Origin` header is
 present, origins not listed in `RAG_API_ALLOWED_ORIGINS`. These checks do not
 replace authentication or transport protection. JSON request bodies are
@@ -92,7 +99,10 @@ input returns `409 idempotency_conflict`.
 Errors use an object shaped like
 `{"error":{"code":"...","message":"..."}}`. Validation and capacity errors
 are explicit; common statuses include `401`, `403`, `404`, `409`, `410`,
-`413`, `422` and `429`.
+`413`, `422`, `429` and `503`. A repository-configuration failure returns
+`503 repository_unavailable`. Unexpected job failures use a generic
+client-facing message; API service logs may contain diagnostic details and
+should be protected accordingly.
 
 ## Session, job and retention lifecycle
 

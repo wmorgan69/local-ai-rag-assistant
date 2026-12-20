@@ -39,6 +39,15 @@ _answer_slots = BoundedSemaphore(MAX_CONCURRENT_ANSWERS)
 LOGGER = logging.getLogger(__name__)
 
 
+class AnswerWorkerBusyError(RuntimeError):
+    """Raised when all answer workers are occupied."""
+
+    public_message = "The assistant is busy. Wait for another answer to finish."
+
+    def __init__(self) -> None:
+        super().__init__(self.public_message)
+
+
 @dataclass
 class AnswerWorker:
     """Run one answer; cancellation and results never cross session boundaries."""
@@ -83,7 +92,7 @@ class AnswerWorker:
                 if self._started:
                     raise RuntimeError("An answer worker can only be started once.")
                 if not _answer_slots.acquire(blocking=False):
-                    raise RuntimeError("The assistant is busy. Wait for another answer to finish.")
+                    raise AnswerWorkerBusyError()
                 admitted = True
                 self._started = True
                 self._start_token = token

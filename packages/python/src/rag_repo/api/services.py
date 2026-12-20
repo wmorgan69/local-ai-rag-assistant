@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import unicodedata
@@ -36,9 +37,19 @@ from rag_repo.core.retrieval import MAX_QUESTION_CHARS
 from rag_repo.core.scanner import SCAN_POLICY_VERSION, index_is_current, scan_repository
 from rag_repo.core.services import load_repository_snapshot, repository_scope
 
+LOGGER = logging.getLogger(__name__)
+
 
 class APIServiceError(ValueError):
     """Safe actionable UI-independent service failure."""
+
+    def __init__(self, message: str) -> None:
+        self.public_message = message
+        super().__init__(message)
+
+
+class RepositoryConfigurationError(APIServiceError):
+    """Repository configuration could not be loaded."""
 
 
 class IndexBuildCancelled(RuntimeError):
@@ -187,7 +198,8 @@ class RAGServices:
                 configured_label=self.repository_label,
             )
         except (OSError, ValueError) as exc:
-            raise APIServiceError(f"Repository configuration unavailable: {exc}") from exc
+            LOGGER.exception("Repository discovery failed.")
+            raise RepositoryConfigurationError("Repository configuration unavailable.") from exc
         return repositories, legacy, labels
 
     def published_generations(self) -> dict[str, str | None]:
@@ -477,7 +489,8 @@ class RAGServices:
             if response_holder[0] is not None:
                 response_holder[0].close()
         if isinstance(data, dict) and "error" in data:
-            raise APIServiceError(f"Ollama model load failed: {data['error']}")
+            LOGGER.error("Ollama returned a model-load error.")
+            raise APIServiceError("Ollama model load failed.")
         if (
             not isinstance(data, dict)
             or data.get("done") is not True

@@ -121,7 +121,10 @@ jobs:
           "${compose[@]}" up --no-build --detach ollama api app
           "${compose[@]}" exec -T api python -c \
             "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=5).read()"
-          address=$("${compose[@]}" port app 8501)
+          container=$("${compose[@]}" ps -q app)
+          address=$(docker inspect --format \
+            '{{range (index .NetworkSettings.Ports "8501/tcp")}}{{.HostIp}}:{{.HostPort}}{{end}}' \
+            "$container")
           if [[ ! "$address" =~ ^127\.0\.0\.1:[0-9]+$ ]]; then
             echo "::error::Expected a loopback-only application port, got: $address"
             exit 1

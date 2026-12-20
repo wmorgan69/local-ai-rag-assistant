@@ -628,3 +628,34 @@ def test_model_load_rejects_malformed_json(monkeypatch, content):
     monkeypatch.setattr(service, "validate_model_for_load", lambda _model: None)
     with pytest.raises(ValueError, match="Invalid Ollama model-load response"):
         service.load_model("model")
+
+
+def test_model_load_does_not_expose_upstream_error(monkeypatch):
+    class Raw:
+        closed = False
+
+        def read(self, _size):
+            return b'{"error":"sensitive internal path"}'
+
+    class Response:
+        def __init__(self):
+            self.raw = Raw()
+
+        def raise_for_status(self):
+            return None
+
+        def close(self):
+            self.raw.closed = True
+
+    monkeypatch.setattr("rag_repo.api.services.requests.post", lambda *args, **kwargs: Response())
+    service = RAGServices(
+        repository_root=Path("."),
+        index_dir=Path("."),
+        embedding_model="embedding",
+        ollama_url="http://ollama",
+        ollama_model="model",
+    )
+    monkeypatch.setattr(service, "validate_model_for_load", lambda _model: None)
+    with pytest.raises(ValueError) as error:
+        service.load_model("model")
+    assert str(error.value) == "Ollama model load failed."

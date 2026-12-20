@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -15,7 +16,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from rag_repo.api.auth import load_client_verifiers, strict_json_loads
+from rag_repo.api.answer_worker import AnswerWorkerBusyError
+from rag_repo.api.auth import load_client_verifiers, strict_json_loads, token_verifier
 from rag_repo.api.lifecycle import (
     JobManager,
     LifecycleError,
@@ -27,12 +29,30 @@ from rag_repo.api.services import (
     IndexBuildCancelled,
     ModelLoadTimeout,
     RAGServices,
+    RepositoryConfigurationError,
 )
 from rag_repo.core import indexing as indexing_module
+from rag_repo.core.retrieval import IterativeDeadlineError, IterativeLimitError
 
 MAX_REQUEST_BYTES = 64 * 1024
 MAX_RESULT_BYTES = 1024 * 1024
 ANSWER_STARTUP_CLEANUP_SECONDS = 120.0
+LOGGER = logging.getLogger(__name__)
+
+
+def api_error_message(error: Exception, fallback: str) -> str:
+    if isinstance(
+        error,
+        (
+            APIServiceError,
+            AnswerWorkerBusyError,
+            IterativeDeadlineError,
+            IterativeLimitError,
+            indexing_module.IndexBuildInputError,
+        ),
+    ):
+        return error.public_message
+    return fallback
 
 
 class AnswerRequest(BaseModel):
@@ -82,9 +102,7 @@ def _session_dependency(
     jobs: JobManager | None = None,
 ):
     token = _bearer_token(request)
-    from hashlib import sha256
-
-    client_hash = sha256(token.encode("utf-8")).hexdigest()
+    client_hash = token_verifier(token)
     if not token or client_hash not in client_hashes:
         raise LifecycleError(401, "invalid_client_token", "Invalid or missing client token.")
     session_id = request.headers.get("x-session-id")
@@ -109,6 +127,8 @@ def create_app(
     sessions: SessionManager | None = None,
     jobs: JobManager | None = None,
 ) -> FastAPI:
+    """Create the API; client_tokens is an unvalidated test-only injection."""
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         stopped = Event()
@@ -144,8 +164,6 @@ def create_app(
     app.state.jobs = jobs or JobManager()
 
     if client_tokens is not None:
-        from rag_repo.api.auth import token_verifier
-
         app.state.client_hashes = {token_verifier(token) for token in client_tokens}
         app.state.credential_error = None
     else:
@@ -167,8 +185,10 @@ def create_app(
 
     @app.exception_handler(APIServiceError)
     async def service_handler(_request: Request, exc: APIServiceError):
+        if isinstance(exc, RepositoryConfigurationError):
+            return error_response(503, "repository_unavailable", exc.public_message)
         code = "invalid_input"
-        message = str(exc)
+        message = exc.public_message
         if "unknown" in message.lower() or "inaccessible repository" in message.lower():
             code = "unknown_repository"
         elif "not available" in message or "not synced" in message:
@@ -322,9 +342,7 @@ def create_app(
 
     def require_client(request: Request) -> str:
         token = _bearer_token(request)
-        from hashlib import sha256
-
-        if not token or sha256(token.encode("utf-8")).hexdigest() not in app.state.client_hashes:
+        if not token or token_verifier(token) not in app.state.client_hashes:
             raise LifecycleError(401, "invalid_client_token", "Invalid or missing client token.")
         return token
 
@@ -371,9 +389,7 @@ def create_app(
         return response
 
     def client_hash(token: str) -> str:
-        from hashlib import sha256
-
-        return sha256(token.encode("utf-8")).hexdigest()
+        return token_verifier(token)
 
     def fail_job_start(job_id: str, code: str, message: str) -> JSONResponse:
         app.state.jobs.complete(
@@ -557,11 +573,12 @@ def create_app(
                         state="failure",
                         error={
                             "code": "model_timeout",
-                            "message": str(exc)[:1_000],
+                            "message": exc.public_message,
                         },
                         allow_failure_after_cancellation=deadline_expired.is_set(),
                     )
             except Exception as exc:
+                LOGGER.exception("Model load failed.")
                 with deadline_lock:
                     timed_out = deadline_expired.is_set()
                     app.state.jobs.complete(
@@ -572,7 +589,7 @@ def create_app(
                             "message": (
                                 "Model load exceeded its 120-second deadline."
                                 if timed_out
-                                else str(exc)[:1_000]
+                                else api_error_message(exc, "Model load failed.")
                             ),
                         },
                         allow_failure_after_cancellation=timed_out,
@@ -620,6 +637,7 @@ def create_app(
             if hasattr(app.state.service, "repository_by_id"):
                 app.state.service.repository_by_id(repository_id)
         except Exception as exc:
+            LOGGER.exception("Index job preflight failed.")
             code = (
                 "unknown_repository"
                 if "unknown" in str(exc).lower() or "inaccessible" in str(exc).lower()
@@ -630,7 +648,14 @@ def create_app(
                 state="failure",
                 error={
                     "code": code,
-                    "message": str(exc)[:1_000],
+                    "message": api_error_message(
+                        exc,
+                        (
+                            "The repository is unknown or inaccessible."
+                            if code == "unknown_repository"
+                            else "Index build failed."
+                        ),
+                    ),
                 },
             )
             job = app.state.jobs.get(job_id)
@@ -773,6 +798,7 @@ def create_app(
                         },
                     )
             except Exception as exc:
+                LOGGER.exception("Index build failed.")
                 app.state.jobs.complete(
                     job_id,
                     state="failure",
@@ -785,7 +811,7 @@ def create_app(
                         "message": (
                             "Index build exceeded its one-hour deadline."
                             if deadline_expired.is_set()
-                            else str(exc)[:1_000]
+                            else api_error_message(exc, "Index build failed.")
                         ),
                     },
                     allow_failure_after_cancellation=deadline_expired.is_set(),
@@ -860,6 +886,7 @@ def create_app(
             app.state.jobs.set_progress(job_id, job.progress)
             prepared.worker.start()
         except Exception as exc:
+            LOGGER.exception("Answer startup failed.")
             worker = prepared_ref.worker if prepared_ref is not None else None
             done = getattr(worker, "_done", None)
             if (
@@ -870,7 +897,7 @@ def create_app(
             ):
                 worker.cancel()
                 job_record = app.state.jobs._jobs[job_id]
-                message = str(exc)[:1_000]
+                message = api_error_message(exc, "Answer startup failed.")
                 job_record.state = "cancelling"
                 job_record.progress = {
                     "phase": "Stopping after answer startup failed",
@@ -924,7 +951,7 @@ def create_app(
                 state="failure",
                 error={
                     "code": code,
-                    "message": str(exc)[:1_000],
+                    "message": api_error_message(exc, "Answer request failed."),
                 },
             )
             job = app.state.jobs.get(job_id)
@@ -947,12 +974,13 @@ def create_app(
                 )
                 return
             if error is not None:
+                LOGGER.error("Answer execution failed: %s", type(error).__name__)
                 app.state.jobs.complete(
                     job_id,
                     state="failure",
                     error={
                         "code": "answer_failed",
-                        "message": str(error)[:1_000],
+                        "message": api_error_message(error, "Answer request failed."),
                     },
                 )
                 return
@@ -986,12 +1014,13 @@ def create_app(
                         app.state.service.verify_pinned_generations(prepared_ref)
                     app.state.jobs.complete(job_id, state="success", result=result)
             except Exception as exc:
+                LOGGER.exception("Answer result processing failed.")
                 app.state.jobs.complete(
                     job_id,
                     state="failure",
                     error={
                         "code": "answer_failed",
-                        "message": str(exc)[:1_000],
+                        "message": api_error_message(exc, "Answer request failed."),
                     },
                 )
 

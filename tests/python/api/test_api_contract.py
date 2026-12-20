@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from rag_repo.api.auth import generate_token, write_verifier_file
 from rag_repo.api.lifecycle import RESULT_RETENTION_SECONDS, JobManager
 from rag_repo.api.server import create_app
 
@@ -14,7 +15,7 @@ os.environ.setdefault(
     "RAG_API_ALLOWED_HOSTS",
     "api,localhost,127.0.0.1,testclient,testserver",
 )
-from rag_repo.api.services import ModelLoadTimeout
+from rag_repo.api.services import APIServiceError, ModelLoadTimeout, RAGServices
 
 
 class FakeService:
@@ -171,6 +172,40 @@ def test_session_requires_bearer_token():
     assert unauthorized.json()["error"]["code"] == "invalid_client_token"
 
 
+def test_invalid_direct_client_token_fails_closed(monkeypatch):
+    monkeypatch.delenv("RAG_API_TOKENS_FILE", raising=False)
+    monkeypatch.setenv("RAG_API_CLIENT_TOKENS", "weak-token")
+    client = TestClient(create_app(FakeService()))
+
+    assert client.get("/v1/health").status_code == 503
+    response = client.post("/v1/sessions", headers={"Authorization": "Bearer weak-token"})
+    assert response.status_code == 401
+
+
+def test_generated_direct_client_token_authenticates(monkeypatch):
+    token = generate_token()
+    monkeypatch.delenv("RAG_API_TOKENS_FILE", raising=False)
+    monkeypatch.setenv("RAG_API_CLIENT_TOKENS", token)
+    client = TestClient(create_app(FakeService()))
+
+    assert client.get("/v1/health").status_code == 200
+    response = client.post("/v1/sessions", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 201
+
+
+def test_file_backed_client_token_authenticates(tmp_path, monkeypatch):
+    token = generate_token()
+    credential_file = tmp_path / "api_tokens.json"
+    write_verifier_file(credential_file, [token])
+    monkeypatch.setenv("RAG_API_TOKENS_FILE", str(credential_file))
+    monkeypatch.delenv("RAG_API_CLIENT_TOKENS", raising=False)
+    client = TestClient(create_app(FakeService()))
+
+    assert client.get("/v1/health").status_code == 200
+    response = client.post("/v1/sessions", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 201
+
+
 def test_session_and_repository_contract():
     app = create_app(FakeService(), client_tokens={"test-token"})
     client = TestClient(app)
@@ -190,6 +225,29 @@ def test_session_and_repository_contract():
     repositories = client.get("/v1/repositories", headers=session_headers)
     assert repositories.status_code == 200
     assert repositories.json()["repositories"][0]["id"] == "repository-one"
+
+
+@pytest.mark.parametrize("error_type", [OSError, ValueError])
+def test_repository_discovery_redacts_internal_error(tmp_path, monkeypatch, caplog, error_type):
+    def fail_discovery(*_args, **_kwargs):
+        raise error_type("sensitive internal path")
+
+    monkeypatch.setattr("rag_repo.api.services.repository_scope", fail_discovery)
+    service = RAGServices(
+        repository_root=tmp_path,
+        index_dir=tmp_path / "index",
+        embedding_model="embedding",
+        ollama_url="http://ollama",
+        ollama_model="model",
+    )
+    client = TestClient(create_app(service, client_tokens={"test-token"}))
+    response = client.get("/v1/repositories", headers=_authorized_headers(client))
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "repository_unavailable"
+    assert response.json()["error"]["message"] == "Repository configuration unavailable."
+    assert "sensitive internal path" not in response.text
+    assert "sensitive internal path" in caplog.text
 
 
 def test_job_requires_session_credential():
@@ -513,6 +571,32 @@ def test_unknown_answer_releases_job_slot():
     assert retry.status_code == 202
 
 
+def test_answer_startup_exception_details_are_not_exposed():
+    class FailingService(FakeService):
+        def prepare_answer(self, **_payload):
+            raise RuntimeError("sensitive internal exception detail")
+
+    app = create_app(FailingService(), client_tokens={"test-token"})
+    client = TestClient(app)
+    headers = _authorized_headers(client)
+    response = client.post(
+        "/v1/answer-jobs",
+        headers={**headers, "Idempotency-Key": "answer-startup-error"},
+        json={
+            "question": "How does this work?",
+            "repository_scope": "repository-one",
+            "model": "qwen2.5-coder:latest",
+            "method": "Semantic",
+        },
+    )
+    job = client.get(f"/v1/jobs/{response.json()['id']}", headers=headers)
+
+    assert response.status_code == 202
+    assert job.status_code == 200
+    assert job.json()["error"]["message"] == "Answer request failed."
+    assert "sensitive internal exception detail" not in job.text
+
+
 def test_answer_completion_does_not_depend_on_a_separate_observer_thread(monkeypatch):
     monkeypatch.setattr(
         "rag_repo.api.server.Thread",
@@ -612,6 +696,7 @@ def test_partial_answer_start_cleanup_is_bounded_and_releases_capacity(
         },
     )
     assert response.status_code == 202
+    assert response.json()["progress"]["startup_error"] == "Answer startup failed."
     job_id = response.json()["id"]
     assert worker.cancelled
 
@@ -743,7 +828,7 @@ def test_answer_route_rechecks_generation_under_short_publish_lock():
         def verify_pinned_generations(self, prepared):
             self.checked_with_lock = indexing.INDEX_PUBLISH_LOCK._is_owned()
             if self.current_generation != dict(prepared.generations)["repository-one"]:
-                raise ValueError("The repository index changed.")
+                raise APIServiceError("The repository index changed.")
 
     service = RacingService()
     app = create_app(service, client_tokens={"test-token"})
@@ -763,7 +848,7 @@ def test_answer_route_rechecks_generation_under_short_publish_lock():
     assert response.status_code == 202
     status = client.get(f"/v1/jobs/{response.json()['id']}", headers=headers)
     assert status.json()["state"] == "failure"
-    assert "repository index changed" in status.json()["error"]["message"].lower()
+    assert status.json()["error"]["message"] == "The repository index changed."
     assert service.verified_without_lock
     assert service.serialized_without_lock
     assert service.checked_with_lock

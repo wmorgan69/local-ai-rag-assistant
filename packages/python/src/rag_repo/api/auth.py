@@ -21,6 +21,7 @@ def generate_token() -> str:
 
 
 def token_verifier(token: str) -> str:
+    """Hash a bearer token; secure verifier storage requires a high-entropy token."""
     return sha256(token.encode("utf-8")).hexdigest()
 
 
@@ -694,6 +695,9 @@ def load_client_verifiers(path: str | None, direct: str | None = None) -> set[st
     if direct:
         for token in (item.strip() for item in direct.split(",")):
             if token:
+                # The final Base64 character has two zero padding bits for 32-byte tokens.
+                if re.fullmatch(r"[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]", token) is None:
+                    raise PermissionError("API credential configuration is invalid.")
                 verifiers.add(token_verifier(token))
     if path:
         config_path = Path(path)

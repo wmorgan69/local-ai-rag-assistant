@@ -603,7 +603,7 @@ def test_failed_auto_build_waits_for_explicit_retry(
     monkeypatch.setattr("rag_repo.core.indexing.create_embeddings", fail_build)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     assert any("Index build failed" in item.value for item in app.error)
-    assert any("embedding service unavailable" in item.value for item in app.main.error)
+    assert any("Index build failed." in item.value for item in app.main.error)
     app.run()
     assert sum("Index build failed" in item.value for item in app.main.error) == 1
     assert sum("Index build failed" in item.value for item in app.sidebar.error) == 1
@@ -930,7 +930,7 @@ def test_iterative_reports_structured_response_truncation(
     ask(app)
 
     assert not app.exception
-    assert any("truncated at the output token limit" in item.value for item in app.text)
+    assert any("Answer request failed." in item.value for item in app.text)
 
 
 def test_iterative_displays_ambiguous_source_as_code(
@@ -1397,11 +1397,8 @@ def test_model_failure_shows_error_and_elapsed_timings(
     button(app, "Ask").click().run()
 
     assert not app.exception
-    if failure == "ollama":
-        assert any("![untrusted](https://example.invalid/leak)" in item.value for item in app.text)
-        assert not any("example.invalid" in item.value for item in app.markdown)
-    else:
-        assert any("model failed" in item.value for item in app.text)
+    assert any("Answer request failed." in item.value for item in app.text)
+    assert not any("example.invalid" in item.value for item in app.markdown)
     assert any("Total:" in item.value and "Model response:" in item.value for item in app.caption)
 
 
@@ -1429,7 +1426,7 @@ def test_early_failure_shows_skipped_timing_phases(
     button(app, "Ask").click().run()
 
     assert not app.exception
-    assert any("phase failed" in item.value for item in app.text)
+    assert any("Answer request failed." in item.value for item in app.text)
     timing_text = "\n".join(item.value for item in app.caption)
     assert "Model response: not run" in timing_text
     assert "Repository check:" in timing_text and "Total:" in timing_text
@@ -1740,7 +1737,7 @@ def test_stopped_retry_does_not_display_previous_failure(
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     selectbox(app, "Search method").select("Iterative").run()
     ask(app)
-    assert app.session_state["last_search_failure"] == "Previous planning failure"
+    assert app.session_state["last_search_failure"] == "Answer request failed."
     assert "last_failed_iterative_details" in app.session_state
     assert any("Request failed; last stage: Failed planning" in item.value for item in app.text)
     assert any("third-round results were not assessed" in item.value for item in app.text)
@@ -1800,12 +1797,16 @@ def test_start_failure_does_not_relabel_previous_success_timings(
     assert app.session_state["last_question_timings"] == {"Total": 42.0}
 
     def busy(worker):
-        raise RuntimeError("The assistant is busy.")
+        from rag_repo.api.answer_worker import AnswerWorkerBusyError
+
+        raise AnswerWorkerBusyError()
 
     monkeypatch.setattr("rag_repo.api.answer_worker.AnswerWorker.start", busy)
     ask(app)
     assert app.session_state["last_answer"][4] == "Previous answer"
-    assert app.session_state["last_search_failure"] == "The assistant is busy."
+    assert app.session_state["last_search_failure"] == (
+        "The assistant is busy. Wait for another answer to finish."
+    )
     assert "last_question_timings" not in app.session_state
     assert "last_question_timing_request" not in app.session_state
     assert not any("timing:" in item.value.lower() for item in app.caption)
@@ -1895,7 +1896,9 @@ def test_worker_capacity_failure_is_reported(repository, tmp_path, monkeypatch, 
     monkeypatch.setattr("rag_repo.core.indexing.create_embeddings", lambda _: fake_embeddings)
 
     def busy(_worker):
-        raise RuntimeError("The assistant is busy. Wait for another answer to finish.")
+        from rag_repo.api.answer_worker import AnswerWorkerBusyError
+
+        raise AnswerWorkerBusyError()
 
     monkeypatch.setattr("rag_repo.api.answer_worker.AnswerWorker.start", busy)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
@@ -1951,8 +1954,8 @@ def test_partial_worker_start_failure_waits_for_worker(
         job = app.session_state["answer_job"]
         assert job["cancelled"]
         assert button(app, "Stopping...").disabled
-        assert "lease monitor failed" in app.session_state["last_search_failure"]
-        assert any("lease monitor failed" in item.value for item in app.text)
+        assert app.session_state["last_search_failure"] == "Answer startup failed."
+        assert any("Answer startup failed." in item.value for item in app.text)
         if previous_answer:
             assert button(app, "Clear answer").disabled
             assert any(
@@ -1964,7 +1967,7 @@ def test_partial_worker_start_failure_waits_for_worker(
         assert job["worker"]._done.wait(5)
         app.run()
         assert not button(app, "Ask").disabled
-        assert any("lease monitor failed" in item.value for item in app.text)
+        assert any("Answer startup failed." in item.value for item in app.text)
         assert app.session_state["latest_answer_attempt"] == "failed"
         assert not any("latest request was stopped" in item.value for item in app.warning)
         if previous_answer:
@@ -2275,14 +2278,14 @@ def test_repository_build_errors_and_initial_attempts_are_isolated(
     monkeypatch.setattr("rag_repo.core.indexing.build_index", fail_alpha)
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     app.selectbox[0].select("alpha").run()
-    assert any("alpha embedding failure" in item.value for item in app.error)
+    assert any("Index build failed." in item.value for item in app.error)
     app.selectbox[0].select("beta").run()
     assert not app.exception
     assert not app.error
     assert not button(app, "Ask").disabled
     app.selectbox[0].select("alpha").run()
     assert attempts == ["alpha", "beta"]
-    assert any("alpha embedding failure" in item.value for item in app.error)
+    assert any("Index build failed." in item.value for item in app.error)
     assert not index_directory(tmp_path / "index", repositories[0]).exists()
 
 
@@ -3377,7 +3380,10 @@ def test_load_disabled_when_selected_model_unavailable(
         (requests.Timeout("preload timed out"), "preload timed out"),
         (requests.HTTPError("404 model missing"), "404 model missing"),
         ({"done": False}, "Invalid Ollama model-load response"),
-        ({"done": True, "done_reason": "load", "error": "load failed"}, "load failed"),
+        (
+            {"done": True, "done_reason": "load", "error": "load failed"},
+            "Ollama model load failed.",
+        ),
     ],
 )
 def test_model_load_failure_is_visible_and_refreshes_allocation(
@@ -3912,7 +3918,7 @@ def test_iterative_ui_reports_contradictory_sufficiency(
     app.text_area[0].set_value("Where is telemetry?")
     button(app, "Ask").click().run()
     assert not app.exception
-    assert any("sufficiency requires no missing evidence" in item.value for item in app.text)
+    assert any("Answer request failed." in item.value for item in app.text)
     assert any("Could not answer" in item.value for item in app.error)
     assert not any("assessed the evidence as sufficient" in item.value for item in app.caption)
     assert not any(
@@ -4020,10 +4026,10 @@ def test_iterative_scope_limit_precedes_bootstrap_and_marks_previous_answer(
     monkeypatch.setattr("rag_repo.core.indexing.hybrid_search", failed_bootstrap)
     monkeypatch.setattr("rag_repo.core.indexing.hybrid_search_all", failed_bootstrap)
     ask(app)
-    assert any("new bootstrap failure" in item.value for item in app.text)
+    assert any("Answer request failed." in item.value for item in app.text)
     selectbox(app, "Search method").select("Semantic").run()
     assert any("Previous answer; the latest request failed" in w.value for w in app.warning)
-    assert any("new bootstrap failure" in item.value for item in app.text)
+    assert any("Answer request failed." in item.value for item in app.text)
     ask(app)
     assert not any("Previous answer; the latest request failed" in w.value for w in app.warning)
 
@@ -4104,7 +4110,7 @@ def test_previous_answer_is_marked_after_non_iterative_failure(
     ask(app)
     app.run()
     assert any("Previous answer; the latest request failed" in w.value for w in app.warning)
-    assert any("semantic failure" in item.value for item in app.text)
+    assert any("Answer request failed." in item.value for item in app.text)
     button(app, "Clear answer").click().run()
     assert not any("Failed request scope:" in item.value for item in app.caption)
     assert not any("Failed request timing:" in item.value for item in app.caption)
@@ -4126,7 +4132,7 @@ def test_first_failed_search_remains_visible_after_rerun(
     assert sum("Could not answer" in item.value for item in app.error) == 1
     app.run()
     assert sum("Could not answer" in item.value for item in app.error) == 1
-    assert any("first search failure" in item.value for item in app.text)
+    assert any("Answer request failed." in item.value for item in app.text)
     assert any("Retrieval:" in item.value for item in app.caption)
 
 
@@ -4145,7 +4151,7 @@ def test_failed_search_scope_and_timing_remain_identified_after_scope_change(
     app.selectbox[0].select("beta").run()
     assert any("Failed request scope: alpha" in item.value for item in app.caption)
     assert any("Failed request timing:" in item.value for item in app.caption)
-    assert any("scope failure" in item.value for item in app.text)
+    assert any("Answer request failed." in item.value for item in app.text)
 
 
 def test_stale_index_replaces_previous_failure_reason(

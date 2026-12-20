@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass, field
-from hashlib import sha256
 from secrets import token_urlsafe
 from threading import Lock
 from time import monotonic
 from typing import Any, Callable
+
+from rag_repo.api.auth import token_verifier
 
 MAX_SESSIONS = 128
 SESSION_TIMEOUT_SECONDS = 30 * 60
@@ -91,7 +92,7 @@ class SessionManager:
             record = SessionRecord(
                 id=session_id,
                 credential=credential,
-                client_token_hash=sha256(client_token.encode("utf-8")).hexdigest(),
+                client_token_hash=token_verifier(client_token),
                 last_activity=now,
             )
             self._sessions[session_id] = record
@@ -111,7 +112,7 @@ class SessionManager:
             if (
                 not record.credential
                 or not credential
-                or sha256(client_token.encode("utf-8")).hexdigest() != record.client_token_hash
+                or token_verifier(client_token) != record.client_token_hash
                 or credential != record.credential
             ):
                 raise LifecycleError(
@@ -203,7 +204,7 @@ class JobManager:
                 "A bounded Idempotency-Key header is required.",
             )
         request_json = canonical_request(request)
-        client_hash = sha256(client_token.encode("utf-8")).hexdigest()
+        client_hash = token_verifier(client_token)
         key = f"{client_hash}:{session_id}:{operation}:{idempotency_key}"
         now = monotonic()
         with self._lock:
