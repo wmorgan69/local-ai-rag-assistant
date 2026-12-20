@@ -52,31 +52,37 @@ candidate relevance; the current index is reused without rebuilding.
 ```mermaid
 sequenceDiagram
     participant UI as Streamlit UI
+    participant API as Authenticated RAG API
     participant Search as Iterative retrieval
     participant Index as Current index and embeddings
-    participant Model as Selected Ollama model
-    UI->>Search: Question and selected repository scope
+    participant Model as Ollama model
+    UI->>API: Question and selected repository scope
+    API->>Search: Start answer worker
     Search->>Index: Hybrid bootstrap and semantic anchors
     Index-->>Search: Indexed source candidates
-    Search->>Model: Original question and initial numbered excerpts
-    Model-->>Search: Intent, evidence references, gaps, terms and stop reason
+    Search->>API: Initial candidates and question
+    API->>Model: Intent and evidence assessment prompt
+    Model-->>API: Intent, evidence references, gaps, terms and stop reason
+    API->>Search: Intent, gaps and next literal terms
     loop Up to three literal searches if initially insufficient
         Search->>Search: Filter metadata terms and rank literal matches
         opt New matches after search 1 or 2
-            Search->>Model: Original intent, gaps and numbered excerpts
-            Model-->>Search: Evidence references, gaps, terms and stop reason
-            Search->>Search: Validate response and retain referenced sources
+            Search->>API: New candidates and current gaps
+            API->>Model: Evidence assessment prompt
+            Model-->>API: Evidence references, gaps, terms and stop reason
+            API->>Search: Validate response and retain referenced sources
         end
         Note over Search: Stop for assessed sufficiency, no progress,<br/>no matches, or round limit. Search 3 is unassessed.
     end
     Search->>Index: Embed question and candidate texts
     Index-->>Search: Cosine reranking
     Search->>Search: Defer overlapping and repeated vendor chunks
-    Search-->>UI: Up to six sources and stop reason
-    UI->>Model: Original question and<br/>all ranked chunks as numbered options
-    Model-->>UI: Claims with option IDs and verbatim quotations
-    UI->>UI: Reject quotations absent from the cited option
-    Note over UI: Assign citations beside each claim.<br/>Quotation matches do not verify support
+    Search-->>API: Up to six sources and stop reason
+    API->>Model: Original question and<br/>all ranked chunks as numbered options
+    Model-->>API: Claims with option IDs and verbatim quotations
+    API->>API: Reject quotations absent from the cited option
+    Note over API: Assign citations beside each claim.<br/>Quotation matches do not verify support
+    API-->>UI: Answer, citations and source excerpts
 ```
 
 Budget exhaustion, invalid model responses and operational failures stop the
@@ -246,7 +252,7 @@ Search details show the matched quotations literally. Not being cited does not
 establish that a source is irrelevant.
 
 The UI shows the explanation as **Answer** and each selected indexed text in a
-collapsed **Supporting evidence** section with its source and line range.
+collapsed **Selected source excerpt** section with its source and line range.
 Incomplete edge lines receive a short notice beside the answer and a warning
 inside the evidence; even complete lines may omit important surrounding
 context. No source or an insufficient-evidence response

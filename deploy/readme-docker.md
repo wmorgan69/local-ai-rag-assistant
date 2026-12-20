@@ -74,7 +74,8 @@ internet access. Allow substantial disk space and RAM for models.
    managed clone. The helper checks `OLLAMA_MODEL` and optional `OLLAMA_MODELS`,
    pulls missing models with progress, and starts the app. Open
    `http://localhost:8501` or the port configured by `APP_PORT`. Ollama's port
-   is not published to the host by default. To expose Ollama to a local client,
+   is not published to the host by default. Podman uses a separate loopback
+   gateway so the UI and API can remain on an internal network. To expose Ollama to a local client,
    add `--host-ollama` to the same command; this opts into
    `127.0.0.1:11434` only. Check that the port is free first. The helper
    requires Docker Engine 28.0.0 or newer for Docker; with Podman, verify the

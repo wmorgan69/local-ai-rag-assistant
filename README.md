@@ -1,6 +1,6 @@
 # Git Repository local AI and RAG Assistant with MCP
 
-> Local development tool, not a public service. The UI has no authentication and must not be exposed to untrusted networks. Answers and citations require human verification.
+> Local development tool, not a public service. The browser UI must remain loopback-only and is not public authentication. The private RAG API uses separate bearer and session credentials. Answers and citations require human verification.
 
 ## Purpose
 
@@ -35,6 +35,17 @@ into loopback-only host Ollama access. See
 [deployment modes](docs/deployment.md) for direct Compose commands and managed
 Git configuration.
 
+Compose initializes persistent API verifier and Streamlit token volumes inside
+the Linux container; direct/local use provisions host credentials separately.
+Streamlit calls the private `api` service server-to-server; the browser does
+not call the API directly. Restarting the API invalidates in-memory sessions
+and jobs; MCP remains a separate read-only stdio adapter.
+
+The UI/API split is implemented, but full Docker and browser end-to-end
+validation is incomplete, including Windows Docker/Podman deployment.
+See [API credential provisioning](docs/deployment.md#api-credential-provisioning)
+for the current requirements and limitations.
+
 ## Educational content
 
 Explore [learning paths](docs/educational/README.md) covering Python and
@@ -59,9 +70,10 @@ and answer generation local.
    embeddings, and persist a FAISS index, reusing compatible unchanged vectors.
 3. **Retrieve evidence:** Search the current index for excerpts relevant to a
    question, retaining repository paths and source line ranges.
-4. **Answer or hand off:** Generate a cited answer through local Ollama in
-   Streamlit, or return excerpts through read-only MCP tools for a client to use.
-   MCP clients control answer generation and may send excerpts to cloud models.
+4. **Answer or hand off:** The private API generates a cited answer through
+   local Ollama and returns it to Streamlit, or the independent read-only MCP
+   adapter returns excerpts for a client to use. MCP clients control answer
+   generation and may send excerpts to cloud models.
 
 See [How RAG works](docs/technical/how-rag-works.md) for the detailed flow and
 limitations.
@@ -131,12 +143,15 @@ The presentation and search modes demo contain no index or model data.
 
 - [Documentation index](docs/README.md)
 - [Educational guides](docs/educational/README.md)
+- [Local HTTP API](docs/technical/api.md)
 - [Original project plan](docs/plans/plan.md) (historical)
 - [VS Code Ollama integration guide](docs/how-to-guide/vscode-ollama.md)
 - Specifications:
   - [Incremental index refresh](docs/plans/incremental-indexing-spec.md) (implemented; benchmark pending)
   - [MCP integration](docs/plans/mcp-integration-spec.md) (implemented; validation complete for tested configurations)
   - [MCP HTTP transport](docs/plans/mcp-http-transport-spec.md) (proposed)
+  - [UI and RAG API separation](docs/plans/ui-api-separation-spec.md) (core
+    implemented; deployment and browser end-to-end validation incomplete)
   - [VS Code Ollama integration](docs/plans/vscode-ollama-integration-spec.md) (validated on Windows/Podman and with local VS Code chat)
   - [Recorded demo page](docs/videos/demo.html)
   - [MCP showcase notes](docs/videos/mcp-showcase.md)
@@ -148,8 +163,9 @@ The presentation and search modes demo contain no index or model data.
 
 | Technology | How it is used |
 |---|---|
-| **Python 3.11** | Core application, repository scanning, indexing and retrieval |
-| **Streamlit** | Local browser interface for repository selection, search and answers |
+| **Python 3.11** | Shared API and core package for repository scanning, indexing and retrieval |
+| **FastAPI** | Provides the private authenticated RAG API used by Streamlit |
+| **Streamlit** | Local browser UI and server-to-server API client |
 | **LangChain integrations** | Connects Hugging Face embeddings and Ollama models to the RAG pipeline |
 | **Sentence Transformers** | Generates local text embeddings with `all-MiniLM-L6-v2` |
 | **FAISS** | Stores and searches the persistent vector index |
@@ -159,6 +175,25 @@ The presentation and search modes demo contain no index or model data.
 | **Reveal.js** | Builds the slide presentation published through GitHub Pages |
 | **Git and GitHub Actions** | Enables repository inputs and automated workflow validation |
 | **pytest, coverage and Ruff** | Provide tests, coverage checks and Python linting and formatting |
+
+## Repository structure
+
+```text
+apps/
+  streamlit/                 # Browser UI and API client
+  presentation/              # Reveal.js presentation and site
+packages/python/src/rag_repo/
+  api/                       # HTTP API and application services
+  core/                      # Shared repository, indexing and retrieval logic
+  mcp/                       # Independent read-only stdio adapter
+deploy/docker/               # Compose files, Dockerfiles and UI gateway
+tests/
+  apps/streamlit/            # UI and API-client tests
+  python/api/                # API tests
+  python/core/               # Shared-core tests
+  python/mcp/                # MCP tests
+  deployment/                # Container and deployment tests
+```
 
 ## Development and runtime tools
 
@@ -300,7 +335,7 @@ client validation are complete for the tested configurations. See
 | **Ask** is unavailable | Check that the selected repository indexes are current and an answer model is available |
 | Evidence is missing or stale | Select the repository and build or refresh its index |
 | All repositories cannot answer | Build and refresh each repository before selecting All |
-| Indexing or model errors appear | Inspect `docker compose ... logs app ollama` |
+| Indexing or model errors appear | Inspect `docker compose ... logs app api ollama` |
 
 The UI reports repository-check, retrieval, model-response and total timing.
 Answer cards include repository, path and line citations.
@@ -346,10 +381,10 @@ The Compose image bundles the pinned Mermaid renderer. For a direct Streamlit
 run, use Node.js 22.12 or newer and npm to install and build that asset first:
 
 ```powershell
-Set-Location src\repo_rag\mermaid
+Set-Location apps\streamlit\src\rag_ui\mermaid
 npm.cmd ci
 npm.cmd run build
-Set-Location ..\..\..
+Set-Location ..\..\..\..\..
 ```
 
 ### Validation
@@ -366,9 +401,12 @@ docker compose --env-file .env -f deploy\docker\compose.yaml config --quiet
 
 The tests use small fixtures and fake embeddings/models; they do not prove real-model answer quality. For an opt-in end-to-end check, run the setup above against the simulator, ask the questions in the [evaluation guide](docs/evaluation.md), inspect citations, then restart the stack and verify persistence.
 
-The coverage report combines statement and branch coverage for the `src/repo_core`
-shared library and the `src/repo_rag` and `src/repo_mcp` adapters. Tests live in
-matching `tests/repo_core`, `tests/repo_rag` and `tests/repo_mcp` folders;
+The coverage report includes shared core, MCP and Streamlit modules plus the
+API answer-worker and Ollama-transport modules. API authentication, lifecycle,
+server, service and volume-initializer modules have dedicated tests but remain
+outside the coverage threshold, matching the prior coverage scope. Tests live in
+`tests/python/api`, `tests/python/core`, `tests/python/mcp` and
+`tests/apps/streamlit` folders;
 shared fixtures remain in `tests/conftest.py`. Coverage fails below 85%,
 rounded to two decimal places. CI runs the same check.
 
@@ -382,16 +420,16 @@ remain independent. Job timeouts are 10 minutes for workflow lint, 30 for Python
 45 for Compose, 15 for presentation and 5 for the final gate.
 
 The Compose job validates local, managed and MCP profile configuration, builds
-the separate Streamlit and MCP images and runs a five-minute startup smoke
-test. The smoke test starts only the Streamlit application,
-with Hugging Face offline mode and an ephemeral loopback port, checks Streamlit's
-health endpoint, prints container logs and removes its isolated containers and
-volumes. It does not start Ollama, download models, exercise a browser session,
-or verify indexing, answers or full-stack integration.
+the API and Streamlit images plus separate MCP and managed-sync images, and runs
+a five-minute startup smoke test. The smoke test starts Ollama, the API and
+Streamlit with Hugging Face offline mode and an ephemeral loopback port, checks
+the API and Streamlit health endpoints, prints container logs and removes its
+isolated containers and volumes. It does not download models, exercise a
+browser session, or verify indexing, answers or full-stack integration.
 
 ## Presentation development
 
 See the [presentation technical guide](docs/technical/presentation.md)
 for build, local preview, asset, safety, and GitHub Pages publishing details.
-Run `bash src/presentation/preview.sh` for a one-command build and local
+Run `bash apps/presentation/preview.sh` for a one-command build and local
 preview; open the printed loopback URL to review the slides.

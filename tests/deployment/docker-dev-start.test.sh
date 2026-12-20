@@ -42,6 +42,9 @@ fi
 if [[ "${1:-}" == compose && " $* " == *" config --quiet "* ]]; then
     exit "${TEST_CONFIG_EXIT:-0}"
 fi
+if [[ "${1:-}" == compose && " $* " == *" --exit-code-from volume-init "* ]]; then
+    exit "${TEST_INIT_EXIT:-0}"
+fi
 if [[ "${1:-}" == compose && " $* " == *" exec -T ollama sh -c "* ]]; then
     if [[ "${TEST_RUN_MODEL:-0}" == 1 ]]; then
         REPO_RAG_OLLAMA_MODELS="${OLLAMA_MODELS:-}" sh -c "${@: -1}"
@@ -126,6 +129,15 @@ expected=$(printf '%s\n' "$test_dir/project" compose --env-file .env \
 [[ $(< "$TEST_OUTPUT") == "$expected" ]]
 assert_model_setup
 [[ $(< "$TEST_CALLS") != *'compose.ollama-local.yaml'* ]]
+
+: > "$TEST_CALLS"
+if TEST_DOCKER_SERVER_VERSION=27.4.0 \
+    bash "$test_dir/project/deploy/docker-dev-start.sh" >"$test_dir/log" 2>&1; then
+    echo 'Expected Docker Engine older than 28.0.0 to block app startup.' >&2
+    exit 1
+fi
+[[ $(< "$test_dir/log") == *'requires Docker Engine 28.0.0 or newer'* ]]
+[[ $(< "$TEST_CALLS") != *$'compose\n'* ]]
 
 : > "$TEST_CALLS"
 bash "$test_dir/project/deploy/docker-dev-start.sh" --host-ollama >"$test_dir/log" 2>&1
@@ -255,6 +267,15 @@ else
 fi
 
 : > "$TEST_CALLS"
+if TEST_INIT_EXIT=43 bash "$test_dir/project/deploy/docker-dev-start.sh"; then
+    echo 'Expected initializer failure to be propagated before model startup.' >&2
+    exit 1
+else
+    [[ $? -eq 43 ]]
+fi
+[[ $(< "$TEST_CALLS") != *$'up\n-d\nollama'* ]]
+
+: > "$TEST_CALLS"
 if TEST_MODEL_EXEC_EXIT=44 bash "$test_dir/project/deploy/docker-dev-start.sh"; then
     echo 'Expected model check failure to be propagated.' >&2
     exit 1
@@ -282,7 +303,10 @@ fi
 
 : > "$TEST_CALLS"
 bash "$test_dir/project/deploy/docker-dev-start.sh" --podman
-[[ $(< "$TEST_OUTPUT") == "$expected" ]]
+expected_podman=$(printf '%s\n' "$test_dir/project" compose --env-file .env \
+    -p repo-rag -f deploy/docker/compose.yaml \
+    -f deploy/docker/compose.podman-volumes.yaml up --build -d)
+[[ $(< "$TEST_OUTPUT") == "$expected_podman" ]]
 assert_model_setup
 
 "$mv_cmd" "$test_dir/bin/podman" "$test_dir/bin/podman.exe"
@@ -290,6 +314,7 @@ assert_model_setup
 bash "$test_dir/project/deploy/docker-dev-start.sh" --podman --gpu --git
 expected_podman_gpu=$(printf '%s\n' "$test_dir/project" compose --env-file .env \
     -p repo-rag -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml \
+    -f deploy/docker/compose.podman-volumes.yaml \
     -f deploy/docker/compose.podman-gpu.yaml up --build -d)
 [[ $(< "$TEST_OUTPUT") == "$expected_podman_gpu" ]]
 assert_model_setup
@@ -298,7 +323,7 @@ assert_model_setup
 bash "$test_dir/project/deploy/docker-dev-start.sh" --podman --git --gpu --build-mcp
 calls=$(< "$TEST_CALLS")
 [[ $calls == *$'--profile\nmcp\nbuild\nmcp\nCALL'* ]]
-[[ $calls == *$'-f\ndeploy/docker/compose.git.yaml\n-f\ndeploy/docker/compose.podman-gpu.yaml\n--profile\nmcp\nbuild\nmcp'* ]]
+[[ $calls == *$'-f\ndeploy/docker/compose.git.yaml\n-f\ndeploy/docker/compose.podman-volumes.yaml\n-f\ndeploy/docker/compose.podman-gpu.yaml\n--profile\nmcp\nbuild\nmcp'* ]]
 [[ $calls != *$'run\n'* ]]
 assert_model_setup
 

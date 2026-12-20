@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'
 import { installRecordingControl, recordAndPublish, startPreviewServer, validateVideoPath } from '../mcp/vscode/record-vscode-external.mjs'
 
-const require = createRequire(new URL('../../../src/presentation/package.json', import.meta.url))
+const require = createRequire(new URL('../../../apps/presentation/package.json', import.meta.url))
 const { chromium } = require('playwright')
 const scenarios = {
   install: {

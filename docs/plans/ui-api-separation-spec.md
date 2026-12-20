@@ -1,12 +1,131 @@
 # UI and RAG API separation specification
 
-**Status:** Initial proposal for review; not implemented or verified. Endpoint
-names and deployment arrangements below describe a proposed contract, not
-currently available functionality.
+**Status:** Partially implemented. A core `/v1` FastAPI and Streamlit adapter
+exist, and isolated Podman image/runtime and volume-initializer checks have
+passed under the earlier host-copy design. The revised in-volume Compose
+credential path, including Windows deployment and Docker verification,
+real-model answers, performance benchmarks and complete browser/end-to-end
+verification remain incomplete. This status is not a claim of release
+readiness.
 
 **Created:** 2026-12-18
 
-**Implementation:** Not implemented.
+**Implementation:** Core implementation is present as a local FastAPI service
+with in-memory sessions/jobs, a Streamlit HTTP adapter and private Compose
+networking. MCP remains independent; its public tools, wire contract and
+read-only behavior remain unchanged. The implementation is partial until
+security, lifecycle, test, deployment and platform gaps below are resolved.
+
+**Known implementation gaps:** The full deterministic suite currently passes,
+including API-mode Streamlit tests and HTTP lifecycle tests; these do not
+replace a complete browser and real-model end-to-end run. The credential
+provisioner rejects symlinks and Windows reparse points; local Windows tests
+exercise `icacls`, the opened credential handle's owner, DACL and resolved
+path. This is not an effective-access or privileged-user audit. The repository
+scanner also rejects Windows reparse points, but it does not provide
+race-resistant protection against a concurrent writer. Docker validation and
+Windows deployment verification are incomplete.
+
+Podman 6.2.1 with Docker Compose provider 5.8.1 reached the Linux server and
+was used for isolated synthetic builds and direct-container runtime checks.
+Unique `rag-podman-fixture-*` API, app and MCP images were built successfully
+and cleaned up. The API and app images now run as UID/GID 1000 and keep
+repositories, index and model data off the app's direct RAG path. Direct
+synthetic-container validation reached API health, API session/repository/model
+operations, no-model unavailable UI states and read-only MCP protocol calls.
+
+Current credential design (2026-12-19): the Linux `volume-init` generates a
+persistent Streamlit token and API verifier in separate named volumes, not a
+host bind. It validates existing pairs and fails on incomplete, inconsistent
+or insecure state instead of overwriting. Independent future frontends require
+their own token volumes and verifiers; Compose does not yet provision them.
+See the [deployment guide](../deployment.md#compose-recovery-and-rotation-limitation)
+for the explicit reset and its limitations. The revised full Compose flow on
+Windows and Docker remains unverified.
+
+On 2026-12-19, the revised initializer passed isolated Podman named-volume
+checks, including restart preservation and rejection of insecure token modes.
+The actual API image built and initialized fresh volumes twice; the Streamlit
+image also built. These checks do not establish full Compose startup or
+Windows deployment support.
+
+Earlier fail-closed host-source boundary (2026-12-19, before in-volume generation):
+- Existing and fresh data/model volumes must pass read-only inspection under
+  UID/GID 1000. Incompatible entries or an inspection timeout block `volume-init`
+  and therefore dependent API startup; no existing ownership/content is changed.
+- Source credentials must independently be owner-only, owned by root or UID
+  1000, on a native Linux permission-preserving filesystem. Translated/shared
+  Windows binds cannot be certified by this Linux initializer and are rejected,
+  not silently copied to private destinations.
+- `tests/deployment/test_volume_runtime.py` passed against isolated Podman named
+  volumes with fresh UID-1000 writes, genuinely pre-existing incompatible data/
+  model entries unchanged, and exposed source-file/directory and symlink rejection.
+  This test uses only a cached base image, synthetic native credentials and the
+  initializer; it does not establish full API/app Compose or real-model evidence.
+- Earlier Windows-host synthetic Compose success below predates source checks
+  and is historical evidence only, not a supported secure credential deployment.
+  Windows-host verification remains an implementation/platform gap.
+- With the then-current Compose bind-mount provisioning path, Windows-host
+  credentials are rejected because the Linux container cannot verify
+  owner-only ACLs through the translated/shared filesystem. Do not weaken this
+  check or use the earlier synthetic Compose result as current Windows
+  support. A secure Windows-to-container credential provisioning path remains
+  to be designed and verified.
+
+Historical Compose runtime evidence (before source-boundary enforcement):
+- A Podman-specific named-volume override preserves `index-data` and
+  `embedding-models` contents and does not map or recursively change them.
+- A one-shot `volume-init` service copies synthetic host credentials into
+  separate read-only API/app named volumes, chowns them to UID/GID 1000 and
+  sets mode `0600`; host credential files and real secrets are not copied into
+  images and host files are not modified.
+- A synthetic API/app Compose startup reached API health `ready`, app health,
+  session HTTP `201`, repository discovery HTTP `200`, `0600` credential files
+  owned by UID/GID 1000, and writes to both fresh named volumes owned by UID/GID
+  1000.
+- A test-only injected embedding fixture can build an in-process synthetic
+  index in tests. It does not set a production environment flag, alter model
+  identity or download or infer a real model.
+The isolated synthetic API/app runtime used host-provisioned synthetic
+credentials copied by a root one-shot `volume-init` service into separate
+read-only named volumes. The API and app read mode-0600 files as UID/GID 1000;
+credentials were not embedded in images or written to source control. The API
+reached health HTTP 200 and API session HTTP 201. UID/GID 1000 writes succeeded
+to fresh `/data` and `/models` volumes. A test-only injected embedding fixture
+can build an in-process synthetic index and verify published-generation behavior
+without real embeddings or model inference. Docker/real-host secret
+ACL and existing-root-owned-volume migration remain unverified.
+
+The isolated browser run used 1440×900 and 390×844 viewports. It showed the
+synthetic missing-index state and no-installed-model state. It did not perform
+index embedding, answer generation or real-model inference. The browser page
+used its own isolated port and was left on `about:blank`; it did not interact
+with or alter the existing browser page or its backend.
+
+Historical Compose credential handling used an explicit `volume-init` copy step:
+host credential files are read-only in the initializer and copied into separate
+credential named volumes that are mode `0600` and owned by UID/GID 1000. The
+API/app mount these volumes read-only at `/run/secrets`. This avoids embedding
+real credentials in images or changing host credential files. Docker Compose
+should still be tested with the same initializer, and Windows ACL,
+host/container UID and existing-volume migration remain unverified.
+
+Docker daemon validation was unavailable. Podman image builds and direct
+synthetic-container checks ran; the Linux-native named-volume initializer test
+passed, including verification that incompatible pre-existing data/model
+entries and insecure source credentials fail without changing existing
+contents. The historical Windows bind-mounted production credential path remained
+unsupported; the new in-volume full Compose workflow has not been verified.
+No isolated already-installed Ollama model was available, so real answer
+quality and the one/four-answer, index, retained-result latency and memory
+benchmarks remain unavailable. Desktop and mobile screenshots at 1440×900 and
+390×844 show only synthetic missing-index/no-installed-model states; no answer
+or citation generation was verified. AppTest and these screenshots cover
+selected states, not full browser or model-backed verification. The
+provisioner also supports named local client add/list/revoke operations with
+independent token files and verifiers. Desktop OS credential-store integration,
+independent live verifier reload and host-specific container ACL verification
+remain outside the verified implementation.
 
 ## Goal
 
@@ -22,22 +141,71 @@ outside this proposal.
 
 ## Existing boundaries
 
-The current [Streamlit app](../../src/repo_rag/app.py) directly manages
-repository and index state, index builds, model status and loading, and
-session-specific UI behavior. Its
-[answer worker](../../src/repo_rag/answer_worker.py) runs retrieval and
-generation with progress and cooperative cancellation.
-[Shared services](../../src/repo_core/services.py) already provide repository
-discovery, index snapshots and retrieval.
+The [Streamlit app](../../apps/streamlit/src/rag_ui/app.py) now requires the
+`/v1` API and uses the
+[HTTP client](../../apps/streamlit/src/rag_ui/api_client.py); it no longer has a
+direct RAG fallback. The [API service](../../packages/python/src/rag_repo/api/server.py) owns
+request validation and lifecycle, and
+[application services](../../packages/python/src/rag_repo/api/services.py) coordinate models,
+indexing, retrieval and answer work. The
+[shared core](../../packages/python/src/rag_repo/core/services.py) continues to provide repository
+discovery, index snapshots and retrieval. The Streamlit module still contains
+presentation and session orchestration; further extraction into smaller
+presentation components may be considered separately if that coupling proves
+difficult to maintain.
 
-The separate [MCP adapter](../../src/repo_mcp/server.py) already uses the
+The separate [MCP adapter](../../packages/python/src/rag_repo/mcp/server.py) already uses the
 shared core. It exposes read-only stdio discovery and search, not index builds
 or answer generation. **Keep MCP unchanged:** do not change its tools, wire
 contract, transport, permissions, deployment or require it to call the new
 HTTP API. Existing shared core contracts and published indexes must remain
 compatible. Any shared-core refactoring must preserve MCP behavior.
 
+### Repository layout
+
+Keep the UI, backend Python distribution and slide presentation in distinct
+top-level application/package directories:
+
+```text
+apps/
+  streamlit/
+    src/rag_ui/
+      app.py
+      api_client.py
+      mermaid.py
+      mermaid/             # generated, pinned Mermaid browser assets
+  presentation/            # Reveal.js source, build scripts and tests
+packages/
+  python/
+    src/rag_repo/
+      api/                 # API, lifecycle, services, answer worker, transport
+      core/                # shared indexing, retrieval and repository logic
+      mcp/                 # independent read-only MCP adapter
+tests/
+  apps/streamlit/          # Streamlit, API client and Mermaid tests
+  python/
+    api/                   # API and answer-worker/transport tests
+    core/
+    mcp/
+  deployment/              # deployment tests remain here
+deploy/docker/             # Compose and Dockerfiles remain here
+```
+
+The UI must continue to call the authenticated API client; do not duplicate
+token handling or add a direct RAG fallback. Keep API and MCP contracts,
+storage behavior and security boundaries unchanged. Update package/import
+references, test and build configuration, CI, deployment entrypoints and
+documentation to match these paths. Docker contexts and generated Mermaid
+assets must remain explicit and reproducible, and presentation build assets
+must remain local to `apps/presentation/`. Do not add empty placeholder
+projects.
+
 ## Proposed architecture and scope
+
+The implemented code architecture is shown in the
+[current Streamlit/API/core/MCP diagram](../diagrams/rag-flow.svg). The
+following image remains a proposal; its future desktop client is not
+implemented.
 
 ![Illustration of the proposed UI, local API and storage layers, with the
 existing MCP adapter connecting independently to the shared RAG core.](../diagrams/ui-api-separation-proposed.png)
@@ -52,7 +220,7 @@ flowchart LR
     Desktop["Future desktop frontend<br/>not in this scope"]
     API["Local HTTP API"]
     Services["UI-independent application services<br/>jobs, indexing, models, answers"]
-    Core["Shared repo_core"]
+    Core["Shared rag_repo.core"]
     MCP["Existing read-only MCP adapter"]
     Repo["Configured repositories<br/>read-only"]
     Index["Published index generations"]
@@ -159,6 +327,8 @@ JSON without a Python SDK.
 |---|---|
 | Create a client-bound session | `POST /v1/sessions` |
 | Discover repositories and index state | `GET /v1/repositories` |
+| Read global index-build activity without rescanning repositories | `GET /v1/index-build-status` |
+| Read current published generations without loading indexes | `GET /v1/index-snapshot-status` |
 | Start an individual index build or refresh | `POST /v1/repositories/{id}/index-jobs` |
 | List configured models and readiness | `GET /v1/models` |
 | Explicitly recheck model status or load a model | `POST /v1/model-checks`, `POST /v1/model-load-jobs` |

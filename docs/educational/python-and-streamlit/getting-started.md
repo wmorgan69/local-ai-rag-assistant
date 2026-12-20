@@ -33,14 +33,18 @@ packages ad hoc.
 
 ## 2. Read the application structure
 
-- [`src/repo_core/`](../../../src/repo_core/) contains shared repository
+- [`packages/python/src/rag_repo/core/`](../../../packages/python/src/rag_repo/core/) contains shared repository
   discovery, scanning, chunking, indexing and retrieval behavior.
-- [`src/repo_rag/app.py`](../../../src/repo_rag/app.py) builds the Streamlit
-  interface and wires user actions to application services.
-- [`src/repo_rag/answer_worker.py`](../../../src/repo_rag/answer_worker.py)
-  runs answer work away from Streamlit's UI thread.
-- [`src/repo_mcp/server.py`](../../../src/repo_mcp/server.py) exposes the
-  separate MCP adapter.
+- [`packages/python/src/rag_repo/api/`](../../../packages/python/src/rag_repo/api/) provides the
+  authenticated FastAPI service, which owns repository operations, indexing,
+  retrieval and answer jobs.
+- [`apps/streamlit/src/rag_ui/app.py`](../../../apps/streamlit/src/rag_ui/app.py) builds the Streamlit
+  interface; its API client sends operations to the service rather than calling
+  the shared core directly.
+- [`packages/python/src/rag_repo/api/answer_worker.py`](../../../packages/python/src/rag_repo/api/answer_worker.py)
+  runs answer work in the API process, away from Streamlit's UI thread.
+- [`packages/python/src/rag_repo/mcp/server.py`](../../../packages/python/src/rag_repo/mcp/server.py) exposes the
+  separate read-only MCP adapter over the shared core.
 - [`tests/`](../../../tests/) contains deterministic tests using fixtures and
   substitute model/embedding implementations; regular tests do not require a
   live language model.
@@ -48,20 +52,22 @@ packages ad hoc.
 ```mermaid
 flowchart TD
 accTitle: Application boundaries
-accDescr: Streamlit and MCP are separate adapters over shared core behavior. Tests exercise the components with controlled dependencies.
-    UI[Streamlit adapter] --> Core[Shared repo_core]
+accDescr: Streamlit sends authenticated HTTP requests to the API. The API and independent MCP adapter use the shared core. Tests exercise components with controlled dependencies.
+    UI[Streamlit UI] -->|Authenticated HTTP| API[FastAPI service]
+    API --> Core[Shared rag_repo.core]
     MCP[MCP adapter] --> Core
     Tests[Tests and fakes] -. exercise .-> Core
+    Tests -. exercise .-> API
     Tests -. exercise .-> UI
     Tests -. exercise .-> MCP
 ```
 
-The diagram shows dependency direction, not a network request or a promise
-that every test covers every component.
+The diagram shows the implemented boundaries, not a promise that every test
+covers every component.
 
 Python modules group related code. Functions transform inputs and return
 results; dataclasses such as `Chunk` in
-[`chunking.py`](../../../src/repo_core/chunking.py) give related values named
+[`chunking.py`](../../../packages/python/src/rag_repo/core/chunking.py) give related values named
 fields. Type annotations document expected interfaces and help tools catch
 inconsistencies. Exceptions report failures to callers; they should not be
 silently turned into apparently successful results.
@@ -88,11 +94,11 @@ an arbitrary repository without reviewing its contents first.
 Trace how a source file becomes an indexed chunk:
 
 1. Find candidate files and safety checks in
-   [`scanner.py`](../../../src/repo_core/scanner.py).
+   [`scanner.py`](../../../packages/python/src/rag_repo/core/scanner.py).
 2. Follow text splitting and line-range tracking in
-   [`chunking.py`](../../../src/repo_core/chunking.py).
+   [`chunking.py`](../../../packages/python/src/rag_repo/core/chunking.py).
 3. Find how chunks are embedded and published in
-   [`indexing.py`](../../../src/repo_core/indexing.py).
+   [`indexing.py`](../../../packages/python/src/rag_repo/core/indexing.py).
 
 For the full flow, continue to the
 [RAG and search guide](../rag-and-search/rag-pipeline.md).
@@ -124,7 +130,7 @@ versions.
 <strong>3. Where would you inspect shared scanning and indexing behavior?</strong>
 <details><summary aria-label="Show answer to question 3: Where would you inspect shared scanning and indexing behavior?" title="Show answer to question 3: Where would you inspect shared scanning and indexing behavior?">&#8203;</summary>
 
-In `src/repo_core/`, including `scanner.py`, `chunking.py` and `indexing.py`.
+In `packages/python/src/rag_repo/core/`, including `scanner.py`, `chunking.py` and `indexing.py`.
 
 </details>
 </div>
@@ -134,7 +140,9 @@ In `src/repo_core/`, including `scanner.py`, `chunking.py` and `indexing.py`.
 <details><summary aria-label="Show answer to question 4: What is the difference between the Streamlit and MCP adapters?" title="Show answer to question 4: What is the difference between the Streamlit and MCP adapters?">&#8203;</summary>
 
 Streamlit provides the browser UI; MCP exposes retrieval tools to clients.
-They are separate interfaces over shared core behavior.
+Streamlit sends requests to the authenticated API, which uses the shared core.
+MCP is an independent read-only adapter that uses the shared core directly.
+The UI does not call the core directly.
 
 </details>
 </div>

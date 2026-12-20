@@ -92,7 +92,7 @@ It generates language from the question and selected evidence.
 <strong>3. Is Ollama the project&#x27;s FAISS index?</strong>
 <details><summary aria-label="Show answer to question 3: Is Ollama the project&#x27;s FAISS index?" title="Show answer to question 3: Is Ollama the project&#x27;s FAISS index?">&#8203;</summary>
 
-No. Ollama serves the Streamlit answer model; FAISS stores and searches
+No. The API uses Ollama for answer generation; FAISS stores and searches
 retrieval vectors.
 
 </details>

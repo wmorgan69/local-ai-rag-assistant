@@ -12,4 +12,4 @@ implementation and verification status.
 - **2026-12-13:** [Search modes and iterative retrieval](search-modes-spec.md) (implemented)
 - **2026-12-15:** [MCP HTTP transport](mcp-http-transport-spec.md) (proposed)
 - **2026-12-16:** [VS Code Ollama integration](vscode-ollama-integration-spec.md) (validated on Windows/Podman and with local VS Code chat)
-- **2026-12-18:** [UI and RAG API separation](ui-api-separation-spec.md) (proposed; creation date)
+- **2026-12-18:** [UI and RAG API separation](ui-api-separation-spec.md) (partially implemented; container runtime, browser, real-model and benchmark verification incomplete)

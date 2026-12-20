@@ -2,66 +2,96 @@
 
 The application runs through Docker Compose from
 [deploy/docker/compose.yaml](../../deploy/docker/compose.yaml).
-The default configuration provides the Streamlit application and an Ollama
-model server on a private Compose network.
+The default configuration provides a Streamlit UI, a separate authenticated
+FastAPI service, and an Ollama model server. The UI calls the API over the
+`ui` Compose network; the API owns repository reads, index writes,
+embeddings and Ollama requests.
 
 ## Base topology
 
-![Docker Compose architecture showing browser and VS Code consumers, separate Streamlit and optional MCP images, read-only MCP mounts and opt-in loopback access to Ollama](../diagrams/docker-compose.svg)
+![Declared Compose topology: Docker loopback UI, Podman UI gateway, private API, Ollama, credential initializer, persistent volumes and isolated read-only MCP service](../diagrams/docker-compose.svg)
 
-The services communicate over the Compose network; it is not configured as an
-`internal: true` network. Ollama is not published to the host. The application
-publishes only port `8501` on `127.0.0.1`; an optional `APP_PORT` changes the
-host port.
+The `ui` network is configured as `internal: true`; it connects Streamlit and
+the API. The API is also attached to the separate `backend` network, which
+connects it to Ollama and is not declared `internal`. Neither the API nor
+Ollama publishes a host port in the base Compose file. Streamlit publishes
+only port `8501` on `127.0.0.1`; an optional `APP_PORT` changes the host port.
+Network names and port mappings describe the Compose configuration; they do
+not by themselves establish that a Docker runtime or host credential path has
+been verified.
+
+For Podman, [compose.podman-volumes.yaml](../../deploy/docker/compose.podman-volumes.yaml)
+replaces the app's published port with a non-root, read-only Nginx gateway.
+The gateway connects to `ui` and a separate ingress network, publishes only
+`127.0.0.1:${APP_PORT:-8501}`, and forwards HTTP and WebSocket traffic to
+Streamlit. It has no credentials, repository or data volumes and cannot
+reach the backend network. This avoids Podman WSL2's failure to forward a
+port published directly from an internal-only network.
 
 For local Windows VS Code use only, the separate
 [Compose opt-in](../../deploy/docker/compose.ollama-local.yaml) adds
 `127.0.0.1:11434:11434` to the existing Ollama service. It is not part of the
 base topology or startup helper defaults. It preserves the service's model
-volume and private Compose-network connection from the app. It does not change
-MCP's `network_mode: none`; MCP remains disconnected from Ollama. Recreating
+volume and API's private Compose-network connection to Ollama. It does not
+change MCP's `network_mode: none`; MCP remains disconnected from Ollama. Recreating
 Ollama to add or remove the mapping may interrupt in-flight requests. See the
 [VS Code Ollama guide](../how-to-guide/vscode-ollama.md). Docker Engine must
 be version 28.0.0 or newer: older releases can permit same-layer-2 access to
 ports published on loopback. Podman behavior is separate and must be checked
 on the Windows host.
 
-## Application image
+## Streamlit image
 
-The application image is defined by
+The UI image is defined by
 [deploy/docker/Dockerfile](../../deploy/docker/Dockerfile).
 It is based on `python:3.11.11-slim-bookworm` and installs:
 
 - Git.
-- Python dependencies from `requirements.txt`.
-- CPU Torch wheels from the PyTorch CPU index.
+- HTTP and Streamlit dependencies from `requirements-streamlit.txt`.
+- API authentication and HTTP client helpers only.
 - The pinned Mermaid browser renderer, built in a separate Node stage and served
   only from the app's local static directory.
-- The `src/repo_rag` package.
+- The `apps/streamlit/src/rag_ui` presentation package.
 - Streamlit configuration.
 
-The container sets `PYTHONPATH=/app/src`, disables Python bytecode writes and
-starts:
+The container sets `PYTHONPATH=/app/packages/python/src:/app/apps/streamlit/src`,
+uses `HOME=/tmp/app` for Streamlit's ephemeral runtime state on the writable
+tmpfs, disables Python bytecode writes and starts:
 
 ```text
-streamlit run src/repo_rag/app.py
+streamlit run apps/streamlit/src/rag_ui/app.py
 ```
 
 The image does not execute repository code. It also does not download the
 configured embedding or Ollama models while building; model setup happens at
 runtime or through explicit model operations.
 
+The container mounts only the restricted Streamlit API token and runs as UID/GID
+1000 in the application image. It does not mount the repository, published
+indexes or embedding cache and does not perform RAG operations itself.
+
+## API image
+
+The API image is defined by
+[deploy/docker/Dockerfile.api](../../deploy/docker/Dockerfile.api). It installs
+the shared core requirements plus `requirements-api.txt`, copies
+`rag_repo.core` and `rag_repo.api`, and starts Uvicorn on the private Compose
+networks (`ui` and `backend`).
+The API mounts the repository read-only, the index and embedding-cache
+volumes read-write, and the API verifier file read-only. It handles UI-side
+RAG orchestration, index writes and Ollama requests. The optional MCP service
+also reads the repository and published index/cache, but only through its
+separate read-only adapter.
+
 ## MCP image
 
 The optional MCP service uses the separate
 [deploy/docker/Dockerfile.mcp](../../deploy/docker/Dockerfile.mcp) and
-`requirements-mcp.txt`. The Streamlit image installs
-`requirements-streamlit.txt`; both files include the same pinned
-`requirements-core.txt`. The MCP image copies only `src/repo_core` and
-`src/repo_mcp`; it does not install Streamlit or Mermaid assets. The Streamlit
-image copies `src/repo_core` and `src/repo_rag`.
+`requirements-mcp.txt`. The Streamlit image installs only
+`requirements-streamlit.txt`. The MCP image copies only `packages/python/src/rag_repo/core` and
+`packages/python/src/rag_repo/mcp`; it does not install Streamlit or Mermaid assets.
 
-The MCP image starts `python -m repo_mcp.server` over stdio. Its Compose
+The MCP image starts `python -m rag_repo.mcp.server` over stdio. Its Compose
 service uses the same configured read-only repository, published index and
 embedding-cache volumes, but has its own image. It has no Ollama dependency,
 network connection or published port. A managed-Git Podman startup and MCP
@@ -73,44 +103,47 @@ lifecycle remain unverified. See
 
 ### `app`
 
-The `app` service builds the application image and sets:
+The `app` service builds the Streamlit image and sets:
 
-- `REPOSITORY_ROOT=/repository`
-- `INDEX_DIR=/data/index`
-- `HF_HOME=/models/huggingface`
-- `OLLAMA_URL=http://ollama:11434`
-- `EMBEDDING_MODEL`
-- `EMBEDDING_CPU_TUNE`
-- `EMBEDDING_REUSE`
-- `OLLAMA_MODEL`
+- `RAG_API_URL=http://api:8000`
+- `RAG_API_TOKEN_FILE=/run/secrets/streamlit_api_token`
 
-It mounts:
+It mounts only the restricted Streamlit token file. The browser reaches this
+service through the loopback-published app port; Streamlit sends API requests
+server-to-server.
 
-- The configured repository at `/repository` as read-only.
-- `index-data` at `/data`.
-- `embedding-models` at `/models`.
+The app depends on the API health check and never waits for or contacts Ollama
+directly. Raw Compose commands do not pull models; the API checks configured
+model availability before allowing model-load or answer jobs. The startup
+helper may explicitly check and pull configured models for managed convenience,
+but that behavior is separate from normal app startup and does not happen in
+the isolated runtime baseline.
 
-The bind mount source comes from `REPOSITORY_PATH`. Compose creates no host
-directory when that path is missing because `create_host_path` is disabled.
+### `api`
 
-The app waits for the Ollama container to start, but this does not prove that
-the requested model exists. The startup helper separately waits for Ollama's
-API and ensures `OLLAMA_MODEL` and any `OLLAMA_MODELS` entries are available
-before its final app-start command. Raw Compose commands do not pull models;
-the UI checks model availability before allowing questions.
+The `api` service builds the separate backend image and sets `REPOSITORY_ROOT`,
+`INDEX_DIR`, `HF_HOME`, `OLLAMA_URL`, model settings and the token-verifier
+path. It mounts the configured repository at `/repository` read-only, `index-data`
+at `/data`, `embedding-models` at `/models`, and the verifier file read-only.
+The repository bind source comes from `REPOSITORY_PATH`; Compose creates no host
+directory when the path is missing because `create_host_path` is disabled.
+The API listens on port `8000` only on Compose networks and depends on the
+Ollama service. It is attached to both `ui` and `backend` so Streamlit can call
+it while it can reach Ollama.
 
 ### `ollama`
 
 The `ollama` service uses `ollama/ollama:0.40.21` and stores downloaded models in
-the `ollama-models` named volume at `/root/.ollama`. Compose passes
-`OLLAMA_MODEL` and the optional comma-separated `OLLAMA_MODELS` list to the app,
-and passes the additional-model list to the service as
+the `ollama-models` named volume at `/root/.ollama`. The API receives
+`OLLAMA_MODEL` and the optional comma-separated `OLLAMA_MODELS` list. The
+Ollama service receives `OLLAMA_MODEL` plus the additional-model list under
 `REPO_RAG_OLLAMA_MODELS` for the startup helper's model checks.
 The internal name avoids overriding Ollama's own `OLLAMA_MODELS` model-directory
 setting, so models remain in the persistent volume.
 
-The service is reachable from `app` through the Compose hostname `ollama`.
-It is not host-published in the base configuration.
+The service is reachable from the API through the Compose hostname `ollama`.
+The Streamlit app does not receive an Ollama URL or dependency. Ollama is not
+host-published in the base configuration.
 
 ## Named volumes
 
@@ -126,6 +159,25 @@ including index and model data.
 
 These volumes and the local index can contain repository source text or model
 downloads. Treat them as sensitive and restrict access to the Docker host.
+
+Before API startup, `volume-init` checks `/data` and `/models`. If a directory
+is empty, it may set only the top-level directory ownership to UID/GID 1000;
+if it contains data, it does not recursively change ownership or permissions.
+Both cases must pass a read-only permission inspection under UID/GID 1000,
+including existing files and directories. Failure or an inspection timeout
+blocks startup and requires an explicit operator-controlled migration or a
+fresh volume. The initializer needs SETUID/SETGID only to drop identity for
+this inspection; the API/app capabilities remain dropped.
+The initializer generates the token and verifier inside separate persistent
+credential volumes, owned by UID/GID 1000 with private directory and file
+permissions. The API and Streamlit mount their respective volumes read-only.
+Existing inconsistent or insecure pairs block startup without replacement.
+No host secret bind or image-embedded credentials are used. Host-source
+credential validation remains fail-closed for direct provisioning paths.
+See the [deployment guide](../deployment.md#api-credential-provisioning) for
+recovery and rotation limitations.
+Docker/Podman upgrades from existing root-owned volumes require an explicit,
+data-preserving migration and are not performed automatically.
 
 ## Managed repository mode
 
@@ -144,8 +196,9 @@ This keeps the local-mount index separate from the managed-clone index.
 
 The sync service:
 
-- Uses the same application image.
-- Runs `python -m repo_core.repository`.
+- Uses the dedicated
+  [deploy/docker/Dockerfile.sync](../../deploy/docker/Dockerfile.sync).
+- Runs `python -m rag_repo.core.repository`.
 - Targets `/repository`.
 - Writes the `repository-data` volume.
 - Runs only when explicitly invoked or by its profile.

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 820" role="img" aria-labelledby="title description">
-  <title id="title">Optional local VS Code access to the project Ollama service</title>
-  <desc id="description">VS Code on the local host reaches the existing Ollama container only when an opt-in publishes its API to IPv4 loopback. Streamlit keeps its private Compose-network connection to Ollama. The optional MCP service remains isolated with no network path to Ollama.</desc>
+  <title id="title">Optional host-to-Ollama port mapping for local VS Code</title>
+  <desc id="description">An opt-in Compose port mapping can publish the Ollama API on IPv4 loopback for a local VS Code client. Host, engine and VM forwarding behavior must be checked on the target setup. Streamlit keeps its API-mediated connection to Ollama, while optional MCP has no network path to Ollama. This diagram does not establish Docker deployment, Windows credential provisioning or real-model RAG answer support.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#9fb4ca"/>
@@ -30,8 +30,8 @@
 
   <rect x="75" y="170" width="320" height="128" class="panel" fill="#1e293b" stroke="#60a5fa"/>
   <text x="235" y="215" text-anchor="middle" class="label">VS Code client</text>
-  <text x="235" y="253" text-anchor="middle" class="detail">local Windows · macOS · Linux</text>
-  <text x="235" y="280" text-anchor="middle" class="small">select an installed Ollama model</text>
+  <text x="235" y="253" text-anchor="middle" class="detail">local host · provider dependent</text>
+  <text x="235" y="280" text-anchor="middle" class="small">host forwarding must be verified</text>
   <path d="M235 302 V345" class="arrow"/>
 
   <rect x="75" y="360" width="320" height="150" class="panel" fill="#3b2d16" stroke="#fbbf24"/>
@@ -40,29 +40,35 @@
   <text x="235" y="480" text-anchor="middle" class="small">published only when opted in</text>
 
   <text x="70" y="560" class="detail">Default: no Ollama host port.</text>
-  <text x="70" y="592" class="small">No API authentication; other local</text>
-  <text x="70" y="617" class="small">processes can also connect.</text>
+  <text x="70" y="592" class="small">This optional port has no API auth;</text>
+  <text x="70" y="617" class="small">other local processes can connect.</text>
 
   <rect x="470" y="100" width="930" height="590" rx="24" fill="#111827" stroke="#64748b" stroke-width="2" stroke-dasharray="10 9"/>
   <rect x="505" y="82" width="455" height="36" rx="10" fill="#111827"/>
-  <text x="525" y="108" class="heading">EXISTING COMPOSE PROJECT · PRIVATE NETWORK</text>
+  <text x="525" y="108" class="heading">EXISTING COMPOSE PROJECT · SEPARATE UI AND BACKEND PATHS</text>
 
-  <rect x="530" y="155" width="325" height="140" class="panel" fill="#172554" stroke="#60a5fa"/>
-  <text x="692" y="200" text-anchor="middle" class="label">Streamlit app</text>
-  <text x="692" y="240" text-anchor="middle" class="detail">OLLAMA_URL=http://ollama:11434</text>
-  <text x="692" y="273" text-anchor="middle" class="small">existing private connection unchanged</text>
+  <rect x="530" y="155" width="325" height="130" class="panel" fill="#172554" stroke="#60a5fa"/>
+  <text x="692" y="198" text-anchor="middle" class="label">Streamlit app</text>
+  <text x="692" y="235" text-anchor="middle" class="detail">RAG_API_URL=http://api:8000</text>
+  <text x="692" y="266" text-anchor="middle" class="small">authenticated server-to-server HTTP</text>
 
-  <path d="M855 225 H920 V325 H1165 V350" class="private"/>
-  <text x="1008" y="310" text-anchor="middle" class="small">private Compose network</text>
+  <path d="M692 292 V335" class="private"/>
+  <rect x="530" y="345" width="325" height="145" class="panel" fill="#292044" stroke="#a78bfa"/>
+  <text x="692" y="390" text-anchor="middle" class="label">Authenticated API</text>
+  <text x="692" y="429" text-anchor="middle" class="detail">OLLAMA_URL=http://ollama:11434</text>
+  <text x="692" y="465" text-anchor="middle" class="small">API makes model requests on backend</text>
+
+  <path d="M860 420 H990" class="private"/>
+  <text x="925" y="401" text-anchor="middle" class="small">private backend network</text>
 
   <rect x="1000" y="350" width="330" height="165" class="panel" fill="#3f1d2e" stroke="#fb7185"/>
   <text x="1165" y="395" text-anchor="middle" class="label">Ollama service</text>
   <text x="1165" y="435" text-anchor="middle" class="detail">container port 11434</text>
   <text x="1165" y="472" text-anchor="middle" class="small">existing model volume preserved</text>
 
-  <path d="M395 435 H1000" class="opt-in"/>
-  <rect x="590" y="397" width="340" height="30" rx="8" fill="#111827"/>
-  <text x="760" y="418" text-anchor="middle" class="small">--host-ollama or direct Compose override</text>
+  <path d="M395 435 H445 V330 H1165 V350" class="opt-in"/>
+  <rect x="780" y="307" width="600" height="30" rx="8" fill="#111827"/>
+  <text x="1080" y="328" text-anchor="middle" class="small">--host-ollama or direct Compose override · host to Ollama only</text>
 
   <path d="M1165 515 V550" class="storage"/>
   <rect x="1000" y="555" width="330" height="100" class="panel" fill="#292044" stroke="#a78bfa"/>
@@ -75,6 +81,6 @@
   <text x="692" y="642" text-anchor="middle" class="small">network_mode: none · no Ollama path</text>
 
   <rect x="40" y="720" width="1360" height="70" rx="16" fill="#1e293b" stroke="#475569" stroke-width="2"/>
-  <text x="65" y="750" class="detail">Docker Engine 28.0.0+ is required for Docker's loopback-only guarantee.</text>
-  <text x="65" y="778" class="small">Verify Podman/VM forwarding on the target host; WSL and remote sessions use a different network context.</text>
+  <text x="65" y="750" class="detail">Docker Engine 28.0.0+ is required for Docker's documented loopback-only guarantee.</text>
+  <text x="65" y="778" class="small">Verify Podman/VM forwarding; this is not evidence of real-model RAG answers or Windows credential support.</text>
 </svg>

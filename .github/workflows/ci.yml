@@ -79,6 +79,10 @@ jobs:
         run: docker compose -f deploy/docker/compose.yaml config --quiet
       - name: Validate managed Git Compose configuration
         run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml config --quiet
+      - name: Validate Podman volume configuration
+        run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.podman-volumes.yaml config --quiet
+      - name: Validate managed Git Podman volume configuration
+        run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml -f deploy/docker/compose.podman-volumes.yaml config --quiet
       - name: Validate MCP local Compose configuration
         run: docker compose --profile mcp -f deploy/docker/compose.yaml config --quiet
       - name: Validate MCP managed Git Compose configuration
@@ -92,9 +96,11 @@ jobs:
       - name: Validate managed Git Podman NVIDIA Compose configuration
         run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml -f deploy/docker/compose.podman-gpu.yaml config --quiet
       - name: Build application image
-        run: docker compose -p repo-rag-ci-smoke -f deploy/docker/compose.yaml build app
+        run: docker compose -p repo-rag-ci-smoke -f deploy/docker/compose.yaml build api app
       - name: Build separate MCP image
         run: docker compose -p repo-rag-ci-smoke --profile mcp -f deploy/docker/compose.yaml build mcp
+      - name: Build managed-sync image
+        run: docker compose -p repo-rag-ci-smoke -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml build repository-sync
       - name: Smoke test application startup and health
         timeout-minutes: 5
         shell: bash
@@ -112,7 +118,9 @@ jobs:
             exit "$status"
           }
           trap cleanup EXIT
-          "${compose[@]}" up --no-build --no-deps --detach app
+          "${compose[@]}" up --no-build --detach ollama api app
+          "${compose[@]}" exec -T api python -c \
+            "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=5).read()"
           address=$("${compose[@]}" port app 8501)
           if [[ ! "$address" =~ ^127\.0\.0\.1:[0-9]+$ ]]; then
             echo "::error::Expected a loopback-only application port, got: $address"
@@ -140,16 +148,16 @@ jobs:
           node-version: "22"
       - name: Install presentation dependencies
         run: npm ci
-        working-directory: src/presentation
+        working-directory: apps/presentation
       - name: Install pinned Playwright Chromium
         run: node node_modules/playwright/cli.js install --with-deps chromium
-        working-directory: src/presentation
+        working-directory: apps/presentation
       - name: Build slides
         run: npm run slides
-        working-directory: src/presentation
+        working-directory: apps/presentation
       - name: Test presentation
         run: npm test
-        working-directory: src/presentation
+        working-directory: apps/presentation
   build-test:
     name: Build and test
     needs: [workflow-lint, python, compose, slides]

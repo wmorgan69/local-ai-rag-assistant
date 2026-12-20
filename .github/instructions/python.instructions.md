@@ -1,5 +1,5 @@
 ---
-applyTo: "src/**/*.py,deploy/docker/**,requirements*.txt"
+applyTo: "packages/python/src/**/*.py,apps/streamlit/src/**/*.py,deploy/docker/**,requirements*.txt"
 ---
 
 # Python and deployment rules

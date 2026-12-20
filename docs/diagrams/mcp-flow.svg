@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 720" role="img" aria-labelledby="title description">
   <title id="title">Read-only MCP repository search flow</title>
-  <desc id="description">An MCP client calls repository discovery or bounded search over stdio. The separate repo_mcp adapter validates inputs and limits, then repo_core checks configured repository identity, index compatibility, pinned generation and freshness before local retrieval. The server returns up to six indexed excerpts or an explicit error. It never writes, builds, syncs, downloads or generates answers.</desc>
+  <desc id="description">An MCP client calls repository discovery or bounded search over stdio. The separate rag_repo.mcp adapter validates inputs and limits, then rag_repo.core checks configured repository identity, index compatibility, pinned generation and freshness before local retrieval. The server returns up to six indexed excerpts or an explicit error. It never writes, builds, syncs, downloads or generates answers.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#9fb4ca"/>
@@ -29,7 +29,7 @@
   <path d="M285 210 H330" class="arrow"/>
 
   <rect x="345" y="115" width="285" height="190" class="card" fill="#12302f" stroke="#2dd4bf"/>
-  <text x="487" y="162" text-anchor="middle" class="label">repo_mcp adapter</text>
+  <text x="487" y="162" text-anchor="middle" class="label">rag_repo.mcp adapter</text>
   <text x="487" y="202" text-anchor="middle" class="detail">opaque ID · query · method checks</text>
   <text x="487" y="235" text-anchor="middle" class="detail">bounded scope · result · concurrency</text>
   <text x="487" y="262" text-anchor="middle" class="detail">rejects client-supplied paths</text>
@@ -37,7 +37,7 @@
   <path d="M635 210 H680" class="arrow"/>
 
   <rect x="695" y="115" width="315" height="190" class="card" fill="#292044" stroke="#a78bfa"/>
-  <text x="852" y="162" text-anchor="middle" class="label">repo_core checks</text>
+  <text x="852" y="162" text-anchor="middle" class="label">rag_repo.core checks</text>
   <text x="852" y="202" text-anchor="middle" class="detail">configured repositories + identity</text>
   <text x="852" y="235" text-anchor="middle" class="detail">compatible pinned index generation</text>
   <text x="852" y="274" text-anchor="middle" class="detail">freshness before retrieval</text>
@@ -63,7 +63,7 @@
   <text x="677" y="615" text-anchor="middle" class="label">Explicit error · no partial result</text>
   <text x="677" y="648" text-anchor="middle" class="detail">unknown ID · unavailable/stale index · invalid scope · timeout · size limit</text>
   <path d="M487 310 V565" class="error-arrow"/>
-  <path d="M852 310 V565" class="error-arrow"/>
+  <path d="M700 310 H660 V565" class="error-arrow"/>
 
   <text x="1055" y="428" class="detail">Repository and index are not modified.</text>
   <text x="1055" y="465" class="detail">No index build, sync or answer generation.</text>

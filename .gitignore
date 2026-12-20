@@ -7,8 +7,9 @@ __pycache__/
 *.py[cod]
 node_modules/
 site/
-src/presentation/dist/
-src/repo_rag/static/mermaid.min.js
+apps/presentation/dist/
+apps/streamlit/src/rag_ui/static/mermaid.min.js
 data/
 *.egg-info/
 NUL
+.secrets/

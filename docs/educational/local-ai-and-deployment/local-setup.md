@@ -1,16 +1,18 @@
 # Local AI and deployment: Ollama, Docker Compose and VS Code
 
-The project demonstrates local inference for the Streamlit answer workflow,
+The project demonstrates local inference for the API-backed Streamlit answer
+workflow,
 with an optional MCP retrieval service and a separate, opt-in VS Code
 connection to the project's Ollama service.
 
-![Docker Compose diagram showing the local Streamlit app, private Ollama service, persistent data, optional isolated MCP service and opt-in VS Code loopback connection.](../../diagrams/docker-compose.svg)
+![Declared Docker and Podman Compose topology showing the Podman UI gateway, Streamlit, API, Ollama, persistent data, isolated MCP and optional VS Code loopback mapping; Docker and Windows credential deployment are not verified.](../../diagrams/docker-compose.svg)
 
 ## Components and boundaries
 
-- **Streamlit app:** serves the local browser UI, scans the configured
-  read-only repository, manages indexes and can ask Ollama to generate an
-  answer from retrieved evidence.
+- **Streamlit app:** serves the local browser UI and calls the authenticated
+  API; it does not scan repositories, manage indexes or call Ollama directly.
+- **API:** reads the configured repository read-only, manages indexes and
+  retrieval, and sends answer requests to Ollama.
 - **Ollama:** runs the selected local language model. Model data is persisted
   separately from indexes. The base Compose configuration does not publish
   Ollama's API to the host.
@@ -39,10 +41,11 @@ Podman and VM forwarding behavior should be checked on the actual host.
 
 ### Worked example: choosing a connection
 
-Suppose a developer wants a local answer in the Streamlit UI. The app searches
-its current index and contacts Ollama on the Compose network; this does not
-require publishing Ollama's API to the host. If the developer also wants VS
-Code chat to use that Ollama service, host access is a separate opt-in.
+Suppose a developer wants a local answer in the Streamlit UI. Streamlit calls
+the API, which searches the current index and contacts Ollama on the backend
+Compose network; this does not require publishing Ollama's API to the host. If
+the developer also wants VS Code chat to use that Ollama service, host access
+is a separate opt-in.
 Neither choice automatically makes an MCP client's model local. Verify each
 client's provider and data handling.
 
@@ -65,8 +68,8 @@ Select a chevron to reveal the answer.
 <strong>1. What does the Streamlit app do in the local workflow?</strong>
 <details><summary aria-label="Show answer to question 1: What does the Streamlit app do in the local workflow?" title="Show answer to question 1: What does the Streamlit app do in the local workflow?">&#8203;</summary>
 
-It provides the UI, manages indexes and can ask Ollama to answer using
-retrieved evidence.
+It provides the UI and calls the API. The API manages indexes and can ask
+Ollama to answer using retrieved evidence.
 
 </details>
 </div>
@@ -93,7 +96,7 @@ It returns indexed excerpts to a client, not generated answers.
 <strong>4. Does the base Compose configuration publish Ollama to the host?</strong>
 <details><summary aria-label="Show answer to question 4: Does the base Compose configuration publish Ollama to the host?" title="Show answer to question 4: Does the base Compose configuration publish Ollama to the host?">&#8203;</summary>
 
-No. The app contacts Ollama over the Compose network.
+No. The API contacts Ollama over the backend Compose network.
 
 </details>
 </div>

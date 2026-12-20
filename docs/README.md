@@ -1,10 +1,15 @@
 # Documentation
 
-- [Educational guides and deep dives](educational/README.md) (Python,
-  Streamlit, RAG, MCP and local deployment)
+- [Educational guides and deep dives](educational/README.md) (architecture,
+  Python, Streamlit, RAG, MCP and local deployment)
+- [Application architecture learning guide](educational/architecture/application-architecture.md)
+- [Infrastructure architecture learning guide](educational/architecture/infrastructure-architecture.md)
 - [What is RAG?](educational/rag-and-search/what-is-rag.md)
 - [What is MCP?](educational/mcp/what-is-mcp.md)
 - [Technical documentation](technical/README.md)
+- [Current implementation architecture](technical/repo_rag.md)
+- [Implemented HTTP API contract and lifecycle](technical/api.md)
+- [Streamlit UI and API client](technical/ui/streamlit.md)
 - [Git workflows and pull request checks](technical/git-workflows.md)
 - [How repository agents work](technical/how-agents-work.md)
 - [Iterative search implementation](technical/iterative-search.md)
@@ -12,7 +17,7 @@
 - [Git tags and release notes](releases.md)
 - [VS Code Ollama integration guide](how-to-guide/vscode-ollama.md) (local Windows/macOS/Linux setup; localhost-only opt-in; client validation varies by installed version)
 - [UX design references](ux/README.md)
-- [Presentation source](../src/presentation/slides.md)
+- [Presentation source](../apps/presentation/slides.md)
 - [Shared diagrams](diagrams/)
 - [Recorded demo page](videos/demo.html)
 - [MCP showcase notes and runner](videos/mcp-showcase.md)

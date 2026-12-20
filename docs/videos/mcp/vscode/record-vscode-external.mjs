@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const repositoryRoot = fileURLToPath(new URL('../../../..', import.meta.url))
-const require = createRequire(path.join(repositoryRoot, 'src', 'presentation', 'package.json'))
+const require = createRequire(path.join(repositoryRoot, 'apps', 'presentation', 'package.json'))
 const { chromium } = require('playwright')
 const record = createRequire(import.meta.url)('./record-vscode-window-share.js')
 

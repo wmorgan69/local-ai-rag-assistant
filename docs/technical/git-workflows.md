@@ -68,9 +68,12 @@ remain independent. It has four validation jobs and a final aggregate gate:
   coverage and checks the configured coverage threshold.
 - **Compose validation** tests the development startup helper and localhost-only
   Ollama configuration; validates local, managed-Git, MCP and GPU Compose
-  configurations; builds the Streamlit and MCP images; and runs a bounded
-  Streamlit startup and health smoke test. The smoke test does not start
-  Ollama, download models, exercise a browser or verify indexing and answers.
+  configurations; builds the separate API and Streamlit images, optional MCP
+  image and managed-sync image; provisions synthetic CI credentials; and runs
+  a bounded API/Streamlit startup and health smoke test. The smoke test starts
+  the Ollama service but does not pull a model, exercise a browser, build an
+  index or verify model-generated answers. Docker CI validation does not
+  establish Windows host credential support.
 - **Presentation validation** installs Node.js 22 and pinned dependencies,
   builds the presentation and runs its tests, including browser-backed checks.
 - **Build and test** requires every preceding validation job to succeed. A

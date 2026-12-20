@@ -93,6 +93,25 @@ compose=(compose --env-file .env -p repo-rag -f deploy/docker/compose.yaml)
 if $git_mode; then
     compose+=(-f deploy/docker/compose.git.yaml)
 fi
+if [[ "$engine" == podman ]]; then
+    compose+=(-f deploy/docker/compose.podman-volumes.yaml)
+fi
+if [[ "$engine" == docker ]]; then
+    if ! server_version=$("$container_cmd" info --format '{{.ServerVersion}}'); then
+        echo 'Failed to read the Docker Engine server version; cannot safely publish the app UI.' >&2
+        exit 1
+    fi
+    if [[ "$server_version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+        server_major=${BASH_REMATCH[1]}
+    else
+        echo "Could not parse Docker Engine server version: $server_version" >&2
+        exit 1
+    fi
+    if (( server_major < 28 )); then
+        echo "Publishing the app UI or Ollama requires Docker Engine 28.0.0 or newer; found $server_version." >&2
+        exit 1
+    fi
+fi
 if $gpu_mode; then
     if [[ "$engine" == podman ]]; then
         compose+=(-f deploy/docker/compose.podman-gpu.yaml)
@@ -101,22 +120,6 @@ if $gpu_mode; then
     fi
 fi
 if $publish_ollama; then
-    if [[ "$engine" == docker ]]; then
-        if ! server_version=$("$container_cmd" info --format '{{.ServerVersion}}'); then
-            echo 'Failed to read the Docker Engine server version; cannot safely publish Ollama.' >&2
-            exit 1
-        fi
-        if [[ "$server_version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
-            server_major=${BASH_REMATCH[1]}
-        else
-            echo "Could not parse Docker Engine server version: $server_version" >&2
-            exit 1
-        fi
-        if (( server_major < 28 )); then
-            echo "Publishing Ollama requires Docker Engine 28.0.0 or newer; found $server_version." >&2
-            exit 1
-        fi
-    fi
     compose+=(-f deploy/docker/compose.ollama-local.yaml)
     if ! "$container_cmd" "${compose[@]}" config --quiet; then
         echo 'Ollama host-publishing Compose configuration is invalid; startup stopped.' >&2
@@ -129,6 +132,7 @@ if $build_mcp; then
     "$container_cmd" "${compose[@]}" --profile mcp build mcp
 fi
 
+"$container_cmd" "${compose[@]}" up --no-deps --abort-on-container-exit --exit-code-from volume-init volume-init
 "$container_cmd" "${compose[@]}" up -d ollama
 "$container_cmd" "${compose[@]}" exec -T ollama sh -c '
     set -eu

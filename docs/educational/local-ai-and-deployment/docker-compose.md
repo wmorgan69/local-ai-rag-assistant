@@ -11,8 +11,9 @@ The default [`compose.yaml`](../../../deploy/docker/compose.yaml) describes:
 
 | Item | Purpose |
 |---|---|
-| `app` | Streamlit UI, indexing and answer workflow |
-| `ollama` | Local answer-model service, contacted by the app |
+| `app` | Streamlit UI and authenticated API client |
+| `api` | Repository/index operations, retrieval and Ollama requests |
+| `ollama` | Local answer-model service, contacted by the API |
 | `mcp` profile | Optional stdio retrieval adapter, isolated from the network |
 | Repository bind mount | Makes the configured repository available read-only |
 | Named volumes | Persist indexes, embedding assets and Ollama model data separately |
@@ -31,11 +32,14 @@ retrieved repository content trustworthy.
 
 ```mermaid
 flowchart TD
-accTitle: Streamlit and Ollama boundaries
-accDescr: The host browser accesses the app on loopback. The app reads the repository through a read-only mount and uses Ollama on the Compose network.
-    Browser[Host browser] -->|Loopback UI| App[Streamlit app]
-    App -->|Compose network| Ollama[Ollama service]
-    Repository[Repository bind mount] -->|Read-only| App
+accTitle: Docker and Podman UI, API and Ollama boundaries
+accDescr: The host browser accesses Streamlit directly on loopback with Docker, or through a loopback gateway with the Podman override. Streamlit calls the authenticated API, which reads the repository through a read-only mount and contacts Ollama on the backend Compose network.
+    Browser[Host browser] -->|Docker base, loopback| App[Streamlit app]
+    Browser -->|Podman override, loopback| Gateway[UI gateway]
+    Gateway -->|HTTP and WebSocket| App
+    App -->|Authenticated HTTP| API[FastAPI service]
+    Repository[Repository bind mount] -->|Read-only| API
+    API -->|Backend Compose network| Ollama[Ollama service]
 ```
 
 ```mermaid
@@ -52,10 +56,10 @@ complete configuration.
 
 ### Worked example: follow a connection
 
-In the base configuration, the app has the environment setting
+In the base configuration, the API has the environment setting
 `OLLAMA_URL: http://ollama:11434`. Here `ollama` is the Compose service name
-used by the app on its network; it is not a request to publish port 11434 on
-the host. The UI port mapping, by contrast, explicitly begins with
+used by the API on its backend network; it is not a request to publish port
+11434 on the host. The UI port mapping, by contrast, explicitly begins with
 `127.0.0.1`, which is the intended host-loopback binding.
 
 The optional host-access override is a separate choice. Read its settings and
@@ -111,7 +115,7 @@ networks.
 <strong>4. Does <code>http://ollama:11434</code> mean the port is published on the host?</strong>
 <details><summary aria-label="Show answer to question 4: Does http://ollama:11434 mean the port is published on the host?" title="Show answer to question 4: Does http://ollama:11434 mean the port is published on the host?">&#8203;</summary>
 
-No. `ollama` is the Compose service name used by the app on its network.
+No. `ollama` is the Compose service name used by the API on its network.
 
 </details>
 </div>

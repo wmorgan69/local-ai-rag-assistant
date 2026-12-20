@@ -1,0 +1,180 @@
+.reveal {
+  font-size: 30px;
+}
+
+.reveal .slides section {
+  box-sizing: border-box;
+  align-items: stretch;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.reveal .slides section h1 {
+  text-align: center;
+  text-transform: none;
+}
+
+.reveal .slides section h1 + p {
+  text-align: center;
+}
+
+.reveal .slides section h2,
+.reveal .slides section h3 {
+  margin: 0 0 0.45em;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
+.reveal .slides section h2 {
+  font-size: 1.25em;
+}
+
+.reveal .slides section h3 {
+  font-size: 1.05em;
+}
+
+.reveal .slides section p,
+.reveal .slides section li {
+  font-size: 0.82em;
+  line-height: 1.3;
+}
+
+.reveal .slides section p {
+  width: 100%;
+  margin: 0.45em 0;
+}
+
+.reveal .slides section p code {
+  white-space: nowrap;
+}
+
+.reveal .slides section ul,
+.reveal .slides section ol {
+  margin: 0.25em 0 0 1.1em;
+}
+
+.reveal .slides section li {
+  margin: 0.2em 0;
+}
+
+.reveal .slides section img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 430px;
+  height: auto;
+  margin: 0.2em auto;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.reveal .slides section .slide-image {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  color: #fff;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.reveal .slides section .slide-image span {
+  display: block;
+  font-size: 0.55em;
+  text-align: center;
+}
+
+.slide-image:focus-visible,
+.image-viewer button:focus-visible,
+.image-viewer__viewport:focus-visible {
+  outline: 3px solid #42affa;
+  outline-offset: 3px;
+}
+
+.image-viewer {
+  box-sizing: border-box;
+  width: 96vw;
+  max-width: none;
+  height: 94vh;
+  max-height: none;
+  padding: 0.75rem;
+  border: 1px solid #42affa;
+  border-radius: 0.4rem;
+  color: white;
+  background: #191919;
+}
+
+.image-viewer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.image-viewer::backdrop {
+  background: rgb(0 0 0 / 85%);
+}
+
+.image-viewer__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.image-viewer__toolbar button {
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  border: 1px solid #aeb8c2;
+  border-radius: 0.25rem;
+  color: white;
+  background: #273446;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.image-viewer__toolbar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.image-viewer__viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  text-align: center;
+}
+
+.image-viewer__viewport img {
+  display: block;
+  max-width: none;
+  height: auto;
+  margin: 0 auto;
+}
+
+.reveal .slides section pre {
+  width: 100%;
+  max-height: 58vh;
+  box-shadow: none;
+}
+
+.reveal .slides section pre code {
+  max-height: 58vh;
+  font-size: 0.8em;
+  line-height: 1.3;
+}
+
+.reveal .slides section pre code.dotenv,
+.reveal .slides section pre.startup-command code {
+  font-size: 1.15em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .reveal {
+    font-size: 27px;
+  }
+
+}

@@ -14,10 +14,10 @@ index. Benchmarking its benefit remains pending: hashing still requires reading
 file contents, and scanning or writing the complete index may dominate the
 remaining time.
 
-Today [indexing.py](../../src/repo_core/indexing.py) reuses vectors for
+Today [indexing.py](../../packages/python/src/rag_repo/core/indexing.py) reuses vectors for
 matching chunk text in a compatible index, but refresh still scans and chunks
 the repository and constructs and writes a new FAISS index.
-[scanner.py](../../src/repo_core/scanner.py) reads and hashes source contents
+[scanner.py](../../packages/python/src/rag_repo/core/scanner.py) reads and hashes source contents
 on builds, applies exclusions and secret detection, and checks for observed
 changes during scanning. Question-time freshness checks normally use
 filesystem metadata and can miss metadata-preserving edits. Refresh remains

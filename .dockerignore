@@ -14,8 +14,8 @@ __pycache__
 node_modules
 **/node_modules
 site
-src/presentation
-src/repo_rag/static/mermaid.min.js
+apps/presentation
+apps/streamlit/src/rag_ui/static/mermaid.min.js
 data
 docs
 tests

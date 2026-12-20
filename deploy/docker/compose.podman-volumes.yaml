@@ -1,0 +1,37 @@
+services:
+  volume-init:
+    volumes: !override
+      - index-data:/data
+      - embedding-models:/models
+      - api-secrets:/run/api-secrets
+      - streamlit-secrets:/run/streamlit-secrets
+    entrypoint: ["python", "-m", "rag_repo.api.volume_init"]
+  api:
+    volumes:
+      - index-data:/data
+      - embedding-models:/models
+      - api-secrets:/run/secrets:ro
+  app:
+    ports: !reset []
+  ui-gateway:
+    image: repo-rag-ui-gateway:local
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.ui-gateway
+    networks:
+      - ui
+      - ui-ingress
+    ports:
+      - "127.0.0.1:${APP_PORT:-8501}:8080"
+    depends_on:
+      app:
+        condition: service_started
+        restart: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+
+networks:
+  ui-ingress:

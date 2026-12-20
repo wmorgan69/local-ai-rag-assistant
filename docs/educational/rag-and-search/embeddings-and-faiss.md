@@ -19,7 +19,7 @@ neighbors so context near a boundary may appear in both. Imagine the text
 | 3 | `[8:12]` | `IJKL` |
 
 `EF` and `IJ` are repeated at the boundaries. The last chunk can be shorter.
-In the project, [`split_file`](../../../src/repo_core/chunking.py) defaults to
+In the project, [`split_file`](../../../packages/python/src/rag_repo/core/chunking.py) defaults to
 1,000 **characters** with 200 characters of overlap; these are not model
 tokens. It also records one-based source line ranges. Character boundaries
 can split words or lines, so readers may need surrounding source context.
@@ -51,7 +51,7 @@ their values and rankings depend on the model and input text.
 
 The project requests normalized embeddings and normalizes vectors for its
 FAISS `IndexFlatIP` inner-product index. See
-[`indexing.py`](../../../src/repo_core/indexing.py). This simplified example
+[`indexing.py`](../../../packages/python/src/rag_repo/core/indexing.py). This simplified example
 explains the underlying comparison, not every retrieval or reranking step.
 
 ## 3. Indexing and querying
@@ -69,8 +69,8 @@ explains the underlying comparison, not every retrieval or reranking step.
 
 The embedding model and the language model have different jobs. The former
 produces vectors for retrieval; the latter generates text from a prompt.
-This project uses Ollama for the Streamlit answer model, not as the FAISS
-index itself. Keyword search can rank literal text without a semantic query,
+The API uses Ollama for answer generation; it is not the FAISS index itself.
+Keyword search can rank literal text without a semantic query,
 but still requires a valid current index in this application.
 
 ## Why compatibility and provenance matter
@@ -85,8 +85,8 @@ Chunks retain repository-relative paths and one-based inclusive line ranges.
 Chunk boundaries may split lines or omit surrounding context. A citation
 helps find evidence but does not certify the generated claim.
 
-Look at [`create_embeddings` and index persistence](../../../src/repo_core/indexing.py)
-and [`split_file`](../../../src/repo_core/chunking.py). The
+Look at [`create_embeddings` and index persistence](../../../packages/python/src/rag_repo/core/indexing.py)
+and [`split_file`](../../../packages/python/src/rag_repo/core/chunking.py). The
 [technical indexing explanation](../../technical/how-rag-works.md#3-create-and-store-embeddings)
 describes persistence and freshness limitations.
 

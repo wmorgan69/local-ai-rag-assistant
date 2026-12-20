@@ -95,7 +95,7 @@ Separately, this repository's GitHub Actions workflow will build the Reveal.js s
 
 1. Select an individual repository or, when more than one is configured, **All repositories**. A local mount may be a Git root or a parent of immediate Git repository children; managed mode supports a legacy single URL or a list of public GitHub HTTPS URLs.
 2. Scan text files deterministically, honoring `.gitignore` and explicit exclusions. Include the simulator's `.cs`, `.csproj`, `.slnx`, `.ts`, `.tsx`, `.js`, `.jsx`, `.py`, `.sh`, `.sql`, `.json`, `.yaml`, `.yml`, `.md`, `.html`, `requirements.txt`, and relevant Docker/Compose configuration files, including extensionless `Dockerfile` files.
-3. Exclude `.git`, dependencies, build output, coverage, binaries, model/index data, `.env` files, `.secrets`, credentials, and other sensitive or generated files. Do not follow repository symlinks. Apply file-size and text/encoding checks, and report skipped files and scan errors.
+3. Exclude `.git`, dependencies, build output, coverage, binaries, model/index data, `.env` files, `.secrets`, credentials, and other sensitive or generated files. Do not follow repository symlinks, Windows junctions or other reparse points. Apply file-size and text/encoding checks, and report skipped files and scan errors.
 4. Split text into approximately 1,000-character chunks with 200-character overlap as an initial, testable setting. Preserve repository-relative paths and start/end line numbers.
 5. Embed each chunk locally and persist the FAISS index and metadata together. Record the repository identity, revision where available, embedding model and chunking settings. Build a replacement index safely so a failed rebuild does not destroy the last usable index.
 6. Embed the question, retrieve up to six chunks, and pass their text and identifiers to the LLM. Display citations for the actual retrieved sources, with line ranges; do not fabricate references.
@@ -172,26 +172,29 @@ AGENTS.md
   agents/
   instructions/
   workflows/
-src/
-  repo_core/
-    repository.py
-    scanner.py
-    indexing.py
-    retrieval.py
-  repo_rag/
-    app.py
-    answer_worker.py
-  repo_mcp/
-    server.py
+apps/
+  streamlit/
+    src/rag_ui/
+      app.py
+      api_client.py
+      mermaid.py
+      mermaid/
   presentation/
     slides.md
     src/
     package.json
     tsconfig.json
+packages/
+  python/
+    src/rag_repo/
+      api/
+      core/
+      mcp/
 tests/
-  repo_core/
-  repo_rag/
-  repo_mcp/
+  apps/streamlit/
+  python/api/
+  python/core/
+  python/mcp/
 deploy/docker/
   Dockerfile
   Dockerfile.mcp
@@ -217,7 +220,7 @@ Each milestone produces a working increment with focused tests and updated docum
    - Acceptance: a clean checkout runs the documented formatting/lint and test commands; instructions clearly distinguish this RAG project from the simulator it indexes.
 2. **Safe repository scanner**
    - Implement file discovery, exclusions, read-only access, text/size limits, and clear skipped-file diagnostics.
-   - Acceptance: tests cover simulator file types, ignored and sensitive files, unsupported/binary files, and symlinks escaping the root.
+   - Acceptance: tests cover simulator file types, ignored and sensitive files, unsupported/binary files, and symlinks or junctions escaping the root.
 3. **Chunking and metadata**
    - Implement overlapping chunks with stable relative paths and line ranges.
    - Acceptance: tests cover small files, boundaries, overlap, and accurate citation ranges.
@@ -257,8 +260,8 @@ process in the standalone `local-ai-rag-assistant` repository, not merely a
 one-off export:
 
 1. Enable GitHub Pages for the standalone `local-ai-rag-assistant` repository with **GitHub Actions** as the source and use its `github-pages` environment.
-2. Create `src/presentation/slides.md` using Markdown and `---` slide separators. Include an overview, architecture, scanning, chunking, embeddings, FAISS, retrieval, prompting and citations, Compose setup, a simulator demo, tests, limitations, and next steps.
-3. In `src/presentation/`, use the pinned Reveal.js dependency and run `npm ci` followed by `npm run slides` to compile the TypeScript and generate `site/index.html` and its local assets. Use relative asset links and avoid requiring remote assets for presentation playback.
+2. Create `apps/presentation/slides.md` using Markdown and `---` slide separators. Include an overview, architecture, scanning, chunking, embeddings, FAISS, retrieval, prompting and citations, Compose setup, a simulator demo, tests, limitations, and next steps.
+3. In `apps/presentation/`, use the pinned Reveal.js dependency and run `npm ci` followed by `npm run slides` to compile the TypeScript and generate `site/index.html` and its local assets. Use relative asset links and avoid requiring remote assets for presentation playback.
 4. Preview the generated HTML locally. Check slide navigation, code blocks, diagrams, citations, keyboard usability, and desktop/mobile layout.
 5. Add this repository's Pages workflow to install pinned presentation tooling, render the deck to its output directory, and upload that static site through the GitHub Pages deployment actions.
 6. Validate the workflow and generated site in a PR. Merge only through the normal approved process; verify `https://wmorgan69.github.io/local-ai-rag-assistant/` after the workflow succeeds.
