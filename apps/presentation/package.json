@@ -12,6 +12,6 @@
     "@types/node": "22.20.7",
     "playwright": "1.66.0",
     "reveal.js": "6.0.2",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }
