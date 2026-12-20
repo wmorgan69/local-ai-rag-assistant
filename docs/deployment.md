@@ -165,8 +165,9 @@ Ollama container interrupts requests, so obtain approval first. Do not use
 `down --volumes`; the [VS Code Ollama guide](how-to-guide/vscode-ollama.md)
 covers port conflicts, platform-specific listener checks, provider setup and
 rollback. Docker Engine 28.0.0 or newer is required for localhost-published
-ports, including the app UI and the optional Ollama API; older versions can
-allow same-layer-2 access. The `docker-dev-start.sh` helper checks this before
+ports, including the loopback-published UI gateway and the optional
+Ollama API; older versions can allow same-layer-2 access. The
+`docker-dev-start.sh` helper checks this before
 starting Docker. Direct Compose use must meet the same minimum. Podman requires
 its own actual-listener verification.
 
@@ -522,10 +523,23 @@ check after adding `compose.podman-volumes.yaml`. The `volume-init` service
 exited successfully, the API and app read separate mode-0600 credential
 volumes as UID/GID 1000, API writes reached fresh index/model volumes with UID
 1000, API health returned HTTP 200, app/API session and repository discovery
-returned HTTP 201/200. On the Windows WSL2 host, Podman did not forward a port
-published directly from an internal-only network. The Podman override now
-publishes the UI through a separate unprivileged gateway on loopback; the app
-and API remain on their internal network.
+returned HTTP 201/200. On the Windows WSL2 host, Podman did not forward a port published directly
+from an internal-only network. This observed limitation is also relevant to
+Docker: the internal-only `ui` network does not actually publish the Streamlit
+host port. The base Compose configuration uses the existing non-root,
+read-only gateway for both Docker and Podman. It is the only UI service
+published, at host loopback `APP_PORT` to gateway port 8080, and forwards
+HTTP/WebSockets to `app:8501` over `ui`. Streamlit remains attached only to
+internal `ui`, with no host-published port or direct ingress/egress. The
+gateway joins `ui` and `ui-ingress` and has no credential, repository or data
+mounts; the Podman override contains volume and initializer settings. The
+gateway returns HTTP 403 unless the
+`Host` header is `localhost` or `127.0.0.1`, optionally followed by a port;
+custom hostnames are rejected. Use `localhost` or `127.0.0.1` in the browser.
+Streamlit remains responsible for Origin protection. Docker Engine 28.0.0 or
+newer remains required.
+The configuration is implemented, but full Docker and Podman Compose runtime
+validation remains unverified.
 A test-only injected embedding fixture can exercise synthetic index publication
 through tests. It does not set a production environment flag and did not
 download or run a real model.
@@ -578,9 +592,10 @@ The sync command shown is for `REPOSITORY_URL`. For `REPOSITORY_URLS`, add
 as in the Docker example above.
 
 Omit the Git override for local mounts, or the Podman GPU override for CPU.
-Keep the Podman volumes override for its credential handling and loopback UI
-gateway. The gateway forwards HTTP and WebSocket traffic to the app without
-publishing the API or Ollama.
+Keep the Podman volumes override for its volume and initializer settings. The
+base Compose configuration provides the loopback-published UI gateway for both
+Docker and Podman. It forwards HTTP and WebSocket traffic to
+the app without publishing the API or Ollama.
 For later `stop`, sync, `up`, `exec` and `down` commands, use `podman compose`
 with that same configuration. The Bash helper accepts `--podman --git --gpu`
 after explicit clone sync; `--podman --setup-gpu` performs setup only.

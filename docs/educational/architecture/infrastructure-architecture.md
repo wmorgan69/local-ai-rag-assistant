@@ -12,24 +12,23 @@ and [deployment modes](../../deployment.md).
 
 ## Services and connections
 
-The base Compose file defines Streamlit, an API, Ollama and a startup volume
-initializer. An MCP service is optional. The Podman override adds a gateway;
-the browser paths below are alternatives, not two simultaneous entry points.
+The base Compose file defines Streamlit, an API, Ollama, a startup volume
+initializer and a UI gateway. An MCP service is optional. The gateway is the
+single browser entry point for both engines.
 
 ```mermaid
 flowchart LR
 accTitle: Simplified Compose infrastructure
-accDescr: In base Docker Compose the browser reaches Streamlit over loopback. With the Podman override it instead reaches a loopback Nginx gateway that forwards to Streamlit. Streamlit calls the API on the internal UI network. The API and Ollama communicate on the separate backend network. The API reads a repository mount and reads and writes index and embedding volumes. Ollama has a model volume. Optional isolated MCP reads the repository, index and embedding cache.
+accDescr: The browser reaches a non-root, read-only gateway published on loopback for both Docker and Podman. The gateway joins internal ui and ui-ingress and forwards HTTP and WebSocket traffic to Streamlit, which has no host-published port and remains attached only to internal ui. Streamlit calls the API there. The API and Ollama communicate on the separate backend network. The API reads a repository mount and reads and writes index and embedding volumes. Ollama has a model volume. Optional isolated MCP reads the repository, index and embedding cache.
     Browser[Browser]
     subgraph UI["Internal UI network"]
-        Gateway[Podman Nginx gateway]
+        Gateway[Non-root read-only UI gateway]
         Streamlit[Streamlit]
         API[API]
         Gateway -->|HTTP and WebSocket| Streamlit
         Streamlit -->|Authenticated HTTP| API
     end
-    Browser -->|Base Docker: loopback| Streamlit
-    Browser -->|Podman override: loopback| Gateway
+    Browser -->|127.0.0.1:APP_PORT → :8080| Gateway
     API <-->|Backend network| Ollama[Ollama]
     API -->|Read only| Repo[Repository mount]
     API -->|Read and write| Index[(Index volume)]
@@ -40,8 +39,12 @@ accDescr: In base Docker Compose the browser reaches Streamlit over loopback. Wi
     MCP -->|Read only| Cache
 ```
 
-The API belongs to both networks. The optional gateway also joins a separate
-ingress network. The diagram omits the initializer and credential volumes,
+The API belongs to both `ui` and `backend` networks. The gateway also joins a
+separate `ui-ingress` network and has no credential, repository or data mounts.
+The Podman override contains volume and initializer settings. This topology
+addresses the fact that Docker does not publish a Streamlit host port from an
+internal-only network. Docker Engine 28.0.0 or newer remains required for
+loopback-published ports. The diagram omits the initializer and credential volumes,
 which are described below.
 
 | Service | Infrastructure role |
@@ -51,22 +54,24 @@ which are described below.
 | Ollama (`ollama`) | Serves answer models to the API. |
 | Initializer (`volume-init`) | Checks data volume access and prepares or validates API credentials before API startup. |
 | MCP (`mcp`, optional) | Serves a client over stdio with read-only repository and index access, without a Compose network. |
-| Gateway (`ui-gateway`, Podman override) | Forwards browser HTTP and WebSocket traffic to Streamlit. |
+| Gateway (`ui-gateway`, base configuration) | The only published UI service; forwards browser HTTP and WebSocket traffic to Streamlit. |
 
 ## Ingress and networks
 
-In the base Docker configuration, Streamlit publishes a port on `127.0.0.1`;
-`APP_PORT` can change the host port. The Podman override removes that mapping
-and publishes the Nginx gateway on loopback instead. The gateway connects to
-the UI and ingress networks and forwards traffic to Streamlit. This addresses
-Podman WSL2 forwarding from an internal-only network. It has no repository,
-index, model or credential mounts and does not join the backend network.
+The Compose configuration publishes only the gateway on
+`127.0.0.1:${APP_PORT:-8501}:8080`; `APP_PORT` changes the host port.
+Streamlit has no published port. It is attached only to internal `ui` and has
+no direct ingress/egress; the gateway joins `ui` and `ui-ingress` and forwards
+HTTP/WebSocket requests to `app:8501`. It runs read-only and non-root, has no
+repository, index, model or credential mounts, and does not join `backend`.
+The Podman override provides volume and initializer settings.
 
 The gateway is **not authentication**. The UI is a local development interface,
 not a public service. Keep it off untrusted networks and verify loopback
 forwarding on the actual host, especially with Podman or VM-backed engines.
 
-The `ui` network is declared internal and carries Streamlit-to-API requests.
+The `ui` network is declared internal and carries gateway-to-Streamlit and
+Streamlit-to-API requests.
 The API also joins `backend` to contact Ollama; `backend` is not declared
 internal. Neither API nor Ollama has a published host port in the base
 configuration. An explicit Ollama opt-in changes host exposure; see the
@@ -123,8 +128,8 @@ on a particular setup.
 
 1. Find services, networks and volumes in
    [base Compose](../../../deploy/docker/compose.yaml).
-2. Compare the [Podman override](../../../deploy/docker/compose.podman-volumes.yaml)
-   and its [gateway configuration](../../../deploy/docker/ui-gateway.conf).
+2. Inspect the [gateway configuration](../../../deploy/docker/ui-gateway.conf)
+   and compare the [Podman credential-volume override](../../../deploy/docker/compose.podman-volumes.yaml).
 3. Find the read-only application mount and the explicit sync service in the
    [managed Git override](../../../deploy/docker/compose.git.yaml).
 4. Follow credential and data-volume initialization in
@@ -136,11 +141,12 @@ follow them.
 ## Review questions
 
 <div>
-<strong>1. How does browser ingress differ between base Docker and Podman?</strong>
-<details><summary aria-label="Show answer to question 1: How does browser ingress differ between base Docker and Podman?" title="Show answer to question 1: How does browser ingress differ between base Docker and Podman?">&#8203;</summary>
+<strong>1. How does browser ingress work in the base Docker and Podman configurations?</strong>
+<details><summary aria-label="Show answer to question 1: How does browser ingress work in the base Docker and Podman configurations?" title="Show answer to question 1: How does browser ingress work in the base Docker and Podman configurations?">&#8203;</summary>
 
-The base Docker configuration publishes Streamlit on loopback. The Podman
-override instead publishes a loopback Nginx gateway that forwards to Streamlit.
+Both configurations publish only the loopback gateway at host `APP_PORT` to
+gateway port 8080. It forwards HTTP and WebSocket traffic to Streamlit on
+`app:8501`; Streamlit itself has no host-published port.
 
 </details>
 </div>

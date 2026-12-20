@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1200" role="img" aria-labelledby="title description">
-  <title id="title">Declared Docker and Podman Compose topology for Streamlit, API, Ollama and optional MCP</title>
-  <desc id="description">The Docker base configuration publishes Streamlit on a loopback host port. The Podman override instead publishes an unprivileged gateway on loopback; the gateway forwards HTTP and WebSocket traffic to Streamlit and joins only the ui and ui-ingress networks. Streamlit calls the authenticated API on the internal ui network; the API also joins the backend network and calls Ollama. The API mounts the configured repository read-only and writes index and embedding volumes. A network-isolated volume-init service inspects data and model volumes and provisions separate API and Streamlit credential volumes. The optional MCP service has no network and read-only repository, index and model-cache mounts. The diagram describes configuration, not verified Docker or Windows credential deployment.</desc>
+  <title id="title">Docker and Podman Compose topology for Streamlit, gateway, API, Ollama and optional MCP</title>
+  <desc id="description">The base configuration publishes only a non-root, read-only gateway at host loopback APP_PORT to gateway port 8080. The gateway returns 403 unless the Host header is localhost or 127.0.0.1, optionally followed by a port; custom hostnames are rejected. Streamlit remains responsible for Origin protection. The gateway forwards HTTP and WebSocket traffic to Streamlit on app:8501 and joins ui and ui-ingress. Streamlit has no published host port and remains attached only to internal ui. The Podman override contains volume and initializer settings. The API also joins the backend network and calls Ollama. The API mounts the configured repository read-only and writes index and embedding volumes. A network-isolated volume-init service inspects data and model volumes and provisions separate API and Streamlit credential volumes. The optional MCP service has no network and read-only repository, index and model-cache mounts. Full Docker and Podman Compose runtime validation remains unverified.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#9fb4ca"/>
@@ -26,7 +26,7 @@
 
   <rect x="270" y="52" width="1500" height="1095" rx="24" fill="#111827" stroke="#64748b" stroke-width="2" stroke-dasharray="10 9"/>
   <rect x="305" y="35" width="900" height="36" rx="10" fill="#111827"/>
-  <text x="325" y="61" class="heading">DOCKER BASE + PODMAN OVERRIDE · DECLARED CONFIGURATION</text>
+  <text x="325" y="61" class="heading">DOCKER + PODMAN · SHARED UI INGRESS</text>
 
   <text x="310" y="111" class="heading">ui network · internal: true</text>
   <rect x="295" y="125" width="785" height="240" rx="20" fill="#172554" fill-opacity=".26" stroke="#60a5fa" stroke-width="2"/>
@@ -35,12 +35,12 @@
 
   <rect x="25" y="180" width="210" height="125" class="panel" fill="#1e293b" stroke="#60a5fa"/>
   <text x="130" y="227" text-anchor="middle" class="label">Browser</text>
-  <text x="130" y="266" text-anchor="middle" class="detail">127.0.0.1:8501</text>
+  <text x="130" y="266" text-anchor="middle" class="detail">127.0.0.1:APP_PORT</text>
 
   <rect x="320" y="165" width="250" height="155" class="panel" fill="#172554" stroke="#60a5fa"/>
   <text x="445" y="210" text-anchor="middle" class="label">app · Streamlit</text>
-  <text x="445" y="249" text-anchor="middle" class="detail">Docker: loopback-published</text>
-  <text x="445" y="285" text-anchor="middle" class="small">API token only; no repo/index mounts</text>
+  <text x="445" y="249" text-anchor="middle" class="detail">no host-published port</text>
+  <text x="445" y="285" text-anchor="middle" class="small">internal ui only · no direct ingress/egress</text>
 
   <rect x="800" y="155" width="330" height="175" class="panel" fill="#292044" stroke="#a78bfa"/>
   <text x="965" y="203" text-anchor="middle" class="label">api · FastAPI</text>
@@ -53,8 +53,6 @@
   <text x="1465" y="249" text-anchor="middle" class="detail">private port 11434</text>
   <text x="1465" y="285" text-anchor="middle" class="small">no host mapping by default</text>
 
-  <path d="M240 243 H310" class="arrow"/>
-  <text x="275" y="225" text-anchor="middle" class="small">Docker</text>
   <path d="M575 243 H790" class="arrow"/>
   <text x="680" y="225" text-anchor="middle" class="small">authenticated HTTP</text>
   <path d="M1135 243 H1290" class="arrow"/>
@@ -114,16 +112,16 @@
   <text x="1465" y="815" text-anchor="middle" class="small">index/cache read-only</text>
 
   <rect x="320" y="815" width="900" height="112" rx="14" fill="#172554" fill-opacity=".26" stroke="#60a5fa" stroke-width="2" stroke-dasharray="8 6"/>
-  <text x="340" y="839" class="small">PODMAN OVERRIDE · replaces the direct Docker UI port mapping</text>
+  <text x="340" y="839" class="small">SHARED DOCKER + PODMAN UI GATEWAY · Podman override: volume + initializer settings</text>
   <rect x="340" y="851" width="230" height="44" rx="8" fill="#1e293b" stroke="#60a5fa"/>
-  <text x="455" y="879" text-anchor="middle" class="small">Browser · 127.0.0.1:8501</text>
+  <text x="455" y="879" text-anchor="middle" class="small">Browser · 127.0.0.1:APP_PORT</text>
   <rect x="640" y="851" width="230" height="44" rx="8" fill="#172554" stroke="#60a5fa"/>
-  <text x="755" y="879" text-anchor="middle" class="small">ui-gateway · :8080</text>
+  <text x="755" y="879" text-anchor="middle" class="small">ui-gateway · :8080 · non-root/read-only</text>
   <rect x="940" y="851" width="230" height="44" rx="8" fill="#172554" stroke="#60a5fa"/>
   <text x="1055" y="879" text-anchor="middle" class="small">app · Streamlit :8501</text>
   <path d="M575 873 H630" class="arrow"/>
   <path d="M875 873 H930" class="arrow"/>
-  <text x="770" y="914" text-anchor="middle" class="small">Gateway joins ui-ingress + ui only; HTTP and WebSocket forwarding</text>
+  <text x="770" y="914" text-anchor="middle" class="small">Host localhost/127.0.0.1 only · custom names rejected · Streamlit checks Origin</text>
 
   <rect x="25" y="975" width="210" height="95" class="panel" fill="#1e293b" stroke="#64748b"/>
   <text x="130" y="1014" text-anchor="middle" class="detail">Credential source files</text>
@@ -133,5 +131,5 @@
   <rect x="1120" y="325" width="420" height="40" rx="8" fill="#111827"/>
   <text x="1330" y="342" text-anchor="middle" class="small">Optional override: 127.0.0.1:11434</text>
   <text x="1330" y="359" text-anchor="middle" class="small">verify host/provider forwarding</text>
-  <text x="900" y="1132" text-anchor="middle" class="small">Credentials originate inside named volumes; Docker and Windows deployment are not verified by this topology.</text>
+  <text x="900" y="1132" text-anchor="middle" class="small">Credentials originate inside named volumes; full Docker and Podman Compose runtime validation remains unverified.</text>
 </svg>

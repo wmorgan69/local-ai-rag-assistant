@@ -81,8 +81,6 @@ services:
       RAG_API_URL: http://api:8000
       RAG_API_TOKEN_FILE: /run/secrets/streamlit_api_token
       RAG_API_CONTAINER_SECRETS: "1"
-    ports:
-      - "127.0.0.1:${APP_PORT:-8501}:8501"
     volumes:
       - streamlit-secrets:/run/secrets:ro
     depends_on:
@@ -93,6 +91,25 @@ services:
     security_opt: ["no-new-privileges:true"]
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=128m
+  ui-gateway:
+    image: repo-rag-ui-gateway:local
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.ui-gateway
+    networks:
+      - ui
+      - ui-ingress
+    ports:
+      - "127.0.0.1:${APP_PORT:-8501}:8080"
+    depends_on:
+      app:
+        condition: service_started
+        restart: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
   mcp:
     image: repo-mcp:local
     build:
@@ -145,4 +162,5 @@ volumes:
 networks:
   ui:
     internal: true
+  ui-ingress:
   backend:

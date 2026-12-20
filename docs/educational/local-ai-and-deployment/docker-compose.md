@@ -11,16 +11,23 @@ The default [`compose.yaml`](../../../deploy/docker/compose.yaml) describes:
 
 | Item | Purpose |
 |---|---|
-| `app` | Streamlit UI and authenticated API client |
+| `app` | Streamlit UI and authenticated API client; attached only to internal `ui` |
+| `ui-gateway` | Non-root, read-only browser ingress, forwarding HTTP/WebSockets to `app:8501` |
 | `api` | Repository/index operations, retrieval and Ollama requests |
 | `ollama` | Local answer-model service, contacted by the API |
 | `mcp` profile | Optional stdio retrieval adapter, isolated from the network |
 | Repository bind mount | Makes the configured repository available read-only |
 | Named volumes | Persist indexes, embedding assets and Ollama model data separately |
 
-The app's published UI port is bound to `127.0.0.1` in the base configuration;
-the UI has no authentication and must not be exposed to untrusted networks.
-Ollama has no host port in that base file. An
+The Compose configuration publishes only the gateway, at
+`127.0.0.1:${APP_PORT:-8501}:8080`, for both Docker and Podman. Streamlit has
+no host-published port and remains on the internal `ui` network, without direct
+ingress/egress. The gateway joins `ui` and `ui-ingress` and has no credential,
+repository or data mounts. The Podman override contains volume and initializer
+settings. Docker Engine 28.0.0 or
+newer remains required for loopback publication. The UI has no authentication
+and must not be exposed to untrusted networks. Ollama has no host port in the
+base file. An
 [optional override](../../../deploy/docker/compose.ollama-local.yaml) enables
 loopback access for host clients. Host and virtualization behavior must still
 be verified; see the [VS Code guide](../../how-to-guide/vscode-ollama.md).
@@ -33,10 +40,9 @@ retrieved repository content trustworthy.
 ```mermaid
 flowchart TD
 accTitle: Docker and Podman UI, API and Ollama boundaries
-accDescr: The host browser accesses Streamlit directly on loopback with Docker, or through a loopback gateway with the Podman override. Streamlit calls the authenticated API, which reads the repository through a read-only mount and contacts Ollama on the backend Compose network.
-    Browser[Host browser] -->|Docker base, loopback| App[Streamlit app]
-    Browser -->|Podman override, loopback| Gateway[UI gateway]
-    Gateway -->|HTTP and WebSocket| App
+accDescr: The host browser reaches the non-root, read-only loopback-published UI gateway in both Docker and Podman. The gateway forwards HTTP and WebSocket traffic to Streamlit, which has no host-published port and remains only on internal ui. Streamlit calls the authenticated API, which reads the repository through a read-only mount and contacts Ollama on the backend Compose network.
+    Browser[Host browser] -->|127.0.0.1:APP_PORT to :8080| Gateway[UI gateway]
+    Gateway -->|HTTP and WebSocket to app:8501| App[Streamlit app]
     App -->|Authenticated HTTP| API[FastAPI service]
     Repository[Repository bind mount] -->|Read-only| API
     API -->|Backend Compose network| Ollama[Ollama service]

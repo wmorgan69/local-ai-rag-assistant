@@ -73,7 +73,7 @@ a cloud model. See [read-only retrieval](../mcp/read-only-retrieval.md).
 ## Deployment architecture
 
 The [infrastructure architecture guide](infrastructure-architecture.md)
-explains how Compose deploys these components, including the Podman gateway,
+explains how Compose deploys these components, including the shared UI gateway,
 networks, storage and credentials.
 
 ## Where data lives and where trust changes

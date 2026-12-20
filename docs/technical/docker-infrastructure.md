@@ -9,24 +9,26 @@ embeddings and Ollama requests.
 
 ## Base topology
 
-![Declared Compose topology: Docker loopback UI, Podman UI gateway, private API, Ollama, credential initializer, persistent volumes and isolated read-only MCP service](../diagrams/docker-compose.svg)
+![Shared Docker and Podman gateway topology, with private API, Ollama, credential initializer, persistent volumes and isolated read-only MCP service](../diagrams/docker-compose.svg)
 
-The `ui` network is configured as `internal: true`; it connects Streamlit and
-the API. The API is also attached to the separate `backend` network, which
-connects it to Ollama and is not declared `internal`. Neither the API nor
-Ollama publishes a host port in the base Compose file. Streamlit publishes
-only port `8501` on `127.0.0.1`; an optional `APP_PORT` changes the host port.
-Network names and port mappings describe the Compose configuration; they do
-not by themselves establish that a Docker runtime or host credential path has
-been verified.
+The base Compose configuration routes both Docker and Podman browser traffic
+through the existing `ui-gateway`. The gateway runs read-only and non-root,
+connects to the internal `ui` and separate `ui-ingress` networks, and is the
+only service with a published UI port:
+`127.0.0.1:${APP_PORT:-8501}:8080`. It forwards HTTP and WebSocket traffic
+to `app:8501`, with no credential, repository or data mounts. Streamlit
+remains attached only to internal `ui`, with no published host port or direct
+ingress/egress; its API connection remains on `ui`.
 
-For Podman, [compose.podman-volumes.yaml](../../deploy/docker/compose.podman-volumes.yaml)
-replaces the app's published port with a non-root, read-only Nginx gateway.
-The gateway connects to `ui` and a separate ingress network, publishes only
-`127.0.0.1:${APP_PORT:-8501}`, and forwards HTTP and WebSocket traffic to
-Streamlit. It has no credentials, repository or data volumes and cannot
-reach the backend network. This avoids Podman WSL2's failure to forward a
-port published directly from an internal-only network.
+The `ui` network connects Streamlit, the gateway and API. The API is also
+attached to the separate `backend` network, which connects it to Ollama and is
+not declared `internal`. Neither the API nor Ollama publishes a host port in
+the base Compose file. The Podman override contains volume and initializer
+settings; it does not add or replace the gateway. This topology addresses the
+fact that Docker does not actually publish the Streamlit host port when that
+service is attached only to an internal network. Docker Engine 28.0.0 or newer
+remains required for loopback-only host publication. Full Docker and Podman
+Compose runtime validation remains unverified.
 
 For local Windows VS Code use only, the separate
 [Compose opt-in](../../deploy/docker/compose.ollama-local.yaml) adds
@@ -109,8 +111,9 @@ The `app` service builds the Streamlit image and sets:
 - `RAG_API_TOKEN_FILE=/run/secrets/streamlit_api_token`
 
 It mounts only the restricted Streamlit token file. The browser reaches this
-service through the loopback-published app port; Streamlit sends API requests
-server-to-server.
+service through the loopback-published gateway; Streamlit sends API requests
+server-to-server. The app itself has no published host port and remains
+attached only to the internal `ui` network.
 
 The app depends on the API health check and never waits for or contacts Ollama
 directly. Raw Compose commands do not pull models; the API checks configured
@@ -238,8 +241,20 @@ and must not be combined with the Docker NVIDIA override.
 
 ## Network and security boundaries
 
-- The application UI uses loopback host binding.
-- The application and Ollama communicate on the private Compose network.
+- The gateway is the only UI service with a loopback-published host
+  port; Streamlit itself has no published port and remains on internal `ui`.
+- The read-only, non-root gateway joins `ui` and `ui-ingress`, forwards HTTP and
+  WebSockets to `app:8501`, and has no credential, repository or data mounts.
+- `ui-ingress` is not internal, so a compromised gateway can egress despite
+  having no mounted credentials or repository/data.
+- The gateway returns HTTP 403 unless the `Host` header is `localhost`
+  or `127.0.0.1`, optionally followed by a port; custom hostnames are rejected.
+  Use `localhost` or `127.0.0.1` in the browser. Streamlit remains responsible
+  for Origin protection; the gateway Host check does not replace it.
+- Streamlit has no direct ingress/egress beyond the internal UI network; it
+  reaches the API there, while the gateway supplies browser ingress.
+- Streamlit calls the API on internal `ui`; the API reaches Ollama on private
+  `backend`.
 - Ollama has no host-published port by default. An optional override publishes
   only `127.0.0.1:11434`; it must not use a wildcard or LAN address.
   Docker Engine 28.0.0 or newer is required for Docker's documented

@@ -96,7 +96,7 @@ jobs:
       - name: Validate managed Git Podman NVIDIA Compose configuration
         run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml -f deploy/docker/compose.podman-gpu.yaml config --quiet
       - name: Build application image
-        run: docker compose -p repo-rag-ci-smoke -f deploy/docker/compose.yaml build api app
+        run: docker compose -p repo-rag-ci-smoke -f deploy/docker/compose.yaml build api app ui-gateway
       - name: Build separate MCP image
         run: docker compose -p repo-rag-ci-smoke --profile mcp -f deploy/docker/compose.yaml build mcp
       - name: Build managed-sync image
@@ -119,12 +119,12 @@ jobs:
           trap cleanup EXIT
           export APP_PORT
           APP_PORT=$(python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
-          "${compose[@]}" up --no-build --detach ollama api app
+          "${compose[@]}" up --no-build --detach ollama api app ui-gateway
           "${compose[@]}" exec -T api python -c \
             "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=5).read()"
-          container=$("${compose[@]}" ps -q app)
+          container=$("${compose[@]}" ps -q ui-gateway)
           address=$(docker inspect --format \
-            '{{range (index .NetworkSettings.Ports "8501/tcp")}}{{.HostIp}}:{{.HostPort}}{{end}}' \
+            '{{range (index .NetworkSettings.Ports "8080/tcp")}}{{.HostIp}}:{{.HostPort}}{{end}}' \
             "$container")
           if [[ ! "$address" =~ ^127\.0\.0\.1:[0-9]+$ || "$address" != "127.0.0.1:$APP_PORT" ]]; then
             echo "::error::Expected application port 127.0.0.1:$APP_PORT, got: $address"
@@ -135,6 +135,13 @@ jobs:
             "http://$address/_stcore/health")
           if [ "$health" != ok ]; then
             echo "::error::Unexpected Streamlit health response: $health"
+            exit 1
+          fi
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --max-time 5 -H 'Host: attacker.invalid' \
+            "http://$address/_stcore/health")
+          if [ "$status" != 403 ]; then
+            echo "::error::Expected the gateway to reject an untrusted host; got HTTP $status"
             exit 1
           fi
   slides:

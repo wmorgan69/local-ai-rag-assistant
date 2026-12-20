@@ -86,16 +86,20 @@ def test_compose_uses_named_credential_and_volume_initialization():
     assert "chown -R" not in compose
 
 
-@pytest.mark.skipif(shutil.which("podman") is None, reason="Podman is unavailable.")
-def test_podman_publishes_only_a_localhost_ui_gateway():
+@pytest.mark.parametrize("engine", ["docker", "podman"])
+def test_compose_publishes_only_a_localhost_ui_gateway(engine):
+    if shutil.which(engine) is None:
+        pytest.skip(f"{engine} is unavailable.")
+    overlays = []
+    if engine == "podman":
+        overlays = ["-f", "deploy/docker/compose.podman-volumes.yaml"]
     result = subprocess.run(
         [
-            "podman",
+            engine,
             "compose",
             "-f",
             "deploy/docker/compose.yaml",
-            "-f",
-            "deploy/docker/compose.podman-volumes.yaml",
+            *overlays,
             "config",
             "--format",
             "json",
@@ -116,6 +120,7 @@ def test_podman_publishes_only_a_localhost_ui_gateway():
     assert config["networks"]["ui"]["internal"] is True
     assert gateway["ports"][0]["host_ip"] == "127.0.0.1"
     assert str(gateway["ports"][0]["published"]) == "28501"
+    assert gateway["ports"][0]["target"] == 8080
     assert not services["api"].get("ports")
     assert not services["ollama"].get("ports")
     assert gateway["read_only"] is True
@@ -296,16 +301,20 @@ def test_ui_gateway_forwards_http_and_websocket_from_localhost():
         else:
             raise AssertionError("Gateway did not serve Streamlit health over localhost")
 
-        for origin, expected in (
-            (f"http://127.0.0.1:{port}", b"HTTP/1.1 101 "),
-            ("https://example.invalid", b"HTTP/1.1 403 "),
+        for host, origin, expected in (
+            (f"127.0.0.1:{port}", f"http://127.0.0.1:{port}", b"HTTP/1.1 101 "),
+            (f"localhost:{port}", f"http://localhost:{port}", b"HTTP/1.1 101 "),
+            (f"127.0.0.1:{port}", "https://example.invalid", b"HTTP/1.1 403 "),
+            ("attacker.invalid", None, b"HTTP/1.1 403 "),
+            ("attacker.invalid", "http://attacker.invalid", b"HTTP/1.1 403 "),
         ):
             with socket.create_connection(("127.0.0.1", port), timeout=5) as connection:
+                origin_header = f"Origin: {origin}\r\n" if origin is not None else ""
                 connection.sendall(
                     (
                         "GET /_stcore/stream HTTP/1.1\r\n"
-                        f"Host: 127.0.0.1:{port}\r\n"
-                        f"Origin: {origin}\r\n"
+                        f"Host: {host}\r\n"
+                        f"{origin_header}"
                         "Upgrade: websocket\r\n"
                         "Connection: Upgrade\r\n"
                         "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
@@ -313,7 +322,7 @@ def test_ui_gateway_forwards_http_and_websocket_from_localhost():
                         "Sec-WebSocket-Protocol: streamlit\r\n\r\n"
                     ).encode("ascii")
                 )
-                assert connection.recv(4096).startswith(expected)
+                assert connection.recv(4096).startswith(expected), (host, origin)
 
         addresses = json.loads(
             podman("inspect", app, "--format", "{{json .NetworkSettings.Networks}}").stdout
