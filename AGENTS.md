@@ -2,13 +2,14 @@
 
 ## Context
 
-This is the standalone Python Git Repository local AI and RAG Assistant. The light-controller-simulator is an external example repository to index, not part of this application. Read the relevant sections of `docs/plans/plan.md` and the [UX concepts](docs/ux/README.md) before broad changes; current code and tests take precedence over proposals.
+This is the standalone Git Repository local AI and RAG Assistant, with a Python backend and Streamlit frontend. A [.NET Avalonia frontend](docs/plans/frontends/dotnet-avalonia-desktop-spec.md) is proposed, not implemented. The light-controller-simulator is an external example repository to index, not part of this application. Read the relevant sections of `docs/plans/plan.md` and the [UX concepts](docs/ux/README.md) before broad changes; current code and tests take precedence over proposals.
 
 Load applicable guidance:
 
 | Work | Instructions |
 |---|---|
 | Python, scanning, RAG and configuration | [.github/instructions/python.instructions.md](.github/instructions/python.instructions.md) |
+| .NET Avalonia frontend | [.github/instructions/dotnet.instructions.md](.github/instructions/dotnet.instructions.md) |
 | Tests and executable changes | [.github/instructions/testing.instructions.md](.github/instructions/testing.instructions.md) |
 | Documentation, UX and slides | [.github/instructions/documentation.instructions.md](.github/instructions/documentation.instructions.md) |
 
