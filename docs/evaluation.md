@@ -14,13 +14,13 @@ These are evaluation prompts, not automated assertions or a guarantee of correct
 
 ## Deterministic search-mode evaluation
 
-The fake-embedding regression fixture in `tests/repo_core/test_indexing.py` runs the same
+The fake-embedding regression fixture in `tests/python/core/test_indexing.py` runs the same
 exact-identifier question through Semantic, Keyword, Hybrid and Iterative
 retrieval. Its expected top source for every mode is `src/config.py`, containing
 the `OLLAMA_MODEL` setting. This verifies reproducible retrieval on a controlled
 fixture; it does not measure real-model answer quality.
 
-The synthetic telemetry fixture in `tests/repo_core/test_retrieval.py` replays three sets of
+The synthetic telemetry fixture in `tests/python/core/test_retrieval.py` replays three sets of
 three fixed term lists, including database-related drift, and checks that
 synthetic C# evidence reaches refinement and bootstrap documentation remains in
 the final results among distractors. It does not guarantee that C# evidence

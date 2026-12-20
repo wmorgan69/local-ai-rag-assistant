@@ -1,5 +1,5 @@
 ---
-applyTo: "src/**/*.py,tests/**/*.py,deploy/docker/**,.github/workflows/**"
+applyTo: "packages/python/src/**/*.py,apps/streamlit/src/**/*.py,tests/**/*.py,deploy/docker/**,.github/workflows/**"
 ---
 
 # Testing rules

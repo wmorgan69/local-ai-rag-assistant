@@ -1,8 +1,9 @@
 # Educational guides
 
 These guides use this repository assistant as a hands-on example for learning
-Python and Streamlit, retrieval-augmented generation (RAG), MCP retrieval, and
-local model deployment. They explain concepts and point to the implementation;
+Python and Streamlit, retrieval-augmented generation (RAG), MCP retrieval,
+local model deployment and application architecture. They explain concepts and
+point to the implementation;
 the [technical documentation](../technical/README.md) remains the detailed
 implementation reference. Check the linked code and specifications for current
 behavior because implementation details can change.
@@ -10,6 +11,11 @@ behavior because implementation details can change.
 ## Learning paths
 
 Follow each path in order, or select a topic that interests you.
+
+### Architecture
+
+1. [Application architecture and data flow](architecture/application-architecture.md)
+2. [Infrastructure architecture](architecture/infrastructure-architecture.md)
 
 ### Python and Streamlit
 

@@ -20,39 +20,29 @@ indexes with a local Ollama language model.
 ## End-to-end flow
 
 ```mermaid
-flowchart TD
-    Repository[Git repository] --> Scanner[Scanner]
-    Scanner --> Supported[Supported text files]
-    Supported --> Chunker[Chunker]
-    Chunker --> Embeddings[Local embedding model]
-    Embeddings --> FAISS[(FAISS index)]
-    FAISS --> Metadata[Index metadata]
-
-    Question[User question] --> UI[Streamlit UI]
-    UI --> RepositoryCheck[Repository change check]
-    RepositoryCheck -->|Current| SearchMethod[Selected search method]
-    RepositoryCheck -->|Stale| Refresh[Refresh index]
-    Refresh --> Embeddings
-
-    SearchMethod --> Search[Search indexed chunks]
-    SearchMethod -->|Semantic or Hybrid| QueryEmbed[Embed question]
-    QueryEmbed --> Search
-    FAISS --> Search
-    Search --> Sources[Top retrieved chunks]
-    Sources --> Prompt[Grounded prompt]
-    Prompt --> Ollama[Ollama language model]
-    Search -->|Iterative planning| Ollama
-    Ollama -->|Search terms| Search
-    Ollama --> Answer[Answer and citations]
-    Sources --> Citations[Source paths and line ranges]
-    Answer --> UI
-    Citations --> UI
+flowchart LR
+    Browser[Browser] --> UI[Streamlit UI and API client]
+    UI -->|Authenticated HTTP| API[FastAPI service]
+    API -->|orchestrates| Core[rag_repo.core]
+    Repository[Configured repository] -->|read and scan| Core
+    Core -->|build and publish| Index[(FAISS generations)]
+    Index -->|load current snapshot| Core
+    Core -->|retrieved context| API
+    API -->|model request| Ollama[Ollama]
+    Ollama -->|generation| API
+    API -->|answer, citations, status| UI
+    MCPClient[MCP client] -->|stdio| MCP[Read-only MCP adapter]
+    MCP -->|independent core calls| Core
 ```
+
+The browser does not call the API directly. Streamlit submits jobs and renders
+their status and results; the API coordinates core operations and Ollama. MCP
+is a separate adapter and does not call the API or generate answers.
 
 ## 1. Scan the repository
 
 The scanner in
-[scanner.py](../../src/repo_core/scanner.py)
+[scanner.py](../../packages/python/src/rag_repo/core/scanner.py)
 uses Git to find tracked and unignored untracked files. It validates that the
 selected directory is the root of a Git repository and excludes unsupported
 extensions, common generated directories, credential files, oversized files,
@@ -91,7 +81,7 @@ execute source code or follow repository symbolic links.
 ## 2. Split source into chunks
 
 The chunker in
-[chunking.py](../../src/repo_core/chunking.py)
+[chunking.py](../../packages/python/src/rag_repo/core/chunking.py)
 uses an initial 1,000-character chunk size and 200-character overlap. It
 preserves:
 
@@ -106,7 +96,7 @@ boundary, but it may also duplicate text in the index.
 ## 3. Create and store embeddings
 
 The indexing module in
-[indexing.py](../../src/repo_core/indexing.py)
+[indexing.py](../../packages/python/src/rag_repo/core/indexing.py)
 loads the configured Hugging Face embedding model and embeds chunks in batches.
 The default model is
 `sentence-transformers/all-MiniLM-L6-v2`.
@@ -225,10 +215,11 @@ timing; answer generation follows retrieval.
 ## 5. Generate a grounded answer
 
 The retrieval module in
-[retrieval.py](../../src/repo_core/retrieval.py)
+[retrieval.py](../../packages/python/src/rag_repo/core/retrieval.py)
 formats the retrieved chunks as numbered source excerpts. It sends those
-excerpts and the question to the installed Ollama model selected in the UI.
-The answer display records the repository scope, search method and model used.
+excerpts and the question through the API answer worker to the installed
+Ollama model selected in the UI. The answer display records the repository
+scope, search method and model used.
 
 The prompt directs the model to:
 
@@ -252,7 +243,7 @@ answers carry a warning. Iterative uses up to six ranked source chunks as
 options and checks every quotation against its specific cited option. It attempts to complete edge
 lines using adjacent chunks in the same index. Selected source numbers are
 assigned by the application; the explanation's factual support is not independently
-verified. Selected excerpts appear literally under **Supporting evidence**;
+verified. Selected excerpts appear literally under **Selected source excerpt**;
 cited/not-cited selections and matched quotations appear in **Search details**.
 Quotation matching proves presence, not relevance or factual support. Long lines may
 remain incomplete, and complete lines can still omit important context. Users
@@ -273,14 +264,18 @@ available for that reason.
 
 ## Deployment boundaries
 
-The implemented architecture runs three relevant parts:
+The implemented architecture runs four relevant parts:
 
-- **Streamlit application container:** scanner, chunker, embeddings and FAISS.
+- **Streamlit UI container:** presentation and authenticated API client; it does
+  not scan repositories, load indexes or call Ollama.
+- **API container:** repository discovery/scanning, chunking, embeddings, FAISS
+  indexes, answer jobs and private Ollama requests.
 - **Ollama container:** local language-model generation.
-- **Persistent volumes:** FAISS/index data and model caches.
+- **Persistent volumes:** FAISS/index data, embedding caches and Ollama models.
 
 The browser UI is published only on loopback by the default Compose
-configuration, and the selected repository is mounted read-only. Ollama is
+configuration. The API is not published to the host; it mounts the selected
+repository read-only and writes indexes to its persistent volume. Ollama is
 kept on the private Compose network. The startup helper ensures the configured
 `OLLAMA_MODEL` and optional comma-separated `OLLAMA_MODELS` are installed,
 pulling only missing models before its final app-start command. The UI lists

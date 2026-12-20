@@ -244,7 +244,7 @@ For Docker, the loopback-only guarantee requires Engine 28.0.0 or newer;
 older Engine versions can allow same-layer-2 access. Podman is a separate
 implementation, so verify its actual host listener rather than assuming
 identical forwarding behavior. The override preserves the Ollama model
-volume, app/index volumes, repository mode, GPU selection, internal
+volume, app/index volumes, repository mode, GPU selection, the API's internal
 `OLLAMA_URL=http://ollama:11434`, and MCP's `network_mode: none`. The base
 Compose file remains private-by-default.
 

@@ -73,8 +73,16 @@ internet access. Allow substantial disk space and RAM for models.
    Run the command for your engine and add `--git` for a previously synced
    managed clone. The helper checks `OLLAMA_MODEL` and optional `OLLAMA_MODELS`,
    pulls missing models with progress, and starts the app. Open
-   `http://localhost:8501` or the port configured by `APP_PORT`. Ollama's port
-   is not published to the host by default. To expose Ollama to a local client,
+   `http://localhost:8501` or the port configured by `APP_PORT`. Both Docker
+   and Podman route UI traffic through the same read-only, non-root gateway,
+   published as `127.0.0.1:${APP_PORT:-8501}:8080`. It joins `ui` and
+   `ui-ingress` and forwards HTTP/WebSockets to `app:8501`; Streamlit remains
+   only on internal `ui`, with no host port or direct ingress/egress. The
+   Podman override contains volume and initializer settings. The gateway
+   returns HTTP 403 for custom hostnames: use `localhost` or `127.0.0.1`
+   (optionally with a port). Streamlit remains responsible for Origin
+   protection. Ollama's port is not published to the host by default. To
+   expose Ollama to a local client,
    add `--host-ollama` to the same command; this opts into
    `127.0.0.1:11434` only. Check that the port is free first. The helper
    requires Docker Engine 28.0.0 or newer for Docker; with Podman, verify the
@@ -285,7 +293,9 @@ clone. The optional `--build-mcp` builds the MCP image before startup; the MCP
 client launches its container separately. It cannot be combined with
 `--setup-gpu`. Keep the same engine, connection and
 Compose overrides for later commands.
-The UI binds only to `127.0.0.1`; Ollama has no published host port.
+The UI gateway binds only to `127.0.0.1`; Ollama has no published host
+port. Docker Engine 28.0.0 or newer remains required for Docker loopback
+publication.
 
 ### Existing installations and troubleshooting
 

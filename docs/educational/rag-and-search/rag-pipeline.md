@@ -10,21 +10,28 @@ training data.
 ```mermaid
 flowchart TD
 accTitle: RAG indexing and answer flow
-accDescr: Eligible repository files are scanned and hashed, split into source-linked chunks, embedded and indexed. Streamlit checks index readiness, retrieves evidence and sends it to the configured Ollama model for an answer with source references.
-    Repository[Git repository] --> Scanner[Scan and safety-check files]
+accDescr: The API uses the shared core to scan a configured repository, build a source-linked index, check readiness and retrieve evidence. Streamlit sends authenticated HTTP requests to the API and renders the answer returned after Ollama model work.
+    Repository[Configured Git repository] --> Core[Shared rag_repo.core]
+    API[Authenticated API] --> Core
+    Core --> Scanner[Scan and safety-check files]
     Scanner --> Hash[Hash eligible file contents]
     Hash --> Chunker[Chunk text with paths and line ranges]
     Chunker --> Embeddings[Create local embeddings]
     Embeddings --> FAISS[(FAISS index)]
 
     Question[User question] --> UI[Streamlit UI]
-    UI --> Ready[Check index readiness]
+    UI -->|Authenticated HTTP| API
+    API --> Ready[Check index readiness]
     Ready --> SearchMethod[Selected search method]
     FAISS --> Search[Search indexed chunks]
+    Core --> Search
     SearchMethod --> Search
     Search --> Evidence[Retrieved source excerpts]
-    Evidence --> Ollama[Configured Ollama model]
-    Ollama --> Answer[Answer with source references]
+    Evidence --> API
+    API --> Ollama[Configured Ollama model]
+    Ollama --> API
+    API --> Answer[Answer with source references]
+    Answer --> UI
 ```
 
 For an animated sequence, open the
@@ -43,13 +50,13 @@ on the viewer; the diagram and written steps here are a static alternative.
 3. **Embed and index:** a local embedding model converts each chunk to a
    numeric vector. FAISS stores and searches those vectors. Compatible vectors
    for unchanged chunk text can be reused during refresh.
-4. **Retrieve:** a selected search method finds up to six relevant chunks from
-   a valid current index. The answer process receives excerpts with their
-   source metadata.
-5. **Generate and inspect:** Streamlit can send retrieved evidence to the
-   configured Ollama language model and display its answer with source
-   references. A citation helps locate evidence; it does not prove that the
-   source supports the claim.
+4. **Retrieve:** the API uses the shared core and a selected search method to
+   find up to six relevant chunks from a valid current index. Excerpts retain
+   their source metadata.
+5. **Generate and inspect:** the API sends retrieved evidence to the
+   configured Ollama language model; Streamlit renders the returned answer
+   with source references. A citation helps locate evidence; it does not
+   prove that the source supports the claim.
 
 ## Worked example: evidence before an answer
 
@@ -125,15 +132,15 @@ of the model's answer.
 
 ## Explore the implementation
 
-- [`scanner.py`](../../../src/repo_core/scanner.py): candidate selection,
+- [`scanner.py`](../../../packages/python/src/rag_repo/core/scanner.py): candidate selection,
   safety checks, file reading and hashing.
-- [`chunking.py`](../../../src/repo_core/chunking.py): chunks and source line
+- [`chunking.py`](../../../packages/python/src/rag_repo/core/chunking.py): chunks and source line
   tracking.
-- [`indexing.py`](../../../src/repo_core/indexing.py): manifests, vector
+- [`indexing.py`](../../../packages/python/src/rag_repo/core/indexing.py): manifests, vector
   reuse, FAISS index creation and publication.
-- [`retrieval.py`](../../../src/repo_core/retrieval.py): ranking, search
+- [`retrieval.py`](../../../packages/python/src/rag_repo/core/retrieval.py): ranking, search
   methods and iterative evidence assessment.
-- [`answer_worker.py`](../../../src/repo_rag/answer_worker.py): answer
+- [`answer_worker.py`](../../../packages/python/src/rag_repo/api/answer_worker.py): answer
   generation and cancellation boundary.
 
 For exact configuration, limits and failure behavior, see

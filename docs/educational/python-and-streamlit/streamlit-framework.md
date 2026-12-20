@@ -15,16 +15,20 @@ state. A form batches its widget changes until submission.
 ```mermaid
 flowchart TD
 accTitle: Streamlit interaction and session state
-accDescr: Submitting a question form triggers a rerun, which reads session state, starts or inspects answer work, and displays the current status, answer and sources.
+accDescr: Submitting a question form triggers a rerun. Streamlit reads session state and uses its API client to submit or poll a job; the API runs the work and returns status, answer and sources for display.
     User[User changes controls] --> Form[Submit question form]
     Form --> Rerun[Streamlit script reruns]
     Rerun --> State[Read and update session state]
-    State --> Worker[Start or inspect answer worker]
-    Worker --> Display[Render status, answer and sources]
+    State --> Client[Streamlit API client]
+    Client -->|Authenticated HTTP| API[FastAPI service]
+    API --> Worker[API job and answer worker]
+    Worker --> API
+    API --> Client
+    Client --> Display[Render status, answer and sources]
 ```
 
 This is a conceptual view, not a promise that an answer completes in one
-rerun. In [`question_panel`](../../../src/repo_rag/app.py), the question is a
+rerun. In [`question_panel`](../../../apps/streamlit/src/rag_ui/app.py), the question is a
 `text_area` inside a form, and the submit control changes between Ask and
 Stop according to the answer-job state.
 
@@ -67,10 +71,13 @@ treated as shared durable storage.
 ## Background work and clear states
 
 Long-running retrieval and answer work is managed by
-[`answer_worker.py`](../../../src/repo_rag/answer_worker.py); the UI reads its
-status and manages session state. Stop requests cancellation, but backend
-termination is not guaranteed immediately. The UI also reports missing models,
-stale indexes and errors instead of implying a question succeeded.
+[`answer_worker.py`](../../../packages/python/src/rag_repo/api/answer_worker.py) in the API
+process. Streamlit submits jobs and polls their status through its authenticated
+API client, while keeping its own job references and display state in session
+state; it does not access the worker directly. Stop sends a cancellation request,
+but backend termination is not guaranteed immediately. The UI also reports
+missing models, stale indexes and errors instead of implying a question
+succeeded.
 
 For intended desktop and mobile layouts, see the
 [UX references](../../ux/README.md); the concept images are not evidence of
@@ -129,7 +136,7 @@ No. It belongs to a browser session and does not replace persistent storage.
 <strong>6. Where is the application&#x27;s question form defined?</strong>
 <details><summary aria-label="Show answer to question 6: Where is the application&#x27;s question form defined?" title="Show answer to question 6: Where is the application&#x27;s question form defined?">&#8203;</summary>
 
-In `question_panel` in `src/repo_rag/app.py`.
+In `question_panel` in `apps/streamlit/src/rag_ui/app.py`.
 
 </details>
 </div>

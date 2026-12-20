@@ -1,10 +1,10 @@
 # MCP Adapter
 
-The `src/repo_mcp` package provides a read-only stdio adapter for the
-repository assistant. Streamlit in `src/repo_rag/app.py` and MCP in
-`src/repo_mcp/server.py` are independent adapters over the shared
-`src/repo_core` library, especially `repo_core.services`,
-`repo_core.indexing`, `repo_core.scanner` and `repo_core.retrieval`. Neither
+The `packages/python/src/rag_repo/mcp` package provides a read-only stdio adapter for the
+repository assistant. Streamlit in `apps/streamlit/src/rag_ui/app.py` and MCP in
+`packages/python/src/rag_repo/mcp/server.py` are independent adapters over the shared
+`packages/python/src/rag_repo/core` library, especially `rag_repo.core.services`,
+`rag_repo.core.indexing`, `rag_repo.core.scanner` and `rag_repo.core.retrieval`. Neither
 adapter imports the other. The adapters are built as separate container
 images and install different dependencies; both use the same pinned
 `requirements-core.txt`. This is one application repository, not a separately
@@ -14,9 +14,9 @@ published MCP package.
 
 ```mermaid
 flowchart LR
-    UI["Streamlit adapter<br/>repo_rag.app"]
-    MCP["MCP adapter<br/>repo_mcp.server"]
-    Core["Shared repo_core library<br/>discovery · snapshots · freshness · retrieval"]
+    UI["Streamlit adapter<br/>rag_ui.app"]
+    MCP["MCP adapter<br/>rag_repo.mcp.server"]
+    Core["Shared rag_repo.core library<br/>discovery · snapshots · freshness · retrieval"]
     Repository["Configured read-only repository"]
     Index["Published FAISS generations"]
     Embeddings["Configured local embedding cache"]
@@ -127,7 +127,7 @@ not log search text or source excerpts by design.
 ## Deployment and verification
 
 The optional `mcp` Compose profile builds and starts the separate
-`python -m repo_mcp.server` stdio entry point. It has no published port, no
+`python -m rag_repo.mcp.server` stdio entry point. It has no published port, no
 Ollama dependency/network, and uses the same configured local or managed
 repository and index locations as Streamlit. The deployment guide contains a
 provisional Compose invocation and the exact validation gap:
@@ -135,9 +135,9 @@ provisional Compose invocation and the exact validation gap:
 
 The tests are organized by source package:
 
-- `tests/repo_core`: shared core behavior and contracts.
-- `tests/repo_rag`: Streamlit adapter regressions.
-- `tests/repo_mcp`: MCP service, tool contract, and in-memory MCP protocol
+- `tests/python/core`: shared core behavior and contracts.
+- `tests/apps/streamlit`: Streamlit adapter regressions.
+- `tests/python/mcp`: MCP service, tool contract, and in-memory MCP protocol
   tests.
 - `tests/conftest.py`: shared deterministic repository and embedding fixtures.
 

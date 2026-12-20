@@ -5,6 +5,10 @@ for the tested configurations. Other engines, configurations and Compose-based
 client launch remain unverified; see
 [deployment status](../deployment.md#mcp-retrieval).
 
+**First recorded in Git:** 2026-12-13
+
+**Implementation first recorded:** 2026-12-15, first-version read-only tools.
+
 ## Goal
 
 Make the assistant's indexed repository evidence available to VS Code chat
@@ -18,9 +22,10 @@ the evidence and which model generates its answer. VS Code's own editing tools
 can make workspace changes, subject to that client's permissions and approvals.
 
 The implementation adds `list_repositories` and `search_repositories` as
-stdio tools in `src/repo_mcp/server.py`. `src/repo_core` is the shared library
+stdio tools in `packages/python/src/rag_repo/mcp/server.py`. `packages/python/src/rag_repo/core` is the shared library
 for discovery, indexing, snapshots, freshness and retrieval. The independent
-adapters are `src/repo_rag` (Streamlit) and `src/repo_mcp` (MCP); neither
+adapters are `apps/streamlit/src/rag_ui` (Streamlit) and
+`packages/python/src/rag_repo/mcp` (MCP); neither
 imports the other. They use separate images and dependency files with the same
 pinned `requirements-core.txt`, in one application repository rather than a
 separately distributed MCP package. The MCP boundary applies read-only
@@ -154,8 +159,8 @@ flowchart LR
     Repo["Git repository<br/>local mount or managed clone"]
 
     subgraph Compose["LOCAL DOCKER / PODMAN COMPOSE"]
-        App["Streamlit image<br/>repo_core + repo_rag"]
-        MCP["MCP image<br/>repo_core + repo_mcp<br/>optional mcp profile"]
+        App["Streamlit image<br/>rag_ui + API client"]
+        MCP["MCP image<br/>rag_repo.core + rag_repo.mcp<br/>optional mcp profile"]
         Ollama["Ollama<br/>no host-published API"]
         Index["Persistent index data<br/>published FAISS generations"]
         Cache["Persistent embedding model cache"]
@@ -176,18 +181,18 @@ flowchart LR
 ```
 
 The Streamlit and MCP adapters use separate images and dependency files, but
-share the `repo_core` implementation and pinned `requirements-core.txt`.
+share the `rag_repo.core` implementation and pinned `requirements-core.txt`.
 Neither adapter depends on the other. They use the same configured repository
 scope and published index volumes. The diagram does not imply a new shared
 HTTP API, an MCP-to-Ollama connection, or that a model is loaded automatically.
 The client chooses how to generate answers and may send returned evidence to a
 cloud model.
 
-- Keep Streamlit and MCP as separate adapters over shared `repo_core`
+- Keep Streamlit and MCP as separate adapters over shared `rag_repo.core`
   discovery, indexing, validation, contracts and retrieval modules. Neither
   adapter imports the other, and each enforces its own boundary. Tests follow
-  the package split in `tests/repo_core`, `tests/repo_rag` and
-  `tests/repo_mcp`.
+  the package split in `tests/python/core`, `tests/apps/streamlit` and
+  `tests/python/mcp`.
 - Add an optional `mcp` Compose service behind an `mcp` profile, using its
   own image with the same pinned shared-core dependencies and a dedicated MCP
   entry point. The client launches an attached container for its session over **stdio**; it is not a continuously

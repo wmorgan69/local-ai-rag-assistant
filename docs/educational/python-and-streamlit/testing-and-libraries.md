@@ -9,18 +9,21 @@ This distinction is useful but not always rigid.
 
 | Component | Role here | Learn more |
 |---|---|---|
-| Streamlit | Browser UI and interaction | [Streamlit guide](streamlit-framework.md) |
+| FastAPI API | Authenticated HTTP service for repository, index, model and answer operations | [API guide](../../technical/api.md) |
+| Streamlit | Browser UI and API client; it does not call the core directly | [Streamlit guide](streamlit-framework.md) |
 | `mcp` / FastMCP | Exposes read-only tools over MCP | [MCP tools guide](../mcp/tools-and-trust.md) |
 | LangChain Hugging Face integration and Sentence Transformers | Create local text embeddings | [Embeddings guide](../rag-and-search/embeddings-and-faiss.md) |
 | FAISS and NumPy | Store/search vectors and handle numeric arrays | [Embeddings guide](../rag-and-search/embeddings-and-faiss.md) |
 | pytest | Runs automated tests | [`tests/`](../../../tests/) |
 
-[`requirements-core.txt`](../../../requirements-core.txt) pins shared
-dependencies. The separate
-[`requirements-streamlit.txt`](../../../requirements-streamlit.txt) and
+[`requirements-core.txt`](../../../requirements-core.txt) pins shared core
+dependencies. [`requirements-api.txt`](../../../requirements-api.txt) and
 [`requirements-mcp.txt`](../../../requirements-mcp.txt) include that core and
-add adapter-specific dependencies. The exact files, not this table, are the
-source of truth for versions and the complete dependency list.
+add adapter-specific dependencies.
+[`requirements-streamlit.txt`](../../../requirements-streamlit.txt) lists the
+UI's dependencies; the Streamlit app communicates with the API over HTTP
+rather than importing the core. The exact files, not this table, are the source
+of truth for versions and the complete dependency list.
 
 ## What a test can and cannot show
 
@@ -61,8 +64,8 @@ result to `2`: that test should fail and report the mismatch. Restore it
 before rerunning. This test exercises the example, not the project's chunker.
 
 For a focused example, explore the
-[chunking tests](../../../tests/repo_core/test_chunking.py) alongside
-[`chunking.py`](../../../src/repo_core/chunking.py). A useful test checks an
+[chunking tests](../../../tests/python/core/test_chunking.py) alongside
+[`chunking.py`](../../../packages/python/src/rag_repo/core/chunking.py). A useful test checks an
 observable result or failure, such as a chunk's line range or rejection of an
 invalid overlap, not just that a function exists.
 
@@ -94,11 +97,12 @@ is run. The boundary is not always rigid.
 </div>
 
 <div>
-<strong>2. How do the adapter requirements relate to the core requirements?</strong>
-<details><summary aria-label="Show answer to question 2: How do the adapter requirements relate to the core requirements?" title="Show answer to question 2: How do the adapter requirements relate to the core requirements?">&#8203;</summary>
+<strong>2. How do the API and MCP requirements relate to the core requirements?</strong>
+<details><summary aria-label="Show answer to question 2: How do the API and MCP requirements relate to the core requirements?" title="Show answer to question 2: How do the API and MCP requirements relate to the core requirements?">&#8203;</summary>
 
-Both adapter requirements include the shared core and add their own
-dependencies.
+Their requirement files include the shared core and add adapter-specific
+dependencies. Streamlit has its own UI dependencies and calls the API over
+HTTP rather than importing the core.
 
 </details>
 </div>

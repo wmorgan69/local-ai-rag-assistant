@@ -4,6 +4,10 @@
 uses client-launched stdio. This document does not authorize exposing an HTTP
 endpoint or imply that an HTTP deployment is available.
 
+**First recorded in Git:** 2026-12-15
+
+**Implementation:** Not implemented.
+
 ## Goal and scope
 
 Explain and design an optional, independently running MCP service for clients
@@ -27,7 +31,7 @@ flowchart LR
     Browser["Browser or untrusted local process"]
     Gateway["HTTP boundary<br/>authentication, Host and Origin checks"]
     MCP["MCP HTTP adapter<br/>read-only tools"]
-    Core["Shared repo_core<br/>freshness and retrieval"]
+    Core["Shared rag_repo.core<br/>freshness and retrieval"]
     Index["Published index generations<br/>read-only"]
     Repo["Configured repositories<br/>read-only"]
     App["Streamlit app<br/>builds and refreshes indexes"]

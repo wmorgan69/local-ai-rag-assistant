@@ -1,6 +1,7 @@
 services:
-  app:
+  api:
     environment:
+      REPOSITORY_ROOT: /repository
       REPOSITORY_LABEL: ${REPOSITORY_URL:-Managed repositories}
       REPOSITORY_URL: ${REPOSITORY_URL:-}
       REPOSITORY_URLS: ${REPOSITORY_URLS:-}
@@ -12,6 +13,15 @@ services:
         read_only: true
       - index-data:/data
       - embedding-models:/models
+      - api-secrets:/run/secrets:ro
+  app:
+    environment:
+      REPOSITORY_LABEL: ${REPOSITORY_URL:-Managed repositories}
+      REPOSITORY_URL: ${REPOSITORY_URL:-}
+      REPOSITORY_URLS: ${REPOSITORY_URLS:-}
+      INDEX_DIR: /data/git-index
+    volumes: !override
+      - streamlit-secrets:/run/secrets:ro
   mcp:
     environment:
       REPOSITORY_ROOT: /repository
@@ -34,14 +44,14 @@ services:
     networks: ["repository-fetch"]
     build:
       context: ../..
-      dockerfile: deploy/docker/Dockerfile
+      dockerfile: deploy/docker/Dockerfile.sync
     environment:
       REPOSITORY_URL: ${REPOSITORY_URL:-}
       REPOSITORY_URLS: ${REPOSITORY_URLS:-}
       REPOSITORY_SYNC_URL: ${REPOSITORY_SYNC_URL:-}
     volumes:
       - repository-data:/repository
-    entrypoint: ["python", "-m", "repo_core.repository"]
+    entrypoint: ["python", "-m", "rag_repo.core.repository"]
     command: ["/repository"]
 
 volumes:

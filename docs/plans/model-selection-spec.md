@@ -5,6 +5,10 @@ selection, readiness failures, generation attribution and index reuse. Real
 Ollama model compatibility and desktop/mobile visual behavior have not been
 verified.
 
+**First recorded in Git:** 2026-12-13
+
+**Implementation:** Already recorded as implemented by 2026-12-13.
+
 ## Goal
 
 Let users choose an installed local Ollama model for generating answers

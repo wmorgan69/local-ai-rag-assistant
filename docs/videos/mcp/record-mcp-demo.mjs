@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { publishVideo, recordVscodeDemo, requireExternalDirectory, validateVideoPath } from './vscode/record-vscode-external.mjs'
 
 const root = fileURLToPath(new URL('../../..', import.meta.url))
-const require = createRequire(path.join(root, 'src', 'presentation', 'package.json'))
+const require = createRequire(path.join(root, 'apps', 'presentation', 'package.json'))
 const { chromium } = require('playwright')
 const origin = 'http://127.0.0.1/mcp-demo/'
 const recordingViewport = { width: 1024, height: 640 }

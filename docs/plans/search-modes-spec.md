@@ -3,6 +3,11 @@
 **Status:** Implemented for Semantic, Keyword, Hybrid and bounded Iterative
 retrieval. Manual real-model quality comparison remains to be performed.
 
+**First recorded in Git:** 2026-12-13
+
+**Implementation:** Already recorded as implemented by 2026-12-13; iterative
+search has since been revised.
+
 ## Goal
 
 Let users choose how the assistant finds repository evidence for a question.
@@ -10,11 +15,12 @@ Support exact identifiers as well as conceptual questions, and explore a
 bounded, Claude Code-like search-and-refine workflow without giving the model
 shell access or changing the configured Ollama model.
 
-Today the app searches a FAISS index. Technology-stack questions add generic
-language/runtime, declared-dependency/manifest and UI-source query variants
-across all search modes and repository scopes. Rankings use indexed content,
-not assumed dependency names or filename inclusion; no index rebuild is
-required. See
+Today the API uses the shared core to search published FAISS indexes, and the
+Streamlit UI submits the selected method through the HTTP API. Technology-stack
+questions add generic language/runtime, declared-dependency/manifest and
+UI-source query variants across all search modes and repository scopes.
+Rankings use indexed content, not assumed dependency names or filename
+inclusion; no index rebuild is required. See
 [How RAG Works](../technical/how-rag-works.md) and the
 [project plan](plan.md) for existing behavior and index requirements.
 

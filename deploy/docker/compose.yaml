@@ -1,11 +1,31 @@
 name: repo-rag
 
 services:
-  app:
-    image: repo-rag:local
+  volume-init:
+    image: repo-api:local
     build:
       context: ../..
-      dockerfile: deploy/docker/Dockerfile
+      dockerfile: deploy/docker/Dockerfile.api
+    user: "0:0"
+    read_only: true
+    cap_drop: ["ALL"]
+    cap_add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    entrypoint: ["python", "-m", "rag_repo.api.volume_init"]
+    volumes:
+      - index-data:/data
+      - embedding-models:/models
+      - api-secrets:/run/api-secrets
+      - streamlit-secrets:/run/streamlit-secrets
+  api:
+    networks:
+      - ui
+      - backend
+    image: repo-api:local
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.api
     environment:
       REPOSITORY_ROOT: /repository
       REPOSITORY_LABEL: ${REPOSITORY_PATH:-Local repository not configured}
@@ -18,8 +38,12 @@ services:
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-mimo-v2.6:9b}
       OLLAMA_MODELS: ${OLLAMA_MODELS:-}
-    ports:
-      - "127.0.0.1:${APP_PORT:-8501}:8501"
+      RAG_API_ALLOWED_HOSTS: api,127.0.0.1
+      RAG_API_ALLOWED_ORIGINS: http://app:8501,http://localhost:${APP_PORT:-8501},http://127.0.0.1:${APP_PORT:-8501}
+      RAG_API_TOKENS_FILE: /run/secrets/api_tokens.json
+      RAG_API_CONTAINER_SECRETS: "1"
+      REPOSITORY_URL: ${REPOSITORY_URL:-}
+      REPOSITORY_URLS: ${REPOSITORY_URLS:-}
     volumes:
       - type: bind
         source: ${REPOSITORY_PATH:-/repository-path-not-configured}
@@ -29,15 +53,70 @@ services:
           create_host_path: false
       - index-data:/data
       - embedding-models:/models
+      - api-secrets:/run/secrets:ro
     depends_on:
-      - ollama
+      volume-init:
+        condition: service_completed_successfully
+      ollama:
+        condition: service_started
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    healthcheck:
+      test:
+        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  app:
+    networks:
+      - ui
+    image: repo-rag:local
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    environment:
+      RAG_API_URL: http://api:8000
+      RAG_API_TOKEN_FILE: /run/secrets/streamlit_api_token
+      RAG_API_CONTAINER_SECRETS: "1"
+    volumes:
+      - streamlit-secrets:/run/secrets:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+  ui-gateway:
+    image: repo-rag-ui-gateway:local
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.ui-gateway
+    networks:
+      - ui
+      - ui-ingress
+    ports:
+      - "127.0.0.1:${APP_PORT:-8501}:8080"
+    depends_on:
+      app:
+        condition: service_started
+        restart: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
   mcp:
     image: repo-mcp:local
     build:
       context: ../..
       dockerfile: deploy/docker/Dockerfile.mcp
     profiles: ["mcp"]
-    entrypoint: ["python", "-m", "repo_mcp.server"]
+    entrypoint: ["python", "-m", "rag_repo.mcp.server"]
     environment:
       REPOSITORY_ROOT: /repository
       REPOSITORY_LABEL: ${REPOSITORY_PATH:-Local repository not configured}
@@ -64,6 +143,8 @@ services:
       - /tmp:rw,noexec,nosuid,size=64m
     stdin_open: true
   ollama:
+    networks:
+      - backend
     image: ollama/ollama:0.40.21
     environment:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-mimo-v2.6:9b}
@@ -75,3 +156,11 @@ volumes:
   index-data:
   embedding-models:
   ollama-models:
+  api-secrets:
+  streamlit-secrets:
+
+networks:
+  ui:
+    internal: true
+  ui-ingress:
+  backend:

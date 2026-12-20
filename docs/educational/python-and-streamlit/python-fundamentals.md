@@ -99,20 +99,20 @@ failures; see [testing and libraries](testing-and-libraries.md).
 ## 5. Modules and project data
 
 A Python **module** is a file containing definitions. A package groups related
-modules. For example, `repo_core.chunking` handles splitting text, while the
+modules. For example, `rag_repo.core.chunking` handles splitting text, while the
 separate Streamlit and MCP adapters use shared functionality from
-[`repo_core`](../../../src/repo_core/). This separation lets the same
+[`rag_repo.core`](../../../packages/python/src/rag_repo/core/). This separation lets the same
 repository behavior serve different clients.
 
 ### Named data and immutability
 
-[`Chunk`](../../../src/repo_core/chunking.py) is a frozen dataclass with
+[`Chunk`](../../../packages/python/src/rag_repo/core/chunking.py) is a frozen dataclass with
 `path`, `start_line`, `end_line` and `text` fields. A dataclass generates common
 methods from its field definitions. Frozen instances prevent ordinary field
 assignment after creation, making it easier to reason about source metadata
 alongside the text it describes.
 
-[`split_file`](../../../src/repo_core/chunking.py) validates chunk size and
+[`split_file`](../../../packages/python/src/rag_repo/core/chunking.py) validates chunk size and
 overlap, then returns chunks with one-based line ranges. The ranges locate
 text in the original file; a chunk can begin or end in the middle of a line.
 The [RAG pipeline guide](../rag-and-search/rag-pipeline.md) explains why that

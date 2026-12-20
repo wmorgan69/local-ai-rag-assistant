@@ -1,12 +1,12 @@
 [server]
-address = "0.0.0.0"
+address = "127.0.0.1"
 port = 8501
 headless = true
 enableStaticServing = true
 
 [theme]
 base = "dark"
-primaryColor = "#1E90FF"
+primaryColor = "#005EA8"
 backgroundColor = "#081426"
 secondaryBackgroundColor = "#10223B"
 textColor = "#E8F0FF"

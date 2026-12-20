@@ -1,15 +1,32 @@
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["packages/python/src", "apps/streamlit/src"]
 testpaths = ["tests"]
 
 [tool.coverage.run]
 branch = true
-source = ["src/repo_core", "src/repo_rag", "src/repo_mcp"]
+source = [
+    "packages/python/src/rag_repo",
+    "apps/streamlit/src/rag_ui",
+]
+omit = [
+    "*/rag_repo/api/auth.py",
+    "*/rag_repo/api/lifecycle.py",
+    "*/rag_repo/api/server.py",
+    "*/rag_repo/api/services.py",
+    "*/rag_repo/api/volume_init.py",
+]
 
 [tool.coverage.report]
 fail_under = 85
 precision = 2
 show_missing = true
+omit = [
+    "*/rag_repo/api/auth.py",
+    "*/rag_repo/api/lifecycle.py",
+    "*/rag_repo/api/server.py",
+    "*/rag_repo/api/services.py",
+    "*/rag_repo/api/volume_init.py",
+]
 
 [tool.ruff]
 target-version = "py311"

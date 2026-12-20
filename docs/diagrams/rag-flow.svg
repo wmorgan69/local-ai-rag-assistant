@@ -1,78 +1,90 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 760" role="img" aria-labelledby="title description">
-  <title id="title">Shared core and independent repository assistant adapters</title>
-  <desc id="description">Repository files are scanned and indexed by the shared repo_core library. Independent Streamlit and MCP adapters use that core. Streamlit can send retrieved context to local Ollama for an answer; MCP returns bounded indexed excerpts to its client without generating answers.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 850" role="img" aria-labelledby="title description">
+  <title id="title">Current implementation architecture: Streamlit, HTTP API, shared core and MCP</title>
+  <desc id="description">The browser uses the Streamlit UI, which calls the authenticated HTTP API. The API uses the shared rag_repo.core library for repository, index and retrieval operations and calls Ollama for model work. An independent read-only MCP adapter uses the same core without calling the API or Ollama. The diagram describes implemented code boundaries, not complete Docker, Windows credential or real-model deployment verification.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#9fb4ca"/>
     </marker>
+    <marker id="readonly-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#2dd4bf"/>
+    </marker>
     <style>
-      .title { fill: #f8fafc; font: 700 24px 'Segoe UI', sans-serif; letter-spacing: 1.5px; }
-      .label { fill: #f8fafc; font: 700 23px 'Segoe UI', sans-serif; }
-      .detail { fill: #cbd5e1; font: 18px 'Segoe UI', sans-serif; }
+      .title { fill: #f8fafc; font: 700 25px 'Segoe UI', sans-serif; letter-spacing: 1.2px; }
+      .label { fill: #f8fafc; font: 700 22px 'Segoe UI', sans-serif; }
+      .detail { fill: #cbd5e1; font: 17px 'Segoe UI', sans-serif; }
+      .small { fill: #cbd5e1; font: 15px 'Segoe UI', sans-serif; }
       .card { stroke-width: 2; rx: 18; }
       .arrow { fill: none; stroke: #9fb4ca; stroke-width: 3; marker-end: url(#arrow); }
+      .readonly { fill: none; stroke: #2dd4bf; stroke-width: 3; stroke-dasharray: 9 7; marker-end: url(#readonly-arrow); }
     </style>
   </defs>
-  <rect width="1400" height="760" rx="28" fill="#111827"/>
+  <rect width="1400" height="850" rx="28" fill="#111827"/>
+  <text x="50" y="52" class="title">IMPLEMENTED CODE ARCHITECTURE · SEPARATE ADAPTERS · SHARED CORE</text>
 
-  <text x="54" y="52" class="title">1 / BUILD A PUBLISHED INDEX WITH repo_core</text>
-  <rect x="45" y="82" width="290" height="150" class="card" fill="#1e293b" stroke="#60a5fa"/>
-  <text x="190" y="143" text-anchor="middle" class="label">Repository</text>
-  <text x="190" y="180" text-anchor="middle" class="detail">supported source files</text>
-  <path d="M340 157 H375" class="arrow"/>
-  <rect x="390" y="82" width="290" height="150" class="card" fill="#1e293b" stroke="#2dd4bf"/>
-  <text x="535" y="143" text-anchor="middle" class="label">Scan and chunk</text>
-  <text x="535" y="180" text-anchor="middle" class="detail">paths + line ranges</text>
-  <path d="M685 157 H720" class="arrow"/>
-  <rect x="735" y="82" width="290" height="150" class="card" fill="#1e293b" stroke="#a78bfa"/>
-  <text x="880" y="143" text-anchor="middle" class="label">Local embeddings</text>
-  <text x="880" y="180" text-anchor="middle" class="detail">vectors per chunk</text>
-  <path d="M1030 157 H1065" class="arrow"/>
-  <rect x="1080" y="82" width="275" height="150" class="card" fill="#1e293b" stroke="#fbbf24"/>
-  <text x="1217" y="143" text-anchor="middle" class="label">FAISS index</text>
-  <text x="1217" y="180" text-anchor="middle" class="detail">published generation</text>
+  <rect x="35" y="150" width="210" height="125" class="card" fill="#1e293b" stroke="#60a5fa"/>
+  <text x="140" y="199" text-anchor="middle" class="label">Browser</text>
+  <text x="140" y="237" text-anchor="middle" class="detail">local UI user</text>
 
-  <text x="54" y="300" class="title">2 / INDEPENDENT ADAPTERS · SHARED CORE</text>
-  <rect x="45" y="350" width="220" height="125" class="card" fill="#1e293b" stroke="#60a5fa"/>
-  <text x="155" y="400" text-anchor="middle" class="label">Browser user</text>
-  <text x="155" y="438" text-anchor="middle" class="detail">question</text>
-  <path d="M270 412 H300" class="arrow"/>
-  <rect x="315" y="350" width="250" height="125" class="card" fill="#172554" stroke="#60a5fa"/>
-  <text x="440" y="400" text-anchor="middle" class="label">repo_rag</text>
-  <text x="440" y="438" text-anchor="middle" class="detail">Streamlit adapter</text>
+  <rect x="290" y="135" width="270" height="155" class="card" fill="#172554" stroke="#60a5fa"/>
+  <text x="425" y="183" text-anchor="middle" class="label">Streamlit UI</text>
+  <text x="425" y="220" text-anchor="middle" class="detail">apps/streamlit · rag_ui</text>
+  <text x="425" y="255" text-anchor="middle" class="small">presentation + API client</text>
 
-  <rect x="45" y="535" width="220" height="125" class="card" fill="#1e293b" stroke="#2dd4bf"/>
-  <text x="155" y="585" text-anchor="middle" class="label">MCP client</text>
-  <text x="155" y="623" text-anchor="middle" class="detail">stdio tools</text>
-  <path d="M270 597 H300" class="arrow"/>
-  <rect x="315" y="535" width="250" height="125" class="card" fill="#12302f" stroke="#2dd4bf"/>
-  <text x="440" y="585" text-anchor="middle" class="label">repo_mcp</text>
-  <text x="440" y="623" text-anchor="middle" class="detail">read-only adapter</text>
+  <rect x="640" y="125" width="300" height="175" class="card" fill="#292044" stroke="#a78bfa"/>
+  <text x="790" y="174" text-anchor="middle" class="label">Authenticated HTTP API</text>
+  <text x="790" y="213" text-anchor="middle" class="detail">rag_repo.api · /v1</text>
+  <text x="790" y="250" text-anchor="middle" class="small">jobs · validation · orchestration</text>
+  <text x="790" y="278" text-anchor="middle" class="small">repository/index/model operations</text>
 
-  <path d="M570 412 H610 V460 H635" class="arrow"/>
-  <path d="M570 597 H610 V525 H635" class="arrow"/>
-  <rect x="650" y="385" width="330" height="215" class="card" fill="#292044" stroke="#a78bfa"/>
-  <text x="815" y="438" text-anchor="middle" class="label">repo_core</text>
-  <text x="815" y="480" text-anchor="middle" class="detail">discovery · snapshots · freshness</text>
-  <text x="815" y="515" text-anchor="middle" class="detail">validation · shared retrieval</text>
-  <text x="815" y="558" text-anchor="middle" class="detail">one implementation · no UI</text>
+  <rect x="1030" y="145" width="330" height="145" class="card" fill="#3f1d2e" stroke="#fb7185"/>
+  <text x="1195" y="194" text-anchor="middle" class="label">Ollama</text>
+  <text x="1195" y="233" text-anchor="middle" class="detail">configured local model service</text>
+  <text x="1195" y="267" text-anchor="middle" class="small">API makes model requests</text>
 
-  <path d="M650 520 H590 V450 H570" class="arrow"/>
-  <path d="M570 375 H1020 V412 H1040" class="arrow"/>
-  <text x="805" y="370" text-anchor="middle" class="detail">retrieved context for answer</text>
-  <rect x="1055" y="350" width="150" height="125" class="card" fill="#3f1d2e" stroke="#fb7185"/>
-  <text x="1130" y="400" text-anchor="middle" class="label">Ollama</text>
-  <text x="1130" y="438" text-anchor="middle" class="detail">local LLM</text>
-  <path d="M1210 412 H1230" class="arrow"/>
-  <rect x="1245" y="350" width="120" height="125" class="card" fill="#1e293b" stroke="#60a5fa"/>
-  <text x="1305" y="400" text-anchor="middle" class="label">Answer</text>
-  <text x="1305" y="438" text-anchor="middle" class="detail">citations</text>
+  <path d="M250 213 H280" class="arrow"/>
+  <path d="M565 213 H630" class="arrow"/>
+  <text x="597" y="194" text-anchor="middle" class="small">authenticated HTTP</text>
+  <path d="M945 213 H1020" class="arrow"/>
+  <text x="983" y="194" text-anchor="middle" class="small">model requests</text>
 
-  <path d="M985 535 H1040" class="arrow"/>
-  <rect x="1055" y="505" width="310" height="155" class="card" fill="#12302f" stroke="#2dd4bf"/>
-  <text x="1210" y="558" text-anchor="middle" class="label">Indexed excerpts</text>
-  <text x="1210" y="597" text-anchor="middle" class="detail">bounded results + source lines</text>
-  <text x="1210" y="630" text-anchor="middle" class="detail">client decides any model use</text>
+  <rect x="35" y="455" width="280" height="145" class="card" fill="#1e293b" stroke="#2dd4bf"/>
+  <text x="175" y="503" text-anchor="middle" class="label">Configured repository</text>
+  <text x="175" y="542" text-anchor="middle" class="detail">read-only source</text>
+  <text x="175" y="575" text-anchor="middle" class="small">no repository code execution</text>
 
-  <text x="700" y="720" text-anchor="middle" class="detail">Separate adapter images · same pinned core dependencies · MCP does not generate answers or write data.</text>
+  <rect x="640" y="390" width="300" height="205" class="card" fill="#292044" stroke="#a78bfa"/>
+  <text x="790" y="442" text-anchor="middle" class="label">rag_repo.core</text>
+  <text x="790" y="482" text-anchor="middle" class="detail">discovery · scanning · indexing</text>
+  <text x="790" y="519" text-anchor="middle" class="detail">freshness · retrieval · citations</text>
+  <text x="790" y="558" text-anchor="middle" class="small">shared Python library, not a service</text>
+
+  <rect x="1030" y="430" width="330" height="155" class="card" fill="#1e293b" stroke="#fbbf24"/>
+  <text x="1195" y="481" text-anchor="middle" class="label">Published index</text>
+  <text x="1195" y="520" text-anchor="middle" class="detail">FAISS generations + metadata</text>
+  <text x="1195" y="554" text-anchor="middle" class="small">persistent data managed by API</text>
+
+  <path d="M325 520 H630" class="readonly"/>
+  <text x="477" y="501" text-anchor="middle" class="small">scan configured files</text>
+  <path d="M790 310 V380" class="arrow"/>
+  <text x="806" y="351" class="small">in-process library call</text>
+  <path d="M945 468 H1020" class="arrow"/>
+  <path d="M1020 548 H945" class="arrow"/>
+
+  <rect x="35" y="680" width="245" height="110" class="card" fill="#1e293b" stroke="#2dd4bf"/>
+  <text x="157" y="725" text-anchor="middle" class="label">MCP client</text>
+  <text x="157" y="761" text-anchor="middle" class="detail">stdio</text>
+
+  <rect x="330" y="665" width="270" height="140" class="card" fill="#12302f" stroke="#2dd4bf"/>
+  <text x="465" y="713" text-anchor="middle" class="label">rag_repo.mcp</text>
+  <text x="465" y="751" text-anchor="middle" class="detail">independent read-only adapter</text>
+  <text x="465" y="783" text-anchor="middle" class="small">no HTTP API or Ollama call</text>
+
+  <path d="M285 735 H320" class="arrow"/>
+  <path d="M605 735 H620 V570 H630" class="readonly"/>
+  <text x="465" y="644" text-anchor="middle" class="small">shared-core retrieval</text>
+
+  <rect x="665" y="635" width="695" height="150" rx="16" fill="#1e293b" stroke="#475569" stroke-width="2"/>
+  <text x="695" y="674" class="detail">Implementation boundary, not deployment evidence</text>
+  <text x="695" y="710" class="small">Compose/Docker runtime, Windows credential provisioning and real-model answer quality</text>
+  <text x="695" y="741" class="small">are documented separately and are not established by this architecture diagram.</text>
 </svg>

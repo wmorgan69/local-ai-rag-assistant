@@ -52,12 +52,35 @@ def verify_configuration(overrides: tuple[str, ...]) -> None:
     assert not ollama.get("ports"), (
         f"Base Ollama configuration must not publish ports: {ollama.get('ports')!r}"
     )
-    assert private_services["app"]["environment"]["OLLAMA_URL"] == ("http://ollama:11434")
     assert private_services["mcp"]["network_mode"] == "none"
+    assert "OLLAMA_URL" not in private_services["app"]["environment"]
+    assert set(private_services["app"]["networks"]) == {"ui"}
+    assert set(private_services["api"]["networks"]) == {"ui", "backend"}
+    assert set(private_services["ollama"]["networks"]) == {"backend"}
+    assert private["networks"]["ui"].get("internal") is True
     assert any(volume["source"] == "ollama-models" for volume in ollama["volumes"])
-    assert {volume["source"] for volume in private_services["app"]["volumes"]}.issuperset(
+    assert {volume["source"] for volume in private_services["api"]["volumes"]}.issuperset(
         {"index-data", "embedding-models"}
     )
+    app_sources = {volume["source"] for volume in private_services["app"]["volumes"]}
+    assert "index-data" not in app_sources
+    assert "embedding-models" not in app_sources
+    assert all(
+        volume.get("read_only") is True
+        for volume in private_services["api"]["volumes"]
+        if volume["target"] in {"/repository"}
+    )
+    assert all(
+        volume.get("read_only") is True
+        for volume in private_services["app"]["volumes"]
+        if "/run/secrets/" in volume["target"]
+    )
+    assert all(
+        volume.get("read_only") is True
+        for volume in private_services["api"]["volumes"]
+        if "/run/secrets/" in volume["target"]
+    )
+    assert all(volume.get("read_only") is True for volume in private_services["mcp"]["volumes"])
 
     exposed = render(*overrides, LOCAL_OVERRIDE)
     exposed_services = exposed["services"]

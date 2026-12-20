@@ -28,7 +28,7 @@ Use the installed pinned presentation dependencies and Chromium. If they are
 missing, restore them from the repository root:
 
 ```powershell
-Push-Location src\presentation
+Push-Location apps\presentation
 try {
   npm.cmd ci
   if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }

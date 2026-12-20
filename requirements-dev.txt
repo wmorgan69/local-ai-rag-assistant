@@ -1,5 +1,6 @@
 -r requirements-streamlit.txt
 -r requirements-mcp.txt
+-r requirements-api.txt
 langchain-ollama==1.2.0
 coverage==7.18.0
 pytest==9.0.3

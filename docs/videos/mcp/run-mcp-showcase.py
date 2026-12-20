@@ -146,7 +146,7 @@ def _server_configuration(
         "TRANSFORMERS_OFFLINE=1",
     ):
         args.extend(("--env", setting))
-    args.extend(("--entrypoint", "python", image, "-m", "repo_mcp.server"))
+    args.extend(("--entrypoint", "python", image, "-m", "rag_repo.mcp.server"))
     return {"type": "stdio", "command": runtime, "args": args}
 
 

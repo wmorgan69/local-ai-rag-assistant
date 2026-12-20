@@ -1,0 +1,13 @@
+services:
+  volume-init:
+    volumes: !override
+      - index-data:/data
+      - embedding-models:/models
+      - api-secrets:/run/api-secrets
+      - streamlit-secrets:/run/streamlit-secrets
+    entrypoint: ["python", "-m", "rag_repo.api.volume_init"]
+  api:
+    volumes:
+      - index-data:/data
+      - embedding-models:/models
+      - api-secrets:/run/secrets:ro

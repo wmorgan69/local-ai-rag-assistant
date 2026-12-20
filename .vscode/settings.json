@@ -1,0 +1,6 @@
+{
+  "python.analysis.extraPaths": [
+    "packages/python/src",
+    "apps/streamlit/src"
+  ]
+}

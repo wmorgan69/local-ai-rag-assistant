@@ -57,7 +57,7 @@ try {
     await heading.waitFor({ timeout: 15000 });
     await heading.evaluate(element => element.scrollIntoView({ block: 'start', behavior: 'smooth' }));
     await page.waitForTimeout(1200);
-    for (const label of ['Search details', 'Supporting evidence']) {
+    for (const label of ['Search details', 'Selected source excerpt']) {
       const detail = page.locator('details').filter({ hasText: label });
       await detail.evaluateAll(elements => {
         for (const element of elements) element.open = true;

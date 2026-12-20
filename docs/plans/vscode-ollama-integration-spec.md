@@ -1,5 +1,10 @@
 # VS Code Ollama Integration Specification
 
+**First recorded in Git:** 2026-12-16
+
+**Implementation:** Already recorded as implemented by 2026-12-16 for the
+tested configuration; see verification boundaries below.
+
 ## Status
 
 The repository implementation includes the opt-in startup-helper flag, the
@@ -50,7 +55,7 @@ the app's existing RAG workflow, repository mounts, indexes and model volumes.
 ### Host access and startup
 
 - The base Compose configuration must not publish Ollama's API to the host.
-  The application continues to use its private
+  The API continues to use its private
   `OLLAMA_URL=http://ollama:11434` connection.
 - Host access is an explicit opt-in. The
   [loopback Compose override](../../deploy/docker/compose.ollama-local.yaml)

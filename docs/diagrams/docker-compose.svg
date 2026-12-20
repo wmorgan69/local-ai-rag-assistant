@@ -1,78 +1,135 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 760" role="img" aria-labelledby="title description">
-  <title id="title">Streamlit and VS Code consumers of Docker Compose services</title>
-  <desc id="description">The browser reaches Streamlit on a loopback port. VS Code can start the separate MCP stdio container and can optionally access Ollama through a host-loopback port. Streamlit privately reaches Ollama and can write indexes and embeddings. MCP mounts the repository, indexes and embedding cache read-only and has no Ollama network. Each adapter has a separate image.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1200" role="img" aria-labelledby="title description">
+  <title id="title">Declared Docker and Podman Compose topology for Streamlit, gateway, API, Ollama and optional MCP</title>
+  <desc id="description">The base configuration publishes only a non-root, read-only gateway at host loopback APP_PORT to gateway port 8080. The gateway returns 403 unless the Host header is localhost or 127.0.0.1, optionally followed by a port; custom hostnames are rejected. Streamlit remains responsible for Origin protection. The gateway forwards HTTP and WebSocket traffic to Streamlit on app:8501 and joins ui and ui-ingress. Streamlit has no published host port and remains attached only to internal ui. The Podman override contains volume and initializer settings. The API also joins the backend network and calls Ollama. The API mounts the configured repository read-only and writes index and embedding volumes. A network-isolated volume-init service inspects data and model volumes and provisions separate API and Streamlit credential volumes. The optional MCP service has no network and read-only repository, index and model-cache mounts. Full Docker and Podman Compose runtime validation remains unverified.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#9fb4ca"/>
+    </marker>
+    <marker id="readonly-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#2dd4bf"/>
     </marker>
     <marker id="opt-in-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#fbbf24"/>
     </marker>
     <style>
-      .heading { fill: #f8fafc; font: 700 22px 'Segoe UI', sans-serif; letter-spacing: 1.4px; }
-      .label { fill: #f8fafc; font: 700 24px 'Segoe UI', sans-serif; }
-      .detail { fill: #cbd5e1; font: 18px 'Segoe UI', sans-serif; }
-      .panel { stroke-width: 2; rx: 18; }
+      .heading { fill: #f8fafc; font: 700 20px 'Segoe UI', sans-serif; letter-spacing: 1.1px; }
+      .label { fill: #f8fafc; font: 700 21px 'Segoe UI', sans-serif; }
+      .detail { fill: #cbd5e1; font: 16px 'Segoe UI', sans-serif; }
+      .small { fill: #cbd5e1; font: 14px 'Segoe UI', sans-serif; }
+      .panel { stroke-width: 2; rx: 17; }
       .arrow { fill: none; stroke: #9fb4ca; stroke-width: 3; marker-end: url(#arrow); }
-      .readonly { fill: none; stroke: #2dd4bf; stroke-width: 3; stroke-dasharray: 9 7; marker-end: url(#arrow); }
+      .readonly { fill: none; stroke: #2dd4bf; stroke-width: 3; stroke-dasharray: 9 7; marker-end: url(#readonly-arrow); }
       .opt-in { fill: none; stroke: #fbbf24; stroke-width: 3; stroke-dasharray: 9 7; marker-end: url(#opt-in-arrow); }
     </style>
   </defs>
-  <rect width="1400" height="760" rx="28" fill="#111827"/>
+  <rect width="1800" height="1200" rx="28" fill="#111827"/>
 
-  <rect x="300" y="62" width="1060" height="640" rx="24" fill="#111827" stroke="#64748b" stroke-width="2" stroke-dasharray="10 9"/>
-  <rect x="340" y="45" width="300" height="36" rx="10" fill="#111827"/>
-  <text x="360" y="70" class="heading">DOCKER COMPOSE · MCP PROFILE</text>
+  <rect x="270" y="52" width="1500" height="1095" rx="24" fill="#111827" stroke="#64748b" stroke-width="2" stroke-dasharray="10 9"/>
+  <rect x="305" y="35" width="900" height="36" rx="10" fill="#111827"/>
+  <text x="325" y="61" class="heading">DOCKER + PODMAN · SHARED UI INGRESS</text>
 
-  <rect x="35" y="130" width="225" height="112" class="panel" fill="#1e293b" stroke="#60a5fa"/>
-  <text x="147" y="177" text-anchor="middle" class="label">Browser</text>
-  <text x="147" y="213" text-anchor="middle" class="detail">loopback app port</text>
-  <path d="M265 186 H330" class="arrow"/>
+  <text x="310" y="111" class="heading">ui network · internal: true</text>
+  <rect x="295" y="125" width="785" height="240" rx="20" fill="#172554" fill-opacity=".26" stroke="#60a5fa" stroke-width="2"/>
+  <text x="1100" y="111" class="heading">backend network · bridge</text>
+  <rect x="1080" y="125" width="660" height="240" rx="20" fill="#3f1d2e" fill-opacity=".22" stroke="#fb7185" stroke-width="2"/>
 
-  <rect x="35" y="325" width="225" height="125" class="panel" fill="#1e293b" stroke="#2dd4bf"/>
-  <text x="147" y="376" text-anchor="middle" class="label">VS Code</text>
-  <text x="147" y="414" text-anchor="middle" class="detail">MCP client · stdio</text>
-  <path d="M265 387 H330" class="arrow"/>
+  <rect x="25" y="180" width="210" height="125" class="panel" fill="#1e293b" stroke="#60a5fa"/>
+  <text x="130" y="227" text-anchor="middle" class="label">Browser</text>
+  <text x="130" y="266" text-anchor="middle" class="detail">127.0.0.1:APP_PORT</text>
 
-  <rect x="35" y="550" width="225" height="112" class="panel" fill="#1e293b" stroke="#fbbf24"/>
-  <text x="147" y="597" text-anchor="middle" class="label">Repository</text>
-  <text x="147" y="633" text-anchor="middle" class="detail">read-only to both</text>
-  <path d="M265 590 H292 V278 H330" class="readonly"/>
-  <path d="M292 430 H330" class="readonly"/>
+  <rect x="320" y="165" width="250" height="155" class="panel" fill="#172554" stroke="#60a5fa"/>
+  <text x="445" y="210" text-anchor="middle" class="label">app · Streamlit</text>
+  <text x="445" y="249" text-anchor="middle" class="detail">no host-published port</text>
+  <text x="445" y="285" text-anchor="middle" class="small">internal ui only · no direct ingress/egress</text>
 
-  <rect x="335" y="115" width="405" height="205" class="panel" fill="#172554" stroke="#60a5fa"/>
-  <text x="537" y="165" text-anchor="middle" class="label">Streamlit image</text>
-  <text x="537" y="207" text-anchor="middle" class="detail">repo-rag:local</text>
-  <text x="537" y="244" text-anchor="middle" class="detail">repo_rag + repo_core</text>
-  <text x="537" y="281" text-anchor="middle" class="detail">index / embedding cache: read-write</text>
+  <rect x="800" y="155" width="330" height="175" class="panel" fill="#292044" stroke="#a78bfa"/>
+  <text x="965" y="203" text-anchor="middle" class="label">api · FastAPI</text>
+  <text x="965" y="242" text-anchor="middle" class="detail">private port 8000 · no host mapping</text>
+  <text x="965" y="278" text-anchor="middle" class="small">read-only repository · index/model writes</text>
+  <text x="965" y="307" text-anchor="middle" class="small">authenticated requests · Ollama client</text>
 
-  <rect x="335" y="355" width="405" height="205" class="panel" fill="#12302f" stroke="#2dd4bf"/>
-  <text x="537" y="405" text-anchor="middle" class="label">MCP image · optional</text>
-  <text x="537" y="447" text-anchor="middle" class="detail">repo-mcp:local</text>
-  <text x="537" y="484" text-anchor="middle" class="detail">repo_mcp + repo_core</text>
-  <text x="537" y="521" text-anchor="middle" class="detail">repository / indexes / cache: read-only</text>
+  <rect x="1300" y="165" width="330" height="155" class="panel" fill="#3f1d2e" stroke="#fb7185"/>
+  <text x="1465" y="210" text-anchor="middle" class="label">ollama</text>
+  <text x="1465" y="249" text-anchor="middle" class="detail">private port 11434</text>
+  <text x="1465" y="285" text-anchor="middle" class="small">no host mapping by default</text>
 
-  <path d="M745 218 H805" class="arrow"/>
-  <text x="775" y="199" text-anchor="middle" class="detail">private</text>
-  <rect x="820" y="115" width="495" height="205" class="panel" fill="#3f1d2e" stroke="#fb7185"/>
-  <text x="1067" y="165" text-anchor="middle" class="label">Ollama</text>
-  <text x="1067" y="207" text-anchor="middle" class="detail">local language model · private by default</text>
-  <text x="1067" y="244" text-anchor="middle" class="detail">host API disabled by default</text>
-  <text x="1067" y="281" text-anchor="middle" class="detail">separate persistent model volume</text>
+  <path d="M575 243 H790" class="arrow"/>
+  <text x="680" y="225" text-anchor="middle" class="small">authenticated HTTP</text>
+  <path d="M1135 243 H1290" class="arrow"/>
+  <text x="1212" y="225" text-anchor="middle" class="small">private API call</text>
 
-  <rect x="820" y="355" width="495" height="205" class="panel" fill="#292044" stroke="#a78bfa"/>
-  <text x="1067" y="405" text-anchor="middle" class="label">Shared persistent data</text>
-  <text x="1067" y="447" text-anchor="middle" class="detail">FAISS index generations + current pointer</text>
-  <text x="1067" y="484" text-anchor="middle" class="detail">local embedding model cache</text>
-  <text x="1067" y="521" text-anchor="middle" class="detail">Streamlit writes · MCP reads only</text>
+  <rect x="25" y="365" width="210" height="115" class="panel" fill="#1e293b" stroke="#fbbf24"/>
+  <text x="130" y="409" text-anchor="middle" class="label">Local VS Code</text>
+  <text x="130" y="447" text-anchor="middle" class="small">optional Ollama access</text>
+  <path d="M240 420 H255 V345 H1570 V323" class="opt-in"/>
 
-  <path d="M740 268 H780 V458 H805" class="arrow"/>
-  <path d="M740 500 H805" class="readonly"/>
+  <rect x="25" y="690" width="210" height="115" class="panel" fill="#1e293b" stroke="#2dd4bf"/>
+  <text x="130" y="734" text-anchor="middle" class="label">Repository</text>
+  <text x="130" y="772" text-anchor="middle" class="detail">host bind source</text>
 
-  <text x="1067" y="610" text-anchor="middle" class="detail">MCP has no published port, Ollama dependency or network path.</text>
-  <text x="1067" y="644" text-anchor="middle" class="detail">Separate images share pinned repo_core dependencies.</text>
+  <rect x="320" y="570" width="300" height="165" class="panel" fill="#332b1c" stroke="#fbbf24"/>
+  <text x="470" y="617" text-anchor="middle" class="label">volume-init</text>
+  <text x="470" y="656" text-anchor="middle" class="detail">network_mode: none</text>
+  <text x="470" y="692" text-anchor="middle" class="small">checks data/model volumes</text>
+  <text x="470" y="719" text-anchor="middle" class="small">generates credentials inside volumes</text>
 
-  <path d="M35 425 H20 V715 H1335 V218 H1315" class="opt-in"/>
-  <rect x="395" y="698" width="650" height="34" rx="8" fill="#111827"/>
-  <text x="720" y="722" text-anchor="middle" class="detail">VS Code → Ollama: opt-in 127.0.0.1 host port</text>
+  <rect x="680" y="570" width="310" height="165" class="panel" fill="#22203b" stroke="#a78bfa"/>
+  <text x="835" y="617" text-anchor="middle" class="label">Credential volumes</text>
+  <text x="835" y="656" text-anchor="middle" class="detail">API verifier + Streamlit token</text>
+  <text x="835" y="692" text-anchor="middle" class="small">mounted read-only by consumers</text>
+  <text x="835" y="719" text-anchor="middle" class="small">destination files mode 0600</text>
+
+  <rect x="1300" y="570" width="330" height="105" class="panel" fill="#292044" stroke="#a78bfa"/>
+  <text x="1465" y="610" text-anchor="middle" class="label">API data volumes</text>
+  <text x="1465" y="642" text-anchor="middle" class="detail">index-data · embedding-models</text>
+  <text x="1465" y="665" text-anchor="middle" class="small">API read/write · MCP read-only</text>
+
+  <rect x="1300" y="695" width="330" height="75" class="panel" fill="#3f1d2e" stroke="#fb7185"/>
+  <text x="1465" y="727" text-anchor="middle" class="label">ollama-models volume</text>
+  <text x="1465" y="755" text-anchor="middle" class="small">Ollama model data only</text>
+
+  <path d="M240 747 H270 V382 H965 V340" class="readonly"/>
+  <text x="445" y="440" text-anchor="middle" class="small">API repository mount is read-only</text>
+  <path d="M240 747 H270 V780 H300 V930 H660 V1007 H670" class="readonly"/>
+  <path d="M625 655 H670" class="arrow"/>
+  <path d="M700 570 V400 H445 V320" class="arrow"/>
+  <path d="M900 570 V400 H965 V330" class="arrow"/>
+  <path d="M1110 330 V530 H1320 V560" class="arrow"/>
+  <path d="M1630 245 H1670 V735 H1638" class="arrow"/>
+
+  <rect x="320" y="945" width="300" height="125" class="panel" fill="#12302f" stroke="#2dd4bf"/>
+  <text x="470" y="988" text-anchor="middle" class="label">mcp · optional profile</text>
+  <text x="470" y="1026" text-anchor="middle" class="detail">repo-mcp:local · stdio</text>
+  <text x="470" y="1054" text-anchor="middle" class="small">network_mode: none</text>
+
+  <rect x="680" y="945" width="310" height="125" class="panel" fill="#1e293b" stroke="#2dd4bf"/>
+  <text x="835" y="988" text-anchor="middle" class="label">Read-only MCP mounts</text>
+  <text x="835" y="1026" text-anchor="middle" class="detail">repository · index · embedding cache</text>
+  <text x="835" y="1054" text-anchor="middle" class="small">no Ollama or API network path</text>
+
+  <path d="M625 1007 H670" class="readonly"/>
+  <path d="M995 1007 H1280 V660 H1300" class="readonly"/>
+  <text x="1465" y="815" text-anchor="middle" class="small">index/cache read-only</text>
+
+  <rect x="320" y="815" width="900" height="112" rx="14" fill="#172554" fill-opacity=".26" stroke="#60a5fa" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="340" y="839" class="small">SHARED DOCKER + PODMAN UI GATEWAY · Podman override: volume + initializer settings</text>
+  <rect x="340" y="851" width="230" height="44" rx="8" fill="#1e293b" stroke="#60a5fa"/>
+  <text x="455" y="879" text-anchor="middle" class="small">Browser · 127.0.0.1:APP_PORT</text>
+  <rect x="640" y="851" width="230" height="44" rx="8" fill="#172554" stroke="#60a5fa"/>
+  <text x="755" y="879" text-anchor="middle" class="small">ui-gateway · :8080 · non-root/read-only</text>
+  <rect x="940" y="851" width="230" height="44" rx="8" fill="#172554" stroke="#60a5fa"/>
+  <text x="1055" y="879" text-anchor="middle" class="small">app · Streamlit :8501</text>
+  <path d="M575 873 H630" class="arrow"/>
+  <path d="M875 873 H930" class="arrow"/>
+  <text x="770" y="914" text-anchor="middle" class="small">Host localhost/127.0.0.1 only · custom names rejected · Streamlit checks Origin</text>
+
+  <rect x="25" y="975" width="210" height="95" class="panel" fill="#1e293b" stroke="#64748b"/>
+  <text x="130" y="1014" text-anchor="middle" class="detail">Credential source files</text>
+  <text x="130" y="1044" text-anchor="middle" class="small">read-only bind into initializer</text>
+  <path d="M240 1022 H265 V750 H470 V740" class="readonly"/>
+
+  <rect x="1120" y="325" width="420" height="40" rx="8" fill="#111827"/>
+  <text x="1330" y="342" text-anchor="middle" class="small">Optional override: 127.0.0.1:11434</text>
+  <text x="1330" y="359" text-anchor="middle" class="small">verify host/provider forwarding</text>
+  <text x="900" y="1132" text-anchor="middle" class="small">Credentials originate inside named volumes; full Docker and Podman Compose runtime validation remains unverified.</text>
 </svg>

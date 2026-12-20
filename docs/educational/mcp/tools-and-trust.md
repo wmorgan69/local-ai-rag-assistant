@@ -102,7 +102,7 @@ Streamlit interface offers iterative search. The
   sensitive text. The client decides whether to give them to a model, including
   a remote provider; read-only does not mean private or instruction-safe.
 
-[`create_server`](../../../src/repo_mcp/server.py) registers the two tools with
+[`create_server`](../../../packages/python/src/rag_repo/mcp/server.py) registers the two tools with
 FastMCP and delegates to the service. Read-only tool annotations describe
 intent; request validation, implementation and deployment boundaries are
 also necessary. See the [adapter contract](../../technical/repo_mcp.md) for

@@ -1,6 +1,6 @@
 # Presentation Technical Guide
 
-The `src/presentation` directory contains the Reveal.js presentation that
+The `apps/presentation` directory contains the Reveal.js presentation that
 explains the local RAG assistant. It is built as static HTML and can be deployed
 through GitHub Pages.
 
@@ -8,20 +8,20 @@ through GitHub Pages.
 
 | Path | Purpose |
 |---|---|
-| [slides.md](../../src/presentation/slides.md) | Markdown slide content |
-| [preview.sh](../../src/presentation/preview.sh) | Builds and serves the local presentation |
-| [src/build-slides.ts](../../src/presentation/src/build-slides.ts) | Builds `site/index.html` and copies local assets |
-| [src/presentation.ts](../../src/presentation/src/presentation.ts) | Initializes Reveal.js with Markdown and hash navigation |
-| [package.json](../../src/presentation/package.json) | npm scripts and pinned presentation dependencies |
-| [tsconfig.json](../../src/presentation/tsconfig.json) | Strict TypeScript build settings |
-| [tests/site.test.mjs](../../src/presentation/tests/site.test.mjs) | Generated-site and build-safety tests |
-| [mcp-flow.html](../../src/presentation/mcp-flow.html) | Responsive, text-equivalent MCP flow overview for narrow screens |
+| [slides.md](../../apps/presentation/slides.md) | Markdown slide content |
+| [preview.sh](../../apps/presentation/preview.sh) | Builds and serves the local presentation |
+| [src/build-slides.ts](../../apps/presentation/src/build-slides.ts) | Builds `site/index.html` and copies local assets |
+| [src/presentation.ts](../../apps/presentation/src/presentation.ts) | Initializes Reveal.js with Markdown and hash navigation |
+| [package.json](../../apps/presentation/package.json) | npm scripts and pinned presentation dependencies |
+| [tsconfig.json](../../apps/presentation/tsconfig.json) | Strict TypeScript build settings |
+| [tests/site.test.mjs](../../apps/presentation/tests/site.test.mjs) | Generated-site and build-safety tests |
+| [mcp-flow.html](../../apps/presentation/mcp-flow.html) | Responsive, text-equivalent MCP flow overview for narrow screens |
 | [docs/videos/mcp/record-mcp-demo.mjs](../videos/mcp/record-mcp-demo.mjs) | Select browser, real VS Code window-share, or both recording paths |
 | [docs/videos/mcp/browser/](../videos/mcp/browser/) | Automated dedicated MCP browser client; not VS Code footage |
 | [docs/videos/mcp/vscode/](../videos/mcp/vscode/) | User-approved real VS Code window-share preview and capture code |
 | [docs/videos/streamlit/](../videos/streamlit/) | Streamlit search-modes recording code |
 | [docs/diagrams/](../diagrams/) | Shared RAG, Compose, MCP and VS Code Ollama flow diagrams |
-| [docs/screenshots/](../screenshots/) | Desktop UI and question-panel screenshots |
+| [docs/screenshots/streamlit/](../screenshots/streamlit/) | Streamlit desktop UI and question-panel screenshots |
 | `site/` | Generated presentation output (not committed) |
 
 Generated TypeScript output is written to `dist/`, and the final web assets are
@@ -29,14 +29,14 @@ copied or generated in `site/`.
 
 ## Build process
 
-Run the following commands from `src/presentation`:
+Run the following commands from `apps/presentation`:
 
 ```powershell
 npm ci
 npm run slides
 ```
 
-For a one-command local preview, run `bash src/presentation/preview.sh` from
+For a one-command local preview, run `bash apps/presentation/preview.sh` from
 the repository root. It builds the slides, then serves `site/` on
 `http://127.0.0.1:8000/`; pass a port argument if 8000 is occupied. Open the
 printed URL in a browser and press Ctrl+C to stop the server. The script does
@@ -90,7 +90,6 @@ Images and diagrams copied into `site/` must be local files referenced by
 relative names. The build currently publishes this set:
 
 - `ui-desktop.png`
-- `ui-question-panel.png`
 - `rag-flow.svg`
 - `docker-compose.svg`
 - `mcp-flow.svg`
@@ -100,10 +99,12 @@ relative names. The build currently publishes this set:
 
 The sources for all four diagrams live in
 [docs/diagrams/](../diagrams/). The UI screenshots, `ui-desktop.png` and
-`ui-question-panel.png`, live in [docs/screenshots/](../screenshots/).
-The build copies these assets into `site/` under the same filenames, so slide
-image references and published asset URLs are unchanged. `presentation.css`
-remains in `src/presentation`.
+`ui-question-panel.png`, live in [docs/screenshots/streamlit/](../screenshots/streamlit/); only
+`ui-desktop.png` is included in the current site output. Add the question-panel
+image to both the output allowlist and copy step before referencing it in a
+slide. The build copies the listed assets into `site/` under the same
+filenames, so slide image references and published asset URLs remain local.
+`presentation.css` remains in `apps/presentation`.
 
 The build's output allowlist prevents an old or unexpected file under `site/`
 from being silently removed or deployed. Add a new generated asset to both
@@ -149,7 +150,7 @@ The test suite verifies:
 Run the presentation checks with:
 
 ```powershell
-cd src\presentation
+cd apps\presentation
 npm ci
 node node_modules/playwright/cli.js install chromium
 npm run slides

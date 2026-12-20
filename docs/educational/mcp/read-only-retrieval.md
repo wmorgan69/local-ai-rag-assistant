@@ -10,7 +10,7 @@ accTitle: Read-only MCP repository retrieval
 accDescr: An MCP client discovers configured repositories, searches a listed repository ID through a bounded read-only adapter, and receives indexed excerpts or an explicit error. The client decides whether to use a model.
     User[User question] --> Client[MCP client]
     Client -->|list_repositories| Server[Read-only MCP adapter]
-    Server --> Core[Shared repo_core]
+    Server --> Core[Shared rag_repo.core]
     Core --> Index[Current published index]
     Index --> Evidence[Bounded excerpts with paths and lines]
     Evidence --> Server
@@ -53,9 +53,9 @@ call these repository search tools.
 
 ## Explore the implementation
 
-- [`src/repo_mcp/server.py`](../../../src/repo_mcp/server.py): MCP tools and
+- [`packages/python/src/rag_repo/mcp/server.py`](../../../packages/python/src/rag_repo/mcp/server.py): MCP tools and
   adapter validation.
-- [`src/repo_core/services.py`](../../../src/repo_core/services.py): shared
+- [`packages/python/src/rag_repo/core/services.py`](../../../packages/python/src/rag_repo/core/services.py): shared
   repository discovery and index operations.
 - [MCP adapter guide](../../technical/repo_mcp.md): contracts, limits,
   deployment boundaries and validation status.

@@ -49,10 +49,11 @@ answer can still be wrong. Check the original source and its context.
 ## How this project uses the idea
 
 This assistant scans eligible text files in a configured Git repository without
-executing them, splits text into source-linked chunks and builds an index.
-Streamlit can retrieve excerpts from a current index and pass them to an Ollama
-answer model. Paths and line ranges help a person inspect the evidence; they
-are not proof that a claim is supported.
+executing them, splits text into source-linked chunks and builds an index. The
+Streamlit UI sends questions to the authenticated API; the API retrieves
+excerpts from a current index and can pass them to an Ollama answer model.
+Paths and line ranges help a person inspect the evidence; they are not proof
+that a claim is supported.
 
 The optional MCP server is a separate retrieval interface: it returns excerpts
 to a client and does not generate an answer. The
