@@ -15,6 +15,19 @@ worker = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(worker)
 
 
+def test_development_requirements_match_renderer_svg_validation_dependencies():
+    root = WORKER_PATH.parents[2]
+    development = (root / "requirements-dev.txt").read_text(encoding="utf-8").splitlines()
+    renderer = (
+        (root / "deploy/docker/mermaidx-renderer/requirements.txt")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
+    for package in ("defusedxml", "tinycss2", "webencodings"):
+        pin = next(line.split()[0] for line in renderer if line.startswith(f"{package}=="))
+        assert pin in development
+
+
 @pytest.fixture(autouse=True)
 def sanitizer_for_unit_tests(monkeypatch):
     def sanitize(svg, **kwargs):

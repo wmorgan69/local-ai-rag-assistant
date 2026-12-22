@@ -1,6 +1,42 @@
+import re
+import shlex
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_ci_smoke_uses_defined_and_prebuilt_compose_services():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    compose = yaml.safe_load((ROOT / "deploy/docker/compose.yaml").read_text(encoding="utf-8"))
+    steps = {step["name"]: step for step in workflow["jobs"]["compose"]["steps"]}
+    build = shlex.split(steps["Build application image"]["run"])
+    build_services = build[build.index("build") + 1 :]
+    smoke = steps["Smoke test application startup and health"]["run"]
+    up_line = next(line for line in smoke.splitlines() if line.startswith('"${compose[@]}" up '))
+    up_services = [part for part in shlex.split(up_line)[2:] if not part.startswith("-")]
+    services = compose["services"]
+    assert set(build_services) <= services.keys()
+    assert set(up_services) <= services.keys()
+    built_images = {services[service]["image"] for service in build_services}
+    assert all(
+        service["image"] in built_images
+        for name in up_services
+        if "build" in (service := services[name])
+    )
+
+
+def test_ci_smoke_checks_the_configured_streamlit_health_route():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    steps = {step["name"]: step for step in workflow["jobs"]["compose"]["steps"]}
+    smoke = steps["Smoke test application startup and health"]["run"]
+    dockerfile = (ROOT / "deploy/docker/streamlit/Dockerfile").read_text(encoding="utf-8")
+    base_path = re.search(r"--server\.baseUrlPath=([^\s\"']+)", dockerfile)
+    assert base_path is not None
+    paths = re.findall(r"http://\$address(/[^\"]+)", smoke)
+    assert len(paths) == 2
+    assert all(path == f"/{base_path.group(1)}/_stcore/health" for path in paths)
 
 
 def test_shared_gateway_routes_and_checks_browser_requests():
