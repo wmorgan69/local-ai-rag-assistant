@@ -45,6 +45,48 @@ displayed results and its own job references. API-side ownership prevents it
 from retrieving another session's job by ID. The API owns shared work and
 resource limits; the UI's job state does not make operations durable.
 
+### Answer request sequence
+
+The browser submits the form to Streamlit; the Streamlit server uses its API
+client to create or reuse an API session, submit the job and poll for its
+result. The browser does not call the API directly.
+
+```mermaid
+sequenceDiagram
+    accTitle: Streamlit answer job sequence
+    accDescr: During initialization, Streamlit creates or reuses an authenticated API session. On question submission, the Streamlit server submits an answer job with session credentials, stores its job ID in session state, polls until the job is terminal, and renders the answer and sources. The browser does not call the API directly.
+    actor User
+    participant Browser
+    participant Streamlit
+    participant Client as Streamlit API client
+    participant API as Authenticated Python API
+    participant Worker as API answer worker
+    Streamlit->>Client: ensure_session()
+    opt No API session is cached
+        Client->>API: POST /v1/sessions (client bearer token)
+        API-->>Client: Session ID and session credential
+    end
+    User->>Browser: Submit question
+    Browser->>Streamlit: Form submission triggers rerun
+    Streamlit->>Client: start_answer(question, scope, model, method)
+    Client->>API: POST /v1/answer-jobs (bearer and session headers)
+    API->>Worker: Queue answer job
+    API-->>Client: Job ID and initial state
+    Client-->>Streamlit: Job reference
+    Streamlit->>Streamlit: Store job reference in session state
+    par API answer work
+        Worker->>API: Update progress and store terminal result
+    and Streamlit polls
+        loop While the job is active
+            Streamlit->>Client: Poll job status
+            Client->>API: GET /v1/jobs/{job_id} (bearer and session headers)
+            API-->>Client: Current state, progress, or terminal result
+            Client-->>Streamlit: Job status or result
+        end
+    end
+    Streamlit-->>Browser: Render progress, answer, citations and sources
+```
+
 ## Presentation and rendering
 
 The app presents repository/index readiness, configured model availability,

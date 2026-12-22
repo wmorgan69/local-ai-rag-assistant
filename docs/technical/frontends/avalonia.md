@@ -32,6 +32,50 @@ limits requests to 64 KiB and responses to 1 MiB, and rejects duplicate JSON
 properties. The [API guide](../api.md) describes the server contract and
 limits.
 
+### Answer request sequence
+
+The view model submits an answer through `RagApiClient` and polls the
+session-bound API job. The desktop presents progress and binds the terminal
+answer and sources; it does not perform retrieval or model work itself.
+
+```mermaid
+sequenceDiagram
+    accTitle: Avalonia answer job sequence
+    accDescr: The view model establishes or reuses an authenticated API session, submits an answer job through RagApiClient, and polls the session-bound job while the API worker performs the answer work. Progress and the terminal answer are exposed through view-model properties bound to the desktop view.
+    actor User
+    participant View as Avalonia view
+    participant VM as MainViewModel
+    participant Client as RagApiClient
+    participant API as Authenticated Python API
+    participant Worker as API answer worker
+    VM->>Client: EnsureSessionAsync()
+    opt No API session exists
+        Client->>API: POST /v1/sessions (bearer token)
+        API-->>Client: Session ID and session credential
+    end
+    Client-->>VM: Session established
+    VM-->>View: Update bound connection state
+    User->>View: Submit question
+    View->>VM: AskAsync()
+    VM->>Client: SubmitAnswerAsync(question, scope, model, method)
+    Client->>API: POST /v1/answer-jobs (bearer and session headers)
+    API->>Worker: Queue answer job
+    API-->>Client: Job ID and initial state
+    Client-->>VM: Job response
+    par API answer work
+        Worker->>API: Update progress and store terminal result
+    and View model polls
+        loop Until terminal job state
+            VM->>Client: GetJobAsync(jobId)
+            Client->>API: GET /v1/jobs/{jobId} (session headers)
+            API-->>Client: Current state, progress, or terminal result
+            Client-->>VM: Job response
+            VM-->>View: Update progress properties
+        end
+    end
+    VM-->>View: Render terminal answer, sources, or failure
+```
+
 ## Jobs and presentation
 
 The view model submits index, model-load and answer jobs, polls their progress
