@@ -1,0 +1,26 @@
+Third-party notices for the Linux Avalonia desktop
+
+The published Avalonia application includes these MIT-licensed NuGet packages.
+Their full license terms and copyright notices are included in
+licenses/MIT-LICENSE.txt:
+
+- Avalonia, Avalonia.Desktop, Avalonia.FreeDesktop, Avalonia.Native,
+  Avalonia.Remote.Protocol, Avalonia.Skia, Avalonia.Themes.Fluent,
+  Avalonia.Win32, and Avalonia.X11 11.3.8
+  Copyright 2013-2025 The AvaloniaUI Project
+- HarfBuzzSharp and HarfBuzzSharp.NativeAssets.Linux 8.3.1.1
+  Copyright (c) 2015-2016 Xamarin, Inc.
+  Copyright (c) 2017-2018 Microsoft Corporation
+- SkiaSharp and SkiaSharp.NativeAssets.Linux 2.88.9
+  Copyright (c) 2015-2016 Xamarin, Inc.
+  Copyright (c) 2017-2018 Microsoft Corporation
+- MicroCom.Runtime 0.11.0
+  Copyright 2021 Nikita Tsukanov
+- Tmds.DBus.Protocol 0.21.3
+  Copyright Tom Deseyn
+
+The accompanying licenses/SkiaSharp-MIT-LICENSE.txt and
+licenses/HarfBuzzSharp-MIT-LICENSE.txt contain the package MIT license texts.
+The accompanying licenses/SkiaSharp-THIRD-PARTY-NOTICES.txt and
+licenses/HarfBuzzSharp-THIRD-PARTY-NOTICES.txt contain the upstream notices and
+license texts for third-party material included with the respective packages.

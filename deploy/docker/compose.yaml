@@ -1,11 +1,90 @@
 name: repo-rag
 
 services:
+  mermaid-volume-init:
+    image: repo-api:local
+    build:
+      context: ../..
+      dockerfile: deploy/docker/api/Dockerfile
+    user: "0:0"
+    read_only: true
+    cap_drop: ["ALL"]
+    cap_add: ["CHOWN", "DAC_OVERRIDE"]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    entrypoint: ["python", "-m", "rag_repo.api.volume_init", "--mermaid"]
+    volumes:
+      - mermaid-socket:/run/mermaid
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 16
+  mermaidx-renderer:
+    image: repo-mermaidx-renderer:local
+    build:
+      context: ../..
+      dockerfile: deploy/docker/mermaidx-renderer/Dockerfile
+    platform: linux/amd64
+    user: "10001:1000"
+    network_mode: none
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./mermaidx-renderer/seccomp-unix.json
+    volumes:
+      - mermaid-socket:/run/mermaid
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 32
+    entrypoint:
+      - python
+      - -I
+      - -c
+      - |
+        import os, socket, stat
+        from pathlib import Path
+        directory = Path("/run/mermaid")
+        info = directory.lstat()
+        if (os.getuid(), os.getgid()) != (10001, 1000):
+            raise SystemExit("Unsafe renderer identity.")
+        if not stat.S_ISDIR(info.st_mode) or (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) != (10001, 1000, 0o710):
+            raise SystemExit("Unsafe renderer directory.")
+        entries = list(directory.iterdir())
+        if entries:
+            path = directory / "renderer.sock"
+            if len(entries) != 1 or entries[0] != path:
+                raise SystemExit("Unexpected renderer volume content.")
+            endpoint = path.lstat()
+            if not stat.S_ISSOCK(endpoint.st_mode) or (endpoint.st_uid, endpoint.st_gid, stat.S_IMODE(endpoint.st_mode)) != (10001, 1000, 0o660):
+                raise SystemExit("Unsafe existing renderer endpoint.")
+            probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            probe.settimeout(1)
+            try:
+                probe.connect(str(path))
+            except ConnectionRefusedError:
+                current = path.lstat()
+                if (current.st_dev, current.st_ino, current.st_mode, current.st_uid, current.st_gid) != (endpoint.st_dev, endpoint.st_ino, endpoint.st_mode, endpoint.st_uid, endpoint.st_gid):
+                    raise SystemExit("Renderer endpoint changed during recovery.")
+                path.unlink()
+            else:
+                raise SystemExit("Existing renderer is active; endpoint preserved.")
+            finally:
+                probe.close()
+        os.execv("/usr/local/bin/python", ["python", "-I", "/opt/renderer/server.py"])
+    depends_on:
+      mermaid-volume-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,stat; p=os.stat('/run/mermaid/renderer.sock'); assert stat.S_ISSOCK(p.st_mode) and (p.st_uid,p.st_gid,stat.S_IMODE(p.st_mode))==(10001,1000,0o660)"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+      start_period: 2s
   volume-init:
     image: repo-api:local
     build:
       context: ../..
-      dockerfile: deploy/docker/Dockerfile.api
+      dockerfile: deploy/docker/api/Dockerfile
     user: "0:0"
     read_only: true
     cap_drop: ["ALL"]
@@ -19,13 +98,14 @@ services:
       - api-secrets:/run/api-secrets
       - streamlit-secrets:/run/streamlit-secrets
   api:
+    user: "1000:1000"
     networks:
       - ui
       - backend
     image: repo-api:local
     build:
       context: ../..
-      dockerfile: deploy/docker/Dockerfile.api
+      dockerfile: deploy/docker/api/Dockerfile
     environment:
       REPOSITORY_ROOT: /repository
       REPOSITORY_LABEL: ${REPOSITORY_PATH:-Local repository not configured}
@@ -39,7 +119,7 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-mimo-v2.6:9b}
       OLLAMA_MODELS: ${OLLAMA_MODELS:-}
       RAG_API_ALLOWED_HOSTS: api,127.0.0.1
-      RAG_API_ALLOWED_ORIGINS: http://app:8501,http://localhost:${APP_PORT:-8501},http://127.0.0.1:${APP_PORT:-8501}
+      RAG_API_ALLOWED_ORIGINS: http://streamlit:8501,http://localhost:${APP_PORT:-8501},http://127.0.0.1:${APP_PORT:-8501}
       RAG_API_TOKENS_FILE: /run/secrets/api_tokens.json
       RAG_API_CONTAINER_SECRETS: "1"
       REPOSITORY_URL: ${REPOSITORY_URL:-}
@@ -54,6 +134,7 @@ services:
       - index-data:/data
       - embedding-models:/models
       - api-secrets:/run/secrets:ro
+      - mermaid-socket:/run/mermaid:ro
     depends_on:
       volume-init:
         condition: service_completed_successfully
@@ -70,13 +151,13 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-  app:
+  streamlit:
     networks:
       - ui
     image: repo-rag:local
     build:
       context: ../..
-      dockerfile: deploy/docker/Dockerfile
+      dockerfile: deploy/docker/streamlit/Dockerfile
     environment:
       RAG_API_URL: http://api:8000
       RAG_API_TOKEN_FILE: /run/secrets/streamlit_api_token
@@ -95,14 +176,16 @@ services:
     image: repo-rag-ui-gateway:local
     build:
       context: ../..
-      dockerfile: deploy/docker/Dockerfile.ui-gateway
+      dockerfile: deploy/docker/gateway/Dockerfile
     networks:
       - ui
       - ui-ingress
+    environment:
+      APP_PORT: ${APP_PORT:-8501}
     ports:
       - "127.0.0.1:${APP_PORT:-8501}:8080"
     depends_on:
-      app:
+      streamlit:
         condition: service_started
         restart: true
     read_only: true
@@ -114,7 +197,7 @@ services:
     image: repo-mcp:local
     build:
       context: ../..
-      dockerfile: deploy/docker/Dockerfile.mcp
+      dockerfile: deploy/docker/mcp/Dockerfile
     profiles: ["mcp"]
     entrypoint: ["python", "-m", "rag_repo.mcp.server"]
     environment:
@@ -158,6 +241,7 @@ volumes:
   ollama-models:
   api-secrets:
   streamlit-secrets:
+  mermaid-socket:
 
 networks:
   ui:

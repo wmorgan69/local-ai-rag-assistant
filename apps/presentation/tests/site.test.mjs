@@ -6,6 +6,61 @@ import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { chromium } from 'playwright'
 
+test('frontend walkthrough shows landing, Streamlit and Avalonia slides in order', async () => {
+  const html = await readFile('site/index.html', 'utf8')
+  const slides = html.split(/\r?\n---\s*\r?\n/)
+  const landing = slides.findIndex(slide => slide.includes('## Choose a frontend'))
+  assert.ok(landing >= 0)
+  assert.match(slides[landing], /!\[[^\]]+\]\(landing-page\.png\)/)
+  assert.match(slides[landing], /Local users can see and control the shared desktop; loopback is not authentication\./)
+  assert.match(slides[landing + 1], /## Streamlit UI\r?\n[\s\S]*!\[[^\]]+\]\(ui-desktop\.png\)/)
+  assert.doesNotMatch(slides[landing + 1], /Earlier Streamlit UI screenshot/)
+  assert.match(slides[landing + 1], /Web application deployed with Docker and accessed in your browser\./)
+  assert.match(slides[landing + 2], /## Avalonia desktop[\s\S]*!\[[^\]]+\]\(avalonia-ui-desktop\.png\)/)
+  assert.doesNotMatch(slides[landing + 2], /Illustrative synthetic fixture/)
+  assert.match(slides[landing + 2], /Desktop application deployed with Docker and displayed in your browser via noVNC\./)
+  assert.match(slides[landing + 2], /Avalonia desktop showing a ready repository/)
+  assert.match(slides[landing + 2], /installed but not loaded model/)
+  assert.doesNotMatch(slides[landing + 2], /synthetic API fixture/)
+  for (const [asset, source] of [
+    ['landing-page.png', '../../docs/screenshots/landing-page.png'],
+    ['avalonia-ui-desktop.png', '../../docs/screenshots/avalonia/ui-desktop.png'],
+  ]) {
+    assert.deepEqual(await readFile(`site/${asset}`), await readFile(source))
+  }
+})
+
+test('composition slides publish separate frontend and backend diagrams', async () => {
+  const html = await readFile('site/index.html', 'utf8')
+  assert.match(
+    html,
+    /## Docker composition: frontend and ingress[\s\S]*?!\[[^\]]+\]\(compose-frontend-ingress\.svg\)[\s\S]*?\n---\s*\n\s*## Docker composition: backend and infrastructure[\s\S]*?!\[[^\]]+\]\(compose-backend-infrastructure\.svg\)/,
+  )
+  assert.match(html, /Full Compose runtime validation remains incomplete\./)
+  assert.match(html, /\[Frontend text description\]\(compose-flow\.html#frontend\)/)
+  assert.match(html, /\[Backend text description\]\(compose-flow\.html#backend\)/)
+  const description = await readFile('site/compose-flow.html', 'utf8')
+  assert.match(description, /id="frontend"/)
+  assert.match(description, /id="backend"/)
+  assert.match(description, /share one desktop session/)
+  assert.match(description, /credential/)
+  assert.match(description, /runtime validation remains incomplete/i)
+  assert.match(description, /mermaid-volume-init/)
+  assert.match(description, /mermaidx-renderer/)
+  assert.match(description, /mermaid-socket/)
+  assert.deepEqual(await readFile('site/compose-flow.html'), await readFile('compose-flow.html'))
+  assert.doesNotMatch(description, /(?:src|href)="https?:\/\//)
+  for (const asset of ['compose-frontend-ingress.svg', 'compose-backend-infrastructure.svg']) {
+    assert.deepEqual(await readFile(`site/${asset}`), await readFile(`../../docs/diagrams/${asset}`))
+  }
+  for (const asset of ['compose-backend-infrastructure.svg', 'docker-compose.svg']) {
+    const diagram = await readFile(`../../docs/diagrams/${asset}`, 'utf8')
+    for (const component of ['mermaid-volume-init', 'mermaidx-renderer', 'mermaid-socket']) {
+      assert.match(diagram, new RegExp(component))
+    }
+  }
+})
+
 test('built site loads local assets and initializes slide navigation', async () => {
   const html = await readFile('site/index.html', 'utf8')
   assert.match(html, /Git Repository local AI and RAG Assistant/)
@@ -14,7 +69,7 @@ test('built site loads local assets and initializes slide navigation', async () 
   assert.match(html, /I'm sharing it as a practical example for others exploring local AI and RAG\./)
   assert.match(html, /\*\*Example repository:\*\* `light-controller-simulator`/)
   assert.match(html, /## How RAG works/)
-  assert.match(html, /## Local Docker composition/)
+  assert.match(html, /## Docker composition: frontend and ingress/)
   assert.match(html, /## Read-only MCP retrieval/)
   assert.match(html, /## Optional VS Code Ollama integration/)
   assert.doesNotMatch(html, /MCP limits and privacy|Synchronous filesystem, FAISS and embedding calls/)
@@ -25,13 +80,13 @@ test('built site loads local assets and initializes slide navigation', async () 
   )
   assert.ok(
     html.indexOf('## Configure `.env`') < html.indexOf('## Start the app')
-      && html.indexOf('## Start the app') < html.indexOf('## Streamlit UI: repository readiness')
-      && html.indexOf('## Streamlit UI: repository readiness') < html.indexOf('## Try it')
+      && html.indexOf('## Start the app') < html.indexOf('## Streamlit UI')
+      && html.indexOf('## Streamlit UI') < html.indexOf('## Try it')
       && html.indexOf('## Try it') < html.indexOf('## Building with coding agents')
       && html.indexOf('## Building with coding agents') < html.indexOf('## Limitations and safe use'),
     'remaining setup and walkthrough slides should stay in the intended order',
   )
-  assert.match(html, /## Streamlit UI: repository readiness/)
+  assert.match(html, /## Streamlit UI\r?\n/)
   assert.match(html, /## Try it/)
   assert.match(html, /## Building with coding agents/)
   assert.match(html, /\*\*Guidance:\*\* project plans, UX concepts and technical documentation/)
@@ -55,7 +110,6 @@ test('built site loads local assets and initializes slide navigation', async () 
   assert.match(html, /lists models configured in `\.env`/)
   assert.doesNotMatch(html, /ollama pull/)
   assert.match(html, /!\[Implemented architecture: browser to Streamlit, authenticated API to shared core and Ollama; independent MCP adapter also uses shared core\]\(rag-flow\.svg\)/)
-  assert.match(html, /!\[Declared Compose boundaries: Streamlit UI connects to API; API and Ollama share backend network; MCP is isolated; deployment is unverified\]\(docker-compose\.svg\)/)
   assert.match(html, /!\[Optional host-to-Ollama loopback mapping alongside implemented Streamlit-to-API-to-Ollama flow; host forwarding and deployment are unverified\]\(vscode-ollama-integration\.svg\)/)
   assert.match(html, /Host publishing is\s+private by default/)
   assert.match(html, /`--host-ollama` opts in to `127\.0\.0\.1:11434`/)
@@ -95,22 +149,12 @@ test('built site loads local assets and initializes slide navigation', async () 
   assert.match(ragFlow, /Authenticated HTTP API/)
   assert.match(ragFlow, /rag_repo\.mcp/)
   assert.match(ragFlow, /Streamlit.*API.*core/s)
-  const compose = await readFile('site/docker-compose.svg', 'utf8')
-  assert.match(compose, /<title[^>]*>Declared Docker and Podman Compose topology/)
-  assert.match(compose, /ui network · internal: true/)
-  assert.match(compose, /backend network · bridge/)
-  assert.match(compose, /private/)
-  assert.match(compose, /volume-init/)
-  assert.match(compose, /repo-mcp:local/)
-  assert.match(compose, /read-only/)
-  assert.match(compose, /VS Code/)
-  assert.match(compose, /127\.0\.0\.1/)
   const vscodeOllama = await readFile('site/vscode-ollama-integration.svg', 'utf8')
   assert.match(vscodeOllama, /127\.0\.0\.1:11434/)
   assert.match(vscodeOllama, /RAG_API_URL=http:\/\/api:8000/)
   assert.match(vscodeOllama, /Authenticated API/)
   assert.match(vscodeOllama, /provider dependent/)
-  assert.match(vscodeOllama, /does not establish Docker deployment/)
+  assert.match(vscodeOllama, /does not establish Docker Desktop\/Docker Engine deployment/)
   assert.match(vscodeOllama, /network_mode: none/)
   assert.match(vscodeOllama, /Docker Engine 28\.0\.0\+/)
   assert.match(vscodeOllama, /Verify Podman\/VM forwarding/)
@@ -276,7 +320,7 @@ test('slide content fits desktop and mobile viewports and images remain zoomable
             .map(element => element.textContent.trim().slice(0, 80))
         })
         assert.deepEqual(overflow, [], `${width}x${height}, slide ${index}: ${overflow.join(', ')}`)
-        if (index === 5) {
+        if (await page.locator('.reveal .slides > section.present h2').allTextContents().then(headings => headings[0] === 'Optional VS Code Ollama integration')) {
           const option = page.locator('.reveal .slides > section.present p code')
             .filter({ hasText: '--host-ollama' })
           assert.equal(await option.count(), 1, `${width}x${height}: Ollama option is present`)
@@ -284,14 +328,42 @@ test('slide content fits desktop and mobile viewports and images remain zoomable
             `${width}x${height}: Ollama option stays on one line`)
         }
       }
-      await page.evaluate(() => window.Reveal.slide(8))
-      await page.getByRole('button', { name: /Zoom image: Streamlit screenshot/ }).click()
-      const viewer = page.getByRole('dialog', { name: 'Slide image viewer' })
-      assert.equal(await viewer.isVisible(), true)
-      await viewer.getByRole('button', { name: 'Zoom in' }).click()
-      assert.equal(await viewer.locator('output').textContent(), '150%')
-      await viewer.getByRole('button', { name: 'Close' }).click()
+      for (const [heading, imageName] of [
+        ['Docker composition: frontend and ingress', /Zoom image: Declared frontend and ingress topology/],
+        ['Docker composition: backend and infrastructure', /Zoom image: Declared backend topology/],
+        ['Choose a frontend', /Zoom image: Landing page offering Streamlit/],
+        ['Streamlit UI', /Zoom image: Streamlit screenshot/],
+        ['Avalonia desktop', /Zoom image: Avalonia desktop showing a ready repository/],
+      ]) {
+        await page.evaluate((title) => {
+          const slides = [...document.querySelectorAll('.reveal .slides > section')]
+          window.Reveal.slide(slides.findIndex(slide => slide.querySelector('h2')?.textContent === title))
+        }, heading)
+        const button = page.getByRole('button', { name: imageName })
+        assert.ok(await button.locator('img').evaluate(image => image.complete && image.naturalWidth > 0))
+        await button.click()
+        const viewer = page.getByRole('dialog', { name: 'Slide image viewer' })
+        assert.equal(await viewer.isVisible(), true)
+        await viewer.getByRole('button', { name: 'Zoom in' }).click()
+        assert.equal(await viewer.locator('output').textContent(), '150%')
+        await viewer.getByRole('button', { name: 'Close' }).click()
+      }
       await page.close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
+test('composition descriptions are readable on a narrow screen', async () => {
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 800 } })
+    for (const section of ['frontend', 'backend']) {
+      await page.goto(`${new URL('../site/compose-flow.html', import.meta.url).href}#${section}`)
+      assert.equal(await page.locator(`#${section}`).isVisible(), true)
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+      assert.equal(await page.getByRole('link', { name: 'Return to the presentation' }).first().getAttribute('href'), 'index.html')
     }
   } finally {
     await browser.close()

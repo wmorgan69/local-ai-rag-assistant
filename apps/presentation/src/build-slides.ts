@@ -23,9 +23,10 @@ async function validateVideoDirectory(directory: string, prefix = ''): Promise<v
 }
 const outputFiles = new Set([
   'index.html', 'presentation.js', 'reveal.css', 'reveal.js', 'markdown.js', 'theme.css',
-  'presentation.css', 'rag-flow.svg', 'docker-compose.svg', 'mcp-flow.svg',
-  'vscode-ollama-integration.svg', 'ui-desktop.png',
-  'mcp-flow.html',
+  'presentation.css', 'rag-flow.svg', 'docker-compose.svg', 'compose-frontend-ingress.svg',
+  'compose-backend-infrastructure.svg', 'mcp-flow.svg',
+  'vscode-ollama-integration.svg', 'ui-desktop.png', 'landing-page.png', 'avalonia-ui-desktop.png',
+  'mcp-flow.html', 'compose-flow.html',
   'videos',
   'REVEAL-LICENSE.txt', 'SOURCE-SANS-PRO-LICENSE.txt', 'THIRD-PARTY-NOTICES.txt',
 ])
@@ -45,10 +46,15 @@ await cp('node_modules/reveal.js/dist/theme/black.css', 'site/theme.css')
 await cp('presentation.css', 'site/presentation.css')
 await cp('../../docs/diagrams/rag-flow.svg', 'site/rag-flow.svg')
 await cp('../../docs/diagrams/docker-compose.svg', 'site/docker-compose.svg')
+await cp('../../docs/diagrams/compose-frontend-ingress.svg', 'site/compose-frontend-ingress.svg')
+await cp('../../docs/diagrams/compose-backend-infrastructure.svg', 'site/compose-backend-infrastructure.svg')
 await cp('../../docs/diagrams/mcp-flow.svg', 'site/mcp-flow.svg')
 await cp('../../docs/diagrams/vscode-ollama-integration.svg', 'site/vscode-ollama-integration.svg')
 await cp('../../docs/screenshots/streamlit/ui-desktop.png', 'site/ui-desktop.png')
+await cp('../../docs/screenshots/landing-page.png', 'site/landing-page.png')
+await cp('../../docs/screenshots/avalonia/ui-desktop.png', 'site/avalonia-ui-desktop.png')
 await cp('mcp-flow.html', 'site/mcp-flow.html')
+await cp('compose-flow.html', 'site/compose-flow.html')
 await mkdir('site/videos', { recursive: true })
 for (const video of videoFiles) {
   const parent = video.slice(0, video.lastIndexOf('/'))

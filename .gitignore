@@ -13,3 +13,9 @@ data/
 *.egg-info/
 NUL
 .secrets/
+
+# .NET build outputs for the Avalonia frontend and its tests
+apps/dotnet-avalonia/**/bin/
+apps/dotnet-avalonia/**/obj/
+tests/apps/dotnet-avalonia/**/bin/
+tests/apps/dotnet-avalonia/**/obj/

@@ -2,7 +2,8 @@
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
-test_dir=$(mktemp -d)
+test_dir="$root/.docker-dev-start-test-$$-$RANDOM"
+mkdir "$test_dir"
 rm_cmd=$(command -v rm)
 rmdir_cmd=$(command -v rmdir)
 mv_cmd=$(command -v mv)
@@ -57,6 +58,12 @@ if [[ "${1:-}" == run ]]; then
 fi
 if [[ "${1:-}" == compose && " $* " == *" --profile mcp build mcp "* ]]; then
     exit "${TEST_BUILD_MCP_EXIT:-0}"
+fi
+if [[ "${1:-}" == compose && " $* " == *" up --build -d --no-deps avalonia-desktop "* ]]; then
+    exit "${TEST_DESKTOP_EXIT:-0}"
+fi
+if [[ "${1:-}" == compose && " $* " == *" up --build -d --wait --wait-timeout 30 mermaidx-renderer "* ]]; then
+    exit "${TEST_RENDERER_EXIT:-0}"
 fi
 exit "${TEST_DOCKER_EXIT:-0}"
 EOF
@@ -120,12 +127,44 @@ fi
 
 : > "$test_dir/project/.env"
 : > "$TEST_CALLS"
+bash "$test_dir/project/deploy/docker-dev-start.sh"
+calls=$(< "$TEST_CALLS")
+[[ $calls == *$'-f\ndeploy/docker/compose.avalonia.yaml\nup\n--build\n-d\nui-gateway\nCALL'* ]]
+[[ $calls == *$'up\n--build\n-d\n--wait\n--wait-timeout\n30\nmermaidx-renderer\nCALL'* ]]
+[[ $calls == *$'-f\ndeploy/docker/compose.avalonia.yaml\nup\n--build\n-d\n--no-deps\navalonia-desktop'* ]]
+
+: > "$TEST_CALLS"
+bash "$test_dir/project/deploy/docker-dev-start.sh" --streamlit-only
+calls=$(< "$TEST_CALLS")
+[[ $calls != *'compose.avalonia.yaml'* ]]
+[[ $calls != *'avalonia-desktop'* ]]
+[[ $calls == *$'up\n--build\n-d'* ]]
+
+: > "$TEST_CALLS"
+TEST_RENDERER_EXIT=48 bash "$test_dir/project/deploy/docker-dev-start.sh" >"$test_dir/log" 2>&1
+calls=$(< "$TEST_CALLS")
+[[ $calls == *$'up\n--build\n-d\nui-gateway\nCALL'* ]]
+[[ $calls == *$'up\n--build\n-d\n--no-deps\navalonia-desktop'* ]]
+[[ $(< "$test_dir/log") == *'Mermaid renderer unavailable'* ]]
+
+: > "$TEST_CALLS"
+if TEST_DESKTOP_EXIT=47 bash "$test_dir/project/deploy/docker-dev-start.sh" >"$test_dir/log" 2>&1; then
+    echo 'Expected desktop startup failure to be reported.' >&2
+    exit 1
+fi
+calls=$(< "$TEST_CALLS")
+[[ $calls == *$'up\n--build\n-d\nui-gateway\nCALL'* ]]
+[[ $calls == *$'up\n--build\n-d\n--no-deps\navalonia-desktop'* ]]
+[[ $(< "$test_dir/log") == *'gateway remains available'* ]]
+
+: > "$TEST_CALLS"
 (
     cd "$test_dir"
     bash "$test_dir/project/deploy/docker-dev-start.sh"
 )
 expected=$(printf '%s\n' "$test_dir/project" compose --env-file .env \
-    -p repo-rag -f deploy/docker/compose.yaml up --build -d)
+    -p repo-rag -f deploy/docker/compose.yaml -f deploy/docker/compose.avalonia.yaml \
+    up --build -d --no-deps avalonia-desktop)
 [[ $(< "$TEST_OUTPUT") == "$expected" ]]
 assert_model_setup
 [[ $(< "$TEST_CALLS") != *'compose.ollama-local.yaml'* ]]
@@ -143,11 +182,12 @@ fi
 bash "$test_dir/project/deploy/docker-dev-start.sh" --host-ollama >"$test_dir/log" 2>&1
 expected_host_ollama=$(printf '%s\n' "$test_dir/project" compose --env-file .env \
     -p repo-rag -f deploy/docker/compose.yaml \
-    -f deploy/docker/compose.ollama-local.yaml up --build -d)
+    -f deploy/docker/compose.avalonia.yaml \
+    -f deploy/docker/compose.ollama-local.yaml up --build -d --no-deps avalonia-desktop)
 [[ $(< "$TEST_OUTPUT") == "$expected_host_ollama" ]]
 calls=$(< "$TEST_CALLS")
 [[ $calls == *$'info\n--format\n{{.ServerVersion}}'* ]]
-[[ $calls == *$'compose\n--env-file\n.env\n-p\nrepo-rag\n-f\ndeploy/docker/compose.yaml\n-f\ndeploy/docker/compose.ollama-local.yaml\nconfig\n--quiet'* ]]
+[[ $calls == *$'compose\n--env-file\n.env\n-p\nrepo-rag\n-f\ndeploy/docker/compose.yaml\n-f\ndeploy/docker/compose.avalonia.yaml\n-f\ndeploy/docker/compose.ollama-local.yaml\nconfig\n--quiet'* ]]
 [[ $calls == *$'-f\ndeploy/docker/compose.ollama-local.yaml\nup\n-d\nollama'* ]]
 [[ $calls == *$'-f\ndeploy/docker/compose.ollama-local.yaml\nup\n--build\n-d'* ]]
 [[ $(< "$test_dir/log") == *'Ollama will be published on 127.0.0.1:11434 only.'* ]]
@@ -290,7 +330,8 @@ failed_calls=$(< "$TEST_CALLS")
 bash "$test_dir/project/deploy/docker-dev-start.sh" --git --gpu
 expected_gpu=$(printf '%s\n' "$test_dir/project" compose --env-file .env \
     -p repo-rag -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml \
-    -f deploy/docker/compose.gpu.yaml up --build -d)
+    -f deploy/docker/compose.avalonia.yaml -f deploy/docker/compose.gpu.yaml \
+    up --build -d --no-deps avalonia-desktop)
 [[ $(< "$TEST_OUTPUT") == "$expected_gpu" ]]
 assert_model_setup
 
@@ -305,7 +346,8 @@ fi
 bash "$test_dir/project/deploy/docker-dev-start.sh" --podman
 expected_podman=$(printf '%s\n' "$test_dir/project" compose --env-file .env \
     -p repo-rag -f deploy/docker/compose.yaml \
-    -f deploy/docker/compose.podman-volumes.yaml up --build -d)
+    -f deploy/docker/compose.podman-volumes.yaml -f deploy/docker/compose.avalonia.yaml \
+    up --build -d --no-deps avalonia-desktop)
 [[ $(< "$TEST_OUTPUT") == "$expected_podman" ]]
 assert_model_setup
 
@@ -315,7 +357,8 @@ bash "$test_dir/project/deploy/docker-dev-start.sh" --podman --gpu --git
 expected_podman_gpu=$(printf '%s\n' "$test_dir/project" compose --env-file .env \
     -p repo-rag -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml \
     -f deploy/docker/compose.podman-volumes.yaml \
-    -f deploy/docker/compose.podman-gpu.yaml up --build -d)
+    -f deploy/docker/compose.avalonia.yaml -f deploy/docker/compose.podman-gpu.yaml \
+    up --build -d --no-deps avalonia-desktop)
 [[ $(< "$TEST_OUTPUT") == "$expected_podman_gpu" ]]
 assert_model_setup
 
@@ -323,7 +366,7 @@ assert_model_setup
 bash "$test_dir/project/deploy/docker-dev-start.sh" --podman --git --gpu --build-mcp
 calls=$(< "$TEST_CALLS")
 [[ $calls == *$'--profile\nmcp\nbuild\nmcp\nCALL'* ]]
-[[ $calls == *$'-f\ndeploy/docker/compose.git.yaml\n-f\ndeploy/docker/compose.podman-volumes.yaml\n-f\ndeploy/docker/compose.podman-gpu.yaml\n--profile\nmcp\nbuild\nmcp'* ]]
+[[ $calls == *$'-f\ndeploy/docker/compose.git.yaml\n-f\ndeploy/docker/compose.podman-volumes.yaml\n-f\ndeploy/docker/compose.avalonia.yaml\n-f\ndeploy/docker/compose.podman-gpu.yaml\n--profile\nmcp\nbuild\nmcp'* ]]
 [[ $calls != *$'run\n'* ]]
 assert_model_setup
 
@@ -360,7 +403,7 @@ fi
 [[ $(< "$test_dir/log") != *'GPU access verified'* ]]
 
 "$rm_cmd" -f -- "$TEST_OUTPUT"
-for options in '--unknown' '--setup-gpu' '--podman --setup-gpu --gpu' '--podman --setup-gpu --git' '--podman --setup-gpu --build-mcp' '--podman --setup-gpu --host-ollama'; do
+for options in '--unknown' '--setup-gpu' '--podman --setup-gpu --gpu' '--podman --setup-gpu --git' '--podman --setup-gpu --build-mcp' '--podman --setup-gpu --host-ollama' '--podman --setup-gpu --streamlit-only'; do
     if bash "$test_dir/project/deploy/docker-dev-start.sh" $options >"$test_dir/log" 2>&1; then
         echo "Expected invalid options to fail: $options" >&2
         exit 1
@@ -389,4 +432,5 @@ bash "$test_dir/project/deploy/docker-dev-start.sh" --help >"$test_dir/log"
 [[ $(< "$test_dir/log") == *'Usage:'* ]]
 [[ $(< "$test_dir/log") == *'--build-mcp'* ]]
 [[ $(< "$test_dir/log") == *'--host-ollama'* ]]
+[[ $(< "$test_dir/log") == *'--streamlit-only'* ]]
 echo 'Docker startup script tests passed.'

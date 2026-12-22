@@ -19,6 +19,8 @@ accDescr: Indexed excerpts are embedded for retrieval. A semantic question is al
     Evidence --> AnswerModel[Ollama answer model]
     Question --> AnswerModel
     AnswerModel --> Answer[Answer and source references]
+    classDef default fill:#1e293b,stroke:#60a5fa,stroke-width:2px,color:#f8fafc;
+    linkStyle default stroke:#64748b,stroke-width:2px;
 ```
 
 This simplified diagram shows semantic retrieval; other search modes can
@@ -68,83 +70,63 @@ handling of each client if local-only processing is important.
 
 ## Review questions
 
-Select a chevron to reveal the answer.
+<details><summary>What is the embedding model&#x27;s job?</summary>
 
-<div>
-<strong>1. What is the embedding model&#x27;s job?</strong>
-<details><summary aria-label="Show answer to question 1: What is the embedding model&#x27;s job?" title="Show answer to question 1: What is the embedding model&#x27;s job?">&#8203;</summary>
-
-It maps text to vectors used for similarity-based retrieval.
+> It maps text to vectors used for similarity-based retrieval. The index can
+> compare a query vector with chunk vectors to find potentially relevant text.
 
 </details>
-</div>
 
-<div>
-<strong>2. What is the answer model&#x27;s job?</strong>
-<details><summary aria-label="Show answer to question 2: What is the answer model&#x27;s job?" title="Show answer to question 2: What is the answer model&#x27;s job?">&#8203;</summary>
+<details><summary>What is the answer model&#x27;s job?</summary>
 
-It generates language from the question and selected evidence.
+> It generates language from the question and selected evidence. Its answer
+> still requires verification because it can misinterpret or omit evidence.
 
 </details>
-</div>
 
-<div>
-<strong>3. Is Ollama the project&#x27;s FAISS index?</strong>
-<details><summary aria-label="Show answer to question 3: Is Ollama the project&#x27;s FAISS index?" title="Show answer to question 3: Is Ollama the project&#x27;s FAISS index?">&#8203;</summary>
+<details><summary>Is Ollama the project&#x27;s FAISS index?</summary>
 
-No. The API uses Ollama for answer generation; FAISS stores and searches
-retrieval vectors.
+> No. The API uses Ollama for answer generation; FAISS stores and searches
+> retrieval vectors. Retrieval and generation are related stages, but they have
+> different roles.
 
 </details>
-</div>
 
-<div>
-<strong>4. Does loading a model mean it was downloaded or placed on a GPU?</strong>
-<details><summary aria-label="Show answer to question 4: Does loading a model mean it was downloaded or placed on a GPU?" title="Show answer to question 4: Does loading a model mean it was downloaded or placed on a GPU?">&#8203;</summary>
+<details><summary>Does loading a model mean it was downloaded or placed on a GPU?</summary>
 
-No. Loading is distinct from downloading and does not guarantee GPU allocation.
+> No. Loading is distinct from downloading and does not guarantee GPU allocation.
+> Check the model's availability and Ollama-reported allocation separately.
 
 </details>
-</div>
 
-<div>
-<strong>5. What could go wrong in the fictional port example?</strong>
-<details><summary aria-label="Show answer to question 5: What could go wrong in the fictional port example?" title="Show answer to question 5: What could go wrong in the fictional port example?">&#8203;</summary>
+<details><summary>What could go wrong in the fictional port example?</summary>
 
-The excerpt might be outdated or incomplete, or the model might misread it;
-inspect the source and surrounding configuration.
+> The excerpt might be outdated or incomplete, or the model might misread it;
+> inspect the source and surrounding configuration.
 
 </details>
-</div>
 
-<div>
-<strong>6. How does the app reach Ollama in the base Compose setup?</strong>
-<details><summary aria-label="Show answer to question 6: How does the app reach Ollama in the base Compose setup?" title="Show answer to question 6: How does the app reach Ollama in the base Compose setup?">&#8203;</summary>
+<details><summary>How does the app reach Ollama in the base Compose setup?</summary>
 
-Through the Ollama service name on the Compose network, without a base host
-port mapping.
+> Through the Ollama service name on the Compose network, without a base host
+> port mapping. The API communicates with that internal service; host access is
+> a separate opt-in.
 
 </details>
-</div>
 
-<div>
-<strong>7. Does an Ollama connection automatically make VS Code chat RAG-aware?</strong>
-<details><summary aria-label="Show answer to question 7: Does an Ollama connection automatically make VS Code chat RAG-aware?" title="Show answer to question 7: Does an Ollama connection automatically make VS Code chat RAG-aware?">&#8203;</summary>
+<details><summary>Does an Ollama connection automatically make VS Code chat RAG-aware?</summary>
 
-No. Model inference and repository retrieval are separate integrations.
+> No. Model inference and repository retrieval are separate integrations.
+> Connecting a model alone does not provide repository excerpts as context.
 
 </details>
-</div>
 
-<div>
-<strong>8. Can an MCP client forward excerpts to a remote model?</strong>
-<details><summary aria-label="Show answer to question 8: Can an MCP client forward excerpts to a remote model?" title="Show answer to question 8: Can an MCP client forward excerpts to a remote model?">&#8203;</summary>
+<details><summary>Can an MCP client forward excerpts to a remote model?</summary>
 
-Yes. Verify the client's provider and data handling if local-only processing
-is required.
+> Yes. Verify the client's provider and data handling if local-only processing
+> is required.
 
 </details>
-</div>
 
 <br>
 

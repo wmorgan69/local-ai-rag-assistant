@@ -45,7 +45,7 @@ def _arguments() -> argparse.Namespace:
         )
     )
     parser.add_argument("--runtime", choices=("podman", "docker"), default="podman")
-    parser.add_argument("--container", default="repo-rag-app-1")
+    parser.add_argument("--container", default="repo-rag-streamlit-1")
     parser.add_argument(
         "--project",
         default="repo-rag",

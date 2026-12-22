@@ -21,6 +21,8 @@ accDescr: A question is used to retrieve relevant source passages. The question 
     Evidence --> Generate[Language model generates an answer]
     Question --> Generate
     Generate --> Check[Person checks the answer and sources]
+    classDef default fill:#1e293b,stroke:#60a5fa,stroke-width:2px,color:#f8fafc;
+    linkStyle default stroke:#64748b,stroke-width:2px;
 ```
 
 1. A person asks a question.
@@ -62,85 +64,64 @@ search and freshness behavior in detail.
 
 ## Review questions
 
-Select a chevron to reveal the answer.
+<details><summary>What do the initials RAG stand for?</summary>
 
-<div>
-<strong>1. What do the initials RAG stand for?</strong>
-<details><summary aria-label="Show answer to question 1: What do the initials RAG stand for?" title="Show answer to question 1: What do the initials RAG stand for?">&#8203;</summary>
-
-Retrieval-augmented generation.
+> Retrieval-augmented generation.
 
 </details>
-</div>
 
-<div>
-<strong>2. What happens before the model generates an answer?</strong>
-<details><summary aria-label="Show answer to question 2: What happens before the model generates an answer?" title="Show answer to question 2: What happens before the model generates an answer?">&#8203;</summary>
+<details><summary>What happens before the model generates an answer?</summary>
 
-The system retrieves potentially relevant source passages and provides
-selected evidence with the question.
+> The system retrieves potentially relevant source passages and provides
+> selected evidence with the question. The model then generates a response
+> using that context; retrieval and generation are distinct steps.
 
 </details>
-</div>
 
-<div>
-<strong>3. Why might RAG help with a team's changing documentation?</strong>
-<details><summary aria-label="Show answer to question 3: Why might RAG help with a team's changing documentation?" title="Show answer to question 3: Why might RAG help with a team's changing documentation?">&#8203;</summary>
+<details><summary>Why might RAG help with a team's changing documentation?</summary>
 
-It can retrieve material outside the model's training, although the available
-index and selected passages must still be checked for freshness and relevance.
+> It can retrieve material outside the model's training, although the available
+> index and selected passages must still be checked for freshness and relevance.
 
 </details>
-</div>
 
-<div>
-<strong>4. Must every RAG system use a vector database?</strong>
-<details><summary aria-label="Show answer to question 4: Must every RAG system use a vector database?" title="Show answer to question 4: Must every RAG system use a vector database?">&#8203;</summary>
+<details><summary>Must every RAG system use a vector database?</summary>
 
-No. Retrieval can use different approaches, including keyword search or
-vector similarity.
+> No. Retrieval can use different approaches, including keyword search or
+> vector similarity. The choice affects which passages are candidates, not
+> whether the answer is automatically correct.
 
 </details>
-</div>
 
-<div>
-<strong>5. What can go wrong if retrieval misses an important passage?</strong>
-<details><summary aria-label="Show answer to question 5: What can go wrong if retrieval misses an important passage?" title="Show answer to question 5: What can go wrong if retrieval misses an important passage?">&#8203;</summary>
+<details><summary>What can go wrong if retrieval misses an important passage?</summary>
 
-The model may answer without needed context or miss an exception, even if the
-answer sounds confident.
+> The model may answer without needed context or miss an exception, even if the
+> answer sounds confident. Search further when the retrieved passages do not
+> adequately support the answer.
 
 </details>
-</div>
 
-<div>
-<strong>6. Does a citation guarantee that a claim is true?</strong>
-<details><summary aria-label="Show answer to question 6: Does a citation guarantee that a claim is true?" title="Show answer to question 6: Does a citation guarantee that a claim is true?">&#8203;</summary>
+<details><summary>Does a citation guarantee that a claim is true?</summary>
 
-No. Check the cited passage, surrounding context and whether the source is
-current and supports the claim.
+> No. Check the cited passage, surrounding context and whether the source is
+> current and supports the claim.
 
 </details>
-</div>
 
-<div>
-<strong>7. What sources does this assistant index?</strong>
-<details><summary aria-label="Show answer to question 7: What sources does this assistant index?" title="Show answer to question 7: What sources does this assistant index?">&#8203;</summary>
+<details><summary>What sources does this assistant index?</summary>
 
-Eligible text files from configured Git repositories, subject to the
-project's scanning and safety rules.
+> Eligible text files from configured Git repositories, subject to the
+> project's scanning and safety rules. Not every file is necessarily indexed;
+> exclusions and skipped-file warnings matter when assessing coverage.
 
 </details>
-</div>
 
-<div>
-<strong>8. Does this project's MCP server generate the answer?</strong>
-<details><summary aria-label="Show answer to question 8: Does this project's MCP server generate the answer?" title="Show answer to question 8: Does this project's MCP server generate the answer?">&#8203;</summary>
+<details><summary>Does this project's MCP server generate the answer?</summary>
 
-No. It returns retrieval results; the client decides whether to use a model.
+> No. It returns retrieval results; the client decides whether to use a model.
+> The MCP server does not build the index or generate an answer.
 
 </details>
-</div>
 
 <br>
 

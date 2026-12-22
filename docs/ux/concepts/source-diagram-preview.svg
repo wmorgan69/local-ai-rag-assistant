@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title description">
+  <title id="title">Source-level Mermaid preview concept</title>
+  <desc id="description">A proposed dark interface shows a collapsed source marked Mermaid diagram and an expanded source containing its excerpt, static diagram preview, and provenance. All content is illustrative.</desc>
+  <rect width="1200" height="760" rx="18" fill="#081426"/>
+  <rect x="36" y="32" width="1128" height="696" rx="14" fill="#0d1b2f" stroke="#284461" stroke-width="2"/>
+  <text x="74" y="85" fill="#f2f6ff" font-family="Segoe UI, sans-serif" font-size="26" font-weight="700">Retrieved sources</text>
+  <text x="74" y="122" fill="#c0cfe1" font-family="Segoe UI, sans-serif" font-size="17">Expand a marked source to inspect its excerpt and diagram.</text>
+  <rect x="74" y="148" width="1052" height="64" rx="8" fill="#13243a" stroke="#34516d"/>
+  <text x="96" y="187" fill="#e0edfb" font-family="Segoe UI, sans-serif" font-size="18">▸  [1] Example repository · docs/overview.md · lines 4–12 · Mermaid diagram</text>
+  <rect x="74" y="232" width="1052" height="382" rx="8" fill="#11253d" stroke="#41607e"/>
+  <text x="96" y="271" fill="#d7ecff" font-family="Segoe UI, sans-serif" font-size="18" font-weight="600">▾  [2] Example repository · docs/workflow.md · lines 20–25 · Mermaid diagram</text>
+  <rect x="96" y="290" width="1008" height="125" rx="6" fill="#0a182a"/>
+  <text x="116" y="320" fill="#d1dfed" font-family="Consolas, monospace" font-size="16">20  ```mermaid</text>
+  <text x="116" y="346" fill="#d1dfed" font-family="Consolas, monospace" font-size="16">21  flowchart LR</text>
+  <text x="116" y="372" fill="#d1dfed" font-family="Consolas, monospace" font-size="16">22  Input --&gt; Review --&gt; Result</text>
+  <text x="116" y="398" fill="#d1dfed" font-family="Consolas, monospace" font-size="16">23  ```</text>
+  <text x="96" y="451" fill="#f2f6ff" font-family="Segoe UI, sans-serif" font-size="19" font-weight="600">Mermaid diagram preview</text>
+  <rect x="96" y="468" width="1008" height="116" rx="6" fill="#ffffff"/>
+  <rect x="160" y="498" width="170" height="56" rx="5" fill="#eef5fc" stroke="#284461" stroke-width="2"/>
+  <rect x="480" y="498" width="170" height="56" rx="5" fill="#eef5fc" stroke="#284461" stroke-width="2"/>
+  <rect x="800" y="498" width="170" height="56" rx="5" fill="#eef5fc" stroke="#284461" stroke-width="2"/>
+  <path d="M330 526 H464 M650 526 H784" fill="none" stroke="#284461" stroke-width="3"/>
+  <path d="M464 520 L476 526 L464 532 M784 520 L796 526 L784 532" fill="#284461"/>
+  <text x="216" y="533" fill="#10243b" font-family="Segoe UI, sans-serif" font-size="18">Input</text>
+  <text x="535" y="533" fill="#10243b" font-family="Segoe UI, sans-serif" font-size="18">Review</text>
+  <text x="854" y="533" fill="#10243b" font-family="Segoe UI, sans-serif" font-size="18">Result</text>
+  <text x="74" y="655" fill="#a9bbd4" font-family="Segoe UI, sans-serif" font-size="16">If a preview fails, retain the source and show an explicit status.</text>
+  <text x="74" y="690" fill="#82a2c3" font-family="Segoe UI, sans-serif" font-size="15">CONCEPT · Synthetic content · Not a screenshot</text>
+</svg>

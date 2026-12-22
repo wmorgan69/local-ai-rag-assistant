@@ -10,7 +10,12 @@ import streamlit as st
 from markdown_it import MarkdownIt
 
 from rag_ui.api_client import APIClientError, RAGAPIClient
-from rag_ui.mermaid import DiagramPreview, extract_mermaid_blocks, render_mermaid_previews
+from rag_ui.mermaid import (
+    MAX_DIAGRAM_PREVIEWS,
+    DiagramPreview,
+    extract_mermaid_blocks,
+    render_mermaid_previews,
+)
 
 MAX_QUESTION_CHARS = 2_000
 NO_CITATION_WARNING = "The model did not cite a source; verify this answer manually."
@@ -1603,6 +1608,7 @@ if "last_search_failure" in st.session_state and "last_answer" not in st.session
 if "last_answer" in st.session_state:
     if st.button("Clear answer", disabled=active_answer):
         st.session_state.pop("last_answer")
+        st.session_state.pop("mermaid_preview_cache", None)
         st.session_state.pop("last_answer_generations", None)
         st.session_state.pop("last_iterative_details", None)
         st.session_state.pop("last_iterative_evidence", None)
@@ -1719,30 +1725,46 @@ if "last_answer" in st.session_state:
                         st.caption("Inspect the original file for wider context.")
                         st.code(chunk.text, language=None, wrap_lines=True)
         st.subheader("Retrieved sources", icon=":material/description:")
-        diagram_previews = []
+        source_previews = []
+        diagram_previews: list[DiagramPreview] = []
         for number, source in enumerate(sources, 1):
             chunk = source.chunk
             label = (
                 f"[{number}] {source.repository} · {chunk.path} · "
                 f"lines {chunk.start_line}-{chunk.end_line}"
             )
-            diagram_previews.extend(
-                DiagramPreview(label, diagram) for diagram in extract_mermaid_blocks(chunk.text)
+            remaining = MAX_DIAGRAM_PREVIEWS - len(diagram_previews)
+            diagrams = extract_mermaid_blocks(chunk.text, maximum=remaining + 1)
+            previews = [DiagramPreview(label, diagram) for diagram in diagrams[:remaining]]
+            source_previews.append((label, previews, bool(diagrams), len(diagrams) > len(previews)))
+            diagram_previews.extend(previews)
+        active_diagrams = {diagram.code for diagram in diagram_previews}
+        if diagram_previews:
+            st.caption(
+                "Only the first three complete Mermaid fences are previewed as PNGs by the "
+                "local RAG API. Additional diagrams remain in the source text and are not "
+                "rendered. Blocks split across chunks are not previewed."
             )
-            with st.expander(label, icon=":material/description:"):
+        else:
+            st.session_state.pop("mermaid_preview_cache", None)
+        for number, (source, (label, previews, has_diagram, limit_reached)) in enumerate(
+            zip(sources, source_previews), 1
+        ):
+            source_label = label
+            if has_diagram:
+                source_label += " · Mermaid diagram"
+                if limit_reached:
+                    source_label += " (preview limit reached)"
+            with st.expander(source_label, icon=":material/description:"):
                 if answer_method == "Iterative" and number in st.session_state.get(
                     "last_iterative_incomplete_lines", []
                 ):
                     st.warning("Some excerpt lines may be incomplete.")
-                st.code(chunk.text, language=None, wrap_lines=True)
-        if diagram_previews:
-            st.subheader("Mermaid diagram previews")
-            st.caption(
-                "Complete Mermaid fences in the retrieved excerpts are rendered locally. "
-                "The source and citation remain above; "
-                "blocks split across chunks are not previewed."
-            )
-            try:
-                render_mermaid_previews(diagram_previews)
-            except RuntimeError as exc:
-                st.error(f"Could not render Mermaid previews: {exc}")
+                st.code(source.chunk.text, language=None, wrap_lines=True)
+                if previews:
+                    render_mermaid_previews(
+                        api,
+                        previews,
+                        active_sources=active_diagrams,
+                        retry_key=f"retry_mermaid_previews_{number}",
+                    )

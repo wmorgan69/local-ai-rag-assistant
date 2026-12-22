@@ -83,10 +83,18 @@ host/origin policy still applies.
 | `POST /model-load-jobs` | `{"model":"..."}` | Starts a model-load job for a configured, installed model |
 | `POST /repositories/{repository_id}/index-jobs` | — | Starts an index-build job for a configured repository |
 | `POST /answer-jobs` | `{"question":"…","repository_scope":"…","model":"…","method":"Semantic"}` | Starts an answer job; method is `Semantic`, `Keyword`, `Hybrid` or `Iterative`; scope is an opaque repository ID or `all` (the latter requires multiple configured repositories) |
+| `POST /mermaid-renders` | `{"source":"flowchart LR\n A --> B"}` | Returns a bounded `image/png`, or `503 renderer_unavailable` when the renderer cannot be reached |
 | `GET /jobs/{job_id}` | — | Returns this session's job state, progress, result/error and expiry information |
 | `POST /jobs/{job_id}/cancel` | — | Requests cancellation of this session's job |
 | `GET /health` | No authentication | Reports API credential-configuration readiness only; models and indexes are marked `not_checked` |
 | `GET /openapi.json`, `GET /v1/openapi.json` | No authentication | FastAPI-generated OpenAPI document |
+
+Mermaid rendering requires the client token and session headers. Source is
+limited to 4,096 UTF-8 bytes and the PNG to 4 MiB and 2,048 pixels in either
+dimension. Default Compose includes the isolated renderer. The
+endpoint returns `503` if it is unavailable after API startup; clients should
+retain the source when a preview fails. See the
+[deployment guide](../deployment.md#mermaid-renderer) for startup requirements.
 
 New asynchronous submissions return `202` with a job representation; a
 replayed idempotent submission returns `200`. The job object contains `id`,
@@ -154,18 +162,21 @@ make API job state durable.
   See [shared core architecture](repo_rag.md) and the
   [MCP adapter guide](repo_mcp.md).
 - The browser does not call this API directly; Streamlit is the authenticated
-  server-to-server client. See the [Streamlit adapter guide](ui/streamlit.md).
+  server-to-server client. See the [Streamlit adapter guide](frontends/streamlit.md).
 
 ## Verification status and limitations
 
 The API contract and lifecycle are covered by deterministic HTTP tests, but
 tests do not establish deployment support or real-model answer quality. The
 [separation plan](../plans/ui-api-separation-spec.md) records that Docker
-and Windows deployment validation remain incomplete. Compose now generates
+Desktop/Docker Engine runtime validation remains unavailable on this host. Compose now generates
 credentials inside Linux named volumes rather than binding host credentials.
-The plan also records real-model answers and
-performance benchmarks as unverified. Do not infer these capabilities from
-the API schema, unit tests, synthetic fixtures or architecture diagram.
+An isolated CPU model check later returned one supported but uncited answer
+through the API; it is not a quality or performance benchmark, and did not
+test the complete Streamlit or desktop answer path. See the
+[deployment evidence](../deployment.md#optional-avalonia-desktop). Do not
+infer broader capabilities from the API schema, unit tests, synthetic
+fixtures or architecture diagram.
 
 For declared services and volume behavior, see
 [Docker infrastructure](docker-infrastructure.md) and the

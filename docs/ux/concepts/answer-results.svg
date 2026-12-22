@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820" role="img" aria-labelledby="title description">
+  <title id="title">Answer and sources concept</title>
+  <desc id="description">A proposed dark desktop interface showing answer metadata, the original question, formatted answer, timing details and an expandable source with repository path and line range. All values are illustrative.</desc>
+  <rect width="1200" height="820" rx="18" fill="#081426"/>
+  <rect x="36" y="32" width="1128" height="756" rx="14" fill="#0d1b2f" stroke="#284461" stroke-width="2"/>
+  <text x="74" y="83" fill="#f2f6ff" font-family="Segoe UI, sans-serif" font-size="26" font-weight="700">Answer</text>
+  <rect x="974" y="52" width="152" height="42" rx="7" fill="#25364b" stroke="#526982"/>
+  <text x="996" y="79" fill="#f2f6ff" font-family="Segoe UI, sans-serif" font-size="16">Clear answer</text>
+  <text x="74" y="122" fill="#a9bbd4" font-family="Segoe UI, sans-serif" font-size="17">example-model · Semantic · Example repository</text>
+  <rect x="74" y="145" width="1052" height="62" rx="7" fill="#142e4a"/>
+  <rect x="74" y="145" width="5" height="62" rx="2" fill="#50bfff"/>
+  <text x="96" y="183" fill="#eaf4ff" font-family="Segoe UI, sans-serif" font-size="20">Where is the interface configured?</text>
+  <text x="74" y="254" fill="#edf4ff" font-family="Segoe UI, sans-serif" font-size="20">The interface settings are defined in <tspan font-family="Consolas, monospace" fill="#addcff">src/ui/settings.ts</tspan> [1].</text>
+  <text x="74" y="293" fill="#c0cfe1" font-family="Segoe UI, sans-serif" font-size="16">Verify model explanations and citations against the retrieved source.</text>
+  <rect x="74" y="320" width="1052" height="60" rx="8" fill="#13243a" stroke="#34516d"/>
+  <text x="96" y="356" fill="#d4e5f8" font-family="Segoe UI, sans-serif" font-size="17">Timings · Repository check 0.1s · Retrieval 0.4s · Model response 7.8s · Total 8.3s</text>
+  <rect x="74" y="398" width="1052" height="55" rx="8" fill="#13243a" stroke="#34516d"/>
+  <text x="96" y="432" fill="#e0edfb" font-family="Segoe UI, sans-serif" font-size="17">▸  Search details</text>
+  <text x="74" y="500" fill="#f2f6ff" font-family="Segoe UI, sans-serif" font-size="23" font-weight="700">Sources</text>
+  <text x="1052" y="500" fill="#a9bbd4" font-family="Segoe UI, sans-serif" font-size="16">1 source</text>
+  <rect x="74" y="520" width="1052" height="166" rx="8" fill="#11253d" stroke="#41607e"/>
+  <text x="96" y="555" fill="#d7ecff" font-family="Segoe UI, sans-serif" font-size="18" font-weight="600">▾  [1] Example repository · src/ui/settings.ts · Lines 12–14</text>
+  <rect x="96" y="575" width="1008" height="88" rx="6" fill="#0a182a"/>
+  <text x="116" y="600" fill="#d1dfed" font-family="Consolas, monospace" font-size="16">12  export const interfaceSettings = {</text>
+  <text x="116" y="624" fill="#d1dfed" font-family="Consolas, monospace" font-size="16">13    theme: "system"</text>
+  <text x="116" y="648" fill="#d1dfed" font-family="Consolas, monospace" font-size="16">14  };</text>
+  <text x="74" y="728" fill="#a9bbd4" font-family="Segoe UI, sans-serif" font-size="16">Citations identify excerpts; they do not prove that the answer is supported.</text>
+  <text x="74" y="761" fill="#82a2c3" font-family="Segoe UI, sans-serif" font-size="15">CONCEPT · Synthetic content · Not a screenshot</text>
+</svg>

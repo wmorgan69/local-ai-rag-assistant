@@ -2,6 +2,9 @@
 -r requirements-mcp.txt
 -r requirements-api.txt
 langchain-ollama==1.2.0
+defusedxml==0.7.1
+tinycss2==1.4.0
+webencodings==0.5.1
 coverage==7.18.0
 pytest==9.0.3
 ruff==0.11.11

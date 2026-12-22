@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 850" role="img" aria-labelledby="title description">
   <title id="title">Current implementation architecture: Streamlit, HTTP API, shared core and MCP</title>
-  <desc id="description">The browser uses the Streamlit UI, which calls the authenticated HTTP API. The API uses the shared rag_repo.core library for repository, index and retrieval operations and calls Ollama for model work. An independent read-only MCP adapter uses the same core without calling the API or Ollama. The diagram describes implemented code boundaries, not complete Docker, Windows credential or real-model deployment verification.</desc>
+  <desc id="description">The browser uses the Streamlit UI, which calls the authenticated HTTP API. The API uses the shared rag_repo.core library for repository, index and retrieval operations and calls Ollama for model work. An independent read-only MCP adapter uses the same core without calling the API or Ollama. The diagram describes implemented code boundaries, not live Docker Desktop/Docker Engine, Windows credential or real-model deployment verification.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#9fb4ca"/>
@@ -85,6 +85,6 @@
 
   <rect x="665" y="635" width="695" height="150" rx="16" fill="#1e293b" stroke="#475569" stroke-width="2"/>
   <text x="695" y="674" class="detail">Implementation boundary, not deployment evidence</text>
-  <text x="695" y="710" class="small">Compose/Docker runtime, Windows credential provisioning and real-model answer quality</text>
+  <text x="695" y="710" class="small">Docker Desktop/Docker Engine runtime, Windows credential provisioning and real-model answer quality</text>
   <text x="695" y="741" class="small">are documented separately and are not established by this architecture diagram.</text>
 </svg>

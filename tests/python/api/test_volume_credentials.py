@@ -25,6 +25,103 @@ def initialize(volumes):
     return volume_init.initialize_credentials(api, app, uid, gid)
 
 
+def test_desktop_token_is_independent_and_added_non_destructively(volumes, monkeypatch, tmp_path):
+    api, app = volumes
+    desktop = tmp_path / "desktop"
+    combined = tmp_path / "combined"
+    desktop.mkdir()
+    combined.mkdir()
+
+    streamlit_token = "streamlit-synthetic-token-1234567890"
+    desktop_token = "avalonia-synthetic-token-1234567890"
+    tokens = iter([streamlit_token, desktop_token])
+    monkeypatch.setattr(volume_init, "generate_token", lambda: next(tokens))
+    uid = os.getuid() if hasattr(os, "getuid") else 1000
+    gid = os.getgid() if hasattr(os, "getgid") else 1000
+
+    assert volume_init.initialize_credentials(api, app, uid, gid)
+    verifier_path = api / "api_tokens.json"
+    streamlit_path = app / "streamlit_api_token"
+    desktop_path = desktop / "avalonia_api_token"
+    before = verifier_path.read_bytes()
+    assert volume_init.initialize_desktop_credentials(api, app, combined, desktop, uid, gid)
+    assert verifier_path.read_bytes() == before
+    document = json.loads((combined / "api_tokens.json").read_text(encoding="ascii"))
+    verifiers = document["verifiers"]
+
+    assert len(verifiers) == 2
+    assert verify_token(streamlit_token, verifiers[0])
+    assert verify_token(desktop_token, verifiers[1])
+    assert streamlit_path.read_text(encoding="ascii").strip() == streamlit_token
+    assert desktop_path.read_text(encoding="ascii").strip() == desktop_token
+    assert not volume_init.initialize_desktop_credentials(api, app, combined, desktop, uid, gid)
+
+
+@pytest.mark.parametrize("missing", ["token", "verifier"])
+def test_desktop_partial_state_fails_closed_without_reprovision(volumes, tmp_path, missing):
+    api, app = volumes
+    initialize(volumes)
+    combined, desktop = tmp_path / "combined", tmp_path / "desktop"
+    combined.mkdir()
+    desktop.mkdir()
+    uid = os.getuid() if hasattr(os, "getuid") else 1000
+    gid = os.getgid() if hasattr(os, "getgid") else 1000
+    volume_init.initialize_desktop_credentials(api, app, combined, desktop, uid, gid)
+    verifier, token = combined / "api_tokens.json", desktop / "avalonia_api_token"
+    removed, kept = (token, verifier) if missing == "token" else (verifier, token)
+    removed.unlink()
+    before = kept.read_bytes(), (api / "api_tokens.json").read_bytes()
+    with pytest.raises(PermissionError, match="incomplete"):
+        volume_init.initialize_desktop_credentials(api, app, combined, desktop, uid, gid)
+    assert (kept.read_bytes(), (api / "api_tokens.json").read_bytes()) == before
+    assert not removed.exists()
+
+
+def test_desktop_provisioning_never_creates_streamlit_pair(volumes, tmp_path):
+    combined, desktop = tmp_path / "combined", tmp_path / "desktop"
+    combined.mkdir()
+    desktop.mkdir()
+    with pytest.raises(PermissionError):
+        volume_init.initialize_desktop_credentials(*volumes, combined, desktop)
+    assert not list(volumes[0].iterdir())
+    assert not list(volumes[1].iterdir())
+
+
+def test_desktop_rejects_changed_original_verifier(volumes, tmp_path):
+    api, app = volumes
+    initialize(volumes)
+    combined, desktop = tmp_path / "combined", tmp_path / "desktop"
+    combined.mkdir()
+    desktop.mkdir()
+    uid = os.getuid() if hasattr(os, "getuid") else 1000
+    gid = os.getgid() if hasattr(os, "getgid") else 1000
+    volume_init.initialize_desktop_credentials(api, app, combined, desktop, uid, gid)
+    original = api / "api_tokens.json"
+    doc = json.loads(original.read_text(encoding="ascii"))
+    doc["verifiers"].append(token_verifier("another-synthetic-token"))
+    original.write_text(json.dumps(doc), encoding="ascii")
+    before = (combined / "api_tokens.json").read_bytes()
+    with pytest.raises(PermissionError, match="inconsistent"):
+        volume_init.initialize_desktop_credentials(api, app, combined, desktop, uid, gid)
+    assert (combined / "api_tokens.json").read_bytes() == before
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Linux volume ownership and permissions")
+def test_desktop_rejects_insecure_existing_directory(volumes, tmp_path):
+    initialize(volumes)
+    combined, desktop = tmp_path / "combined", tmp_path / "desktop"
+    combined.mkdir()
+    desktop.mkdir()
+    volume_init.initialize_desktop_credentials(
+        *volumes, combined, desktop, os.getuid(), os.getgid()
+    )
+    desktop.chmod(0o755)
+    with pytest.raises(PermissionError, match="Insecure"):
+        volume_init.initialize_desktop_credentials(
+            *volumes, combined, desktop, os.getuid(), os.getgid()
+        )
+
+
 def test_fresh_credentials_are_independent_and_preserved(volumes, monkeypatch):
     monkeypatch.setattr(volume_init, "generate_token", lambda: "synthetic-generated-token-" * 2)
     assert initialize(volumes)

@@ -1,7 +1,0 @@
-FROM nginx:1.29.4-alpine@sha256:4870c12cd2ca986de501a804b4f506ad3875a0b1874940ba0a2c7f763f1855b2
-
-COPY deploy/docker/ui-gateway.conf /etc/nginx/nginx.conf
-COPY deploy/docker/ui-gateway-start.sh /usr/local/bin/ui-gateway-start.sh
-USER 101:101
-ENTRYPOINT ["/bin/sh", "/usr/local/bin/ui-gateway-start.sh"]
-CMD ["-g", "daemon off;"]

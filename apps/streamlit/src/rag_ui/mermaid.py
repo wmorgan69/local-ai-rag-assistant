@@ -1,17 +1,23 @@
-"""Extract and locally render Mermaid blocks from retrieved source text."""
+"""Extract retrieved Mermaid blocks and request safe PNG previews from the RAG API."""
 
 from __future__ import annotations
 
-import base64
-import json
 import re
-import secrets
 from dataclasses import dataclass
+from typing import Protocol
 
 import streamlit as st
 
+from rag_ui.api_client import APIClientError
+
 _OPENING_FENCE = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
 _CLOSING_FENCE = re.compile(r"^ {0,3}(?P<fence>`+|~+)[ \t]*$")
+MAX_DIAGRAM_PREVIEWS = 3
+_PREVIEW_ERRORS = {
+    "invalid_input": "The Mermaid source is invalid or exceeds the preview limit.",
+    "request_cancelled": "The Mermaid preview was cancelled. Retry if needed.",
+    "transport_error": "Could not reach the RAG API. Check the connection and retry.",
+}
 
 
 @dataclass(frozen=True)
@@ -20,8 +26,14 @@ class DiagramPreview:
     code: str
 
 
-def extract_mermaid_blocks(text: str) -> list[str]:
+class MermaidRenderer(Protocol):
+    def render_mermaid(self, source: str) -> bytes: ...
+
+
+def extract_mermaid_blocks(text: str, maximum: int = MAX_DIAGRAM_PREVIEWS) -> list[str]:
     """Return complete, fenced Mermaid blocks without scanning nested code fences."""
+    if maximum <= 0:
+        return []
     lines = text.splitlines()
     diagrams = []
     position = 0
@@ -50,154 +62,60 @@ def extract_mermaid_blocks(text: str) -> list[str]:
             position += 1
         if is_mermaid and closed and any(line.strip() for line in code):
             diagrams.append("\n".join(code))
+            if len(diagrams) >= maximum:
+                break
         position += 1
     return diagrams
 
 
-def build_mermaid_html(diagrams: list[DiagramPreview]) -> str:
-    nonce = base64.b64encode(secrets.token_bytes(18)).decode("ascii")
-    policy = (
-        "default-src 'none'; "
-        f"script-src 'self' 'nonce-{nonce}'; "
-        "style-src 'unsafe-inline'; img-src 'none'; object-src 'none'; "
-        "connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
-    )
-    payload = base64.b64encode(
-        json.dumps(
-            [{"label": diagram.label, "code": diagram.code} for diagram in diagrams],
-            ensure_ascii=False,
-        ).encode("utf-8")
-    ).decode("ascii")
-    return f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="{policy}">
-<style>
-html, body {{ background: #081426; color: #e8f0ff; }}
-body {{ font-family: sans-serif; margin: 0; }}
-section {{ border-bottom: 1px solid #52647a; padding: 0.5rem 0; }}
-h3 {{ font-size: 0.95rem; margin: 0 0 0.5rem; overflow-wrap: anywhere; }}
-.preview {{ overflow-x: auto; }}
-.preview svg {{ height: auto; max-width: 100%; pointer-events: none; }}
-.error {{ color: #ffb4ab; white-space: pre-wrap; }}
-.source-details {{ margin: 0.5rem 0; }}
-.source-code {{ overflow-wrap: anywhere; white-space: pre-wrap; }}
-.screen-reader-only {{
-  clip: rect(0, 0, 0, 0);
-  clip-path: inset(50%);
-  height: 1px;
-  overflow: hidden;
-  position: absolute;
-  white-space: nowrap;
-  width: 1px;
-}}
-</style>
-</head>
-<body>
-<main id="diagrams" aria-live="polite">Rendering Mermaid diagrams...</main>
-<script src="/app/static/mermaid.min.js"></script>
-<script nonce="{nonce}">
-(() => {{
-  const encoded = atob("{payload}");
-  const bytes = Uint8Array.from(encoded, (character) => character.charCodeAt(0));
-  const diagrams = JSON.parse(new TextDecoder().decode(bytes));
-  const root = document.getElementById("diagrams");
-  const mermaid = window.mermaid;
+def render_mermaid_previews(
+    client: MermaidRenderer,
+    diagrams: list[DiagramPreview],
+    cache: dict[str, bytes | str] | None = None,
+    *,
+    active_sources: set[str] | None = None,
+    retry_key: str = "retry_mermaid_previews",
+) -> None:
+    if cache is None:
+        cache = st.session_state.setdefault("mermaid_preview_cache", {})
+    selected = diagrams[:MAX_DIAGRAM_PREVIEWS]
+    if active_sources is None:
+        active_sources = {diagram.code for diagram in selected}
+    for source in tuple(cache):
+        if source not in active_sources:
+            del cache[source]
+    failures = set()
+    for index, diagram in enumerate(selected, 1):
+        result = cache.get(diagram.code)
+        if result is None:
+            try:
+                with st.spinner(f"Rendering Mermaid preview {index} of {len(selected)}..."):
+                    result = client.render_mermaid(diagram.code)
+            except APIClientError as exc:
+                result = exc.code or "api_error"
+            cache[diagram.code] = result
+        if isinstance(result, str):
+            failures.add(diagram.code)
+            if result == "renderer_unavailable":
+                st.warning(
+                    "Mermaid renderer is unavailable. "
+                    "Retrieved source and citations remain visible above."
+                )
+            else:
+                message = _PREVIEW_ERRORS.get(
+                    result, "Mermaid preview failed. Retry or inspect the original source."
+                )
+                st.warning(f"{message} Retrieved source and citations remain visible above.")
+            continue
 
-  if (!mermaid) {{
-    root.textContent = "Mermaid renderer is unavailable.";
-    return;
-  }}
-
-  mermaid.initialize({{
-    startOnLoad: false,
-    securityLevel: "strict",
-    theme: "dark",
-    htmlLabels: false,
-    maxTextSize: 1000,
-    maxEdges: 100,
-    suppressErrorRendering: true,
-    secure: [
-      "securityLevel", "startOnLoad", "htmlLabels", "maxTextSize", "maxEdges",
-      "suppressErrorRendering", "theme", "themeCSS", "themeVariables", "fontFamily",
-      "layout", "look"
-    ]
-  }});
-
-  (async () => {{
-    for (const [index, diagram] of diagrams.entries()) {{
-      const section = document.createElement("section");
-      const heading = document.createElement("h3");
-      heading.textContent = diagram.label;
-      const preview = document.createElement("div");
-      preview.className = "preview";
-      preview.setAttribute("role", "region");
-      preview.setAttribute("aria-label", `Scrollable diagram preview from ${{diagram.label}}`);
-      preview.setAttribute("tabindex", "0");
-      const details = document.createElement("details");
-      details.className = "source-details";
-      const summary = document.createElement("summary");
-      summary.textContent = "Show diagram source";
-      const source = document.createElement("pre");
-      source.className = "source-code";
-      source.textContent = diagram.code;
-      const description = document.createElement("p");
-      description.className = "screen-reader-only";
-      description.id = `diagram-source-${{index}}`;
-      description.textContent = `Diagram source: ${{diagram.code}}`;
-      details.append(summary, source);
-      section.append(heading, preview, details, description);
-      root.append(section);
-
-      if (
-        /^\\s*%%\\s*\\{{/m.test(diagram.code) ||
-        /^---(?:\\r?\\n|$)/.test(diagram.code.trimStart())
-      ) {{
-        preview.className = "error";
-        preview.textContent = "Configuration directives are not rendered for safety.";
-        continue;
-      }}
-
-      if (/@\\{{\\s*img\\s*:/i.test(diagram.code)) {{
-        preview.className = "error";
-        preview.textContent = "Mermaid image nodes are not previewed to prevent external requests.";
-        continue;
-      }}
-
-      try {{
-        const result = await mermaid.render(`repository-diagram-${{index}}`, diagram.code);
-        preview.innerHTML = result.svg;
-        const svg = preview.querySelector("svg");
-        if (svg) {{
-          svg.setAttribute("role", "img");
-          svg.setAttribute("aria-label", `Mermaid diagram from ${{diagram.label}}`);
-          svg.setAttribute("aria-describedby", description.id);
-          for (const link of svg.querySelectorAll("a")) {{
-            link.removeAttribute("href");
-            link.removeAttribute("xlink:href");
-            link.setAttribute("tabindex", "-1");
-          }}
-        }}
-      }} catch (error) {{
-        preview.className = "error";
-        preview.textContent = "Could not render Mermaid diagram: " +
-          (error instanceof Error ? error.message : String(error));
-      }}
-    }}
-  }})();
-}})();
-</script>
-</body>
-</html>"""
-
-
-def render_mermaid_previews(diagrams: list[DiagramPreview]) -> None:
-    if diagrams:
-        st.iframe(
-            build_mermaid_html(diagrams),
-            height=440,
-            tab_index=0,
-            alt="Retrieved Mermaid diagrams; source code and citations are shown above.",
+        st.subheader(f"Diagram preview: {diagram.label}")
+        st.image(
+            result,
+            caption=f"Rendered Mermaid diagram from {diagram.label}",
+            width="stretch",
+            alt=f"Mermaid diagram preview from {diagram.label}",
         )
+    if failures and st.button("Retry failed Mermaid previews", key=retry_key):
+        for source in failures:
+            del cache[source]
+        st.rerun()

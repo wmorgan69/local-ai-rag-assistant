@@ -12,7 +12,7 @@ RAG operations.
 This diagram describes implemented code boundaries. It is not the proposed
 future desktop architecture in
 [the UI/API separation plan](../plans/ui-api-separation-spec.md), and it does
-not claim Docker deployment, Windows credential provisioning or real-model
+not claim Docker Desktop/Docker Engine deployment, Windows credential provisioning or real-model
 answer quality has been verified.
 
 ## Package map
@@ -29,7 +29,7 @@ live service. They install shared core dependencies but use distinct
 entrypoints and permission boundaries. The API publishes index generations;
 MCP reads the configured repository/index/cache and does not build or write
 indexes. See [API contract](api.md),
-[Streamlit adapter](ui/streamlit.md),
+[Streamlit adapter](frontends/streamlit.md),
 [MCP adapter](repo_mcp.md) and
 [Docker topology](docker-infrastructure.md).
 
@@ -101,7 +101,7 @@ Detailed ranking and Iterative limits are in
   server-to-server API client.
 
 See the [API guide](api.md) for request authentication and lifecycle
-limitations, and the [Streamlit guide](ui/streamlit.md) for client and
+limitations, and the [Streamlit guide](frontends/streamlit.md) for client and
 rendering behavior. The [separation specification](../plans/ui-api-separation-spec.md)
 is a partially implemented plan with explicit deployment and model-verification
 gaps; its proposed PNG remains a design proposal.
@@ -110,7 +110,7 @@ gaps; its proposed PNG remains a design proposal.
 
 The source is tested by `tests/python/core`, `tests/python/api`,
 `tests/python/mcp` and `tests/apps/streamlit`. These deterministic tests do
-not establish full Docker Compose, Windows host credential or real-model
+not establish Docker Desktop/Docker Engine Compose, Windows host credential or real-model
 answer support. See [API verification status](api.md#verification-status-and-limitations)
 and the [separation plan](../plans/ui-api-separation-spec.md) for current
 known gaps.

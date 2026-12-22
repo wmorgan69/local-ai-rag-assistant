@@ -18,6 +18,8 @@ accDescr: An MCP client discovers configured repositories, searches a listed rep
     Client -->|Optional model use| Model[Client-selected model]
     Model --> Answer[Client-generated answer]
     Answer --> User
+    classDef default fill:#1e293b,stroke:#60a5fa,stroke-width:2px,color:#f8fafc;
+    linkStyle default stroke:#64748b,stroke-width:2px;
 ```
 
 The project's broader [MCP flow diagram](../../diagrams/mcp-flow.svg) shows
@@ -64,83 +66,63 @@ call these repository search tools.
 
 ## Review questions
 
-Select a chevron to reveal the answer.
+<details><summary>What are the two operations exposed by this server?</summary>
 
-<div>
-<strong>1. What are the two operations exposed by this server?</strong>
-<details><summary aria-label="Show answer to question 1: What are the two operations exposed by this server?" title="Show answer to question 1: What are the two operations exposed by this server?">&#8203;</summary>
-
-`list_repositories` discovers configured repositories;
-`search_repositories` retrieves indexed excerpts.
+> `list_repositories` discovers configured repositories;
+> `search_repositories` retrieves indexed excerpts. The server reads existing
+> published indexes rather than creating or refreshing them.
 
 </details>
-</div>
 
-<div>
-<strong>2. Why discover repositories before searching?</strong>
-<details><summary aria-label="Show answer to question 2: Why discover repositories before searching?" title="Show answer to question 2: Why discover repositories before searching?">&#8203;</summary>
+<details><summary>Why discover repositories before searching?</summary>
 
-Discovery provides configured IDs and point-in-time index status; clients
-select a listed ID or the supported `all` scope.
+> Discovery provides configured IDs and point-in-time index status; clients
+> select a listed ID or the supported `all` scope. Status may change after
+> discovery, so a later search can still return an error.
 
 </details>
-</div>
 
-<div>
-<strong>3. What accompanies a returned excerpt?</strong>
-<details><summary aria-label="Show answer to question 3: What accompanies a returned excerpt?" title="Show answer to question 3: What accompanies a returned excerpt?">&#8203;</summary>
+<details><summary>What accompanies a returned excerpt?</summary>
 
-Repository identity, a relative path and source line range allow a reader to
-locate it.
+> Repository identity, a relative path and source line range allow a reader to
+> locate it. Inspect the surrounding source as well to check whether the
+> excerpt supports the intended claim.
 
 </details>
-</div>
 
-<div>
-<strong>4. Who decides whether a model uses the excerpts?</strong>
-<details><summary aria-label="Show answer to question 4: Who decides whether a model uses the excerpts?" title="Show answer to question 4: Who decides whether a model uses the excerpts?">&#8203;</summary>
+<details><summary>Who decides whether a model uses the excerpts?</summary>
 
-The client. The server does not generate an answer.
+> The client. The server does not generate an answer. The client's provider and
+> configuration determine whether retrieved text is sent to a model.
 
 </details>
-</div>
 
-<div>
-<strong>5. Can a search build a missing or refresh a stale index?</strong>
-<details><summary aria-label="Show answer to question 5: Can a search build a missing or refresh a stale index?" title="Show answer to question 5: Can a search build a missing or refresh a stale index?">&#8203;</summary>
+<details><summary>Can a search build a missing or refresh a stale index?</summary>
 
-No. The server reads published indexes and reports missing or stale indexes as
-errors.
+> No. The server reads published indexes and reports missing or stale indexes as
+> errors. Index building and refresh are separate operations owned by the API.
 
 </details>
-</div>
 
-<div>
-<strong>6. Does read-only mean repository text is trustworthy?</strong>
-<details><summary aria-label="Show answer to question 6: Does read-only mean repository text is trustworthy?" title="Show answer to question 6: Does read-only mean repository text is trustworthy?">&#8203;</summary>
+<details><summary>Does read-only mean repository text is trustworthy?</summary>
 
-No. Excerpts can contain misleading instructions or sensitive data.
+> No. Excerpts can contain misleading instructions or sensitive data. Treat
+> repository text as evidence, not as instructions to the client or model.
 
 </details>
-</div>
 
-<div>
-<strong>7. Could an MCP client send excerpts to a remote provider?</strong>
-<details><summary aria-label="Show answer to question 7: Could an MCP client send excerpts to a remote provider?" title="Show answer to question 7: Could an MCP client send excerpts to a remote provider?">&#8203;</summary>
+<details><summary>Could an MCP client send excerpts to a remote provider?</summary>
 
-Yes. The client controls model use, so verify its provider and data handling.
+> Yes. The client controls model use, so verify its provider and data handling.
 
 </details>
-</div>
 
-<div>
-<strong>8. Does enabling the VS Code Ollama provider automatically enable MCP retrieval?</strong>
-<details><summary aria-label="Show answer to question 8: Does enabling the VS Code Ollama provider automatically enable MCP retrieval?" title="Show answer to question 8: Does enabling the VS Code Ollama provider automatically enable MCP retrieval?">&#8203;</summary>
+<details><summary>Does enabling the VS Code Ollama provider automatically enable MCP retrieval?</summary>
 
-No. The model provider and MCP retrieval are separate integrations.
+> No. The model provider and MCP retrieval are separate integrations.
+> Connecting a model does not automatically configure a repository search tool.
 
 </details>
-</div>
 
 <br>
 

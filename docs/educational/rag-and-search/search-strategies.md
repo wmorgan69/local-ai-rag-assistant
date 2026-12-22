@@ -37,6 +37,8 @@ accDescr: A question is sent to semantic and keyword ranking. Reciprocal rank fu
     Semantic --> Fusion[Reciprocal rank fusion]
     Keyword --> Fusion
     Fusion --> Sources[Bounded source selection]
+    classDef default fill:#1e293b,stroke:#60a5fa,stroke-width:2px,color:#f8fafc;
+    linkStyle default stroke:#64748b,stroke-width:2px;
 ```
 
 The diagram is a conceptual view of Hybrid. Iterative starts with Hybrid and
@@ -70,83 +72,64 @@ for the full sequence.
 
 ## Review questions
 
-Select a chevron to reveal the answer.
+<details><summary>Which mode is a reasonable first try for a known literal setting?</summary>
 
-<div>
-<strong>1. Which mode is a reasonable first try for a known literal setting?</strong>
-<details><summary aria-label="Show answer to question 1: Which mode is a reasonable first try for a known literal setting?" title="Show answer to question 1: Which mode is a reasonable first try for a known literal setting?">&#8203;</summary>
-
-Keyword search can match the exact identifier, such as `OLLAMA_MODEL`.
+> Keyword search can match the exact identifier, such as `OLLAMA_MODEL`.
+> This is useful when spelling matters, though the retrieved context still needs
+> to be checked.
 
 </details>
-</div>
 
-<div>
-<strong>2. Why might semantic search find a differently worded explanation?</strong>
-<details><summary aria-label="Show answer to question 2: Why might semantic search find a differently worded explanation?" title="Show answer to question 2: Why might semantic search find a differently worded explanation?">&#8203;</summary>
+<details><summary>Why might semantic search find a differently worded explanation?</summary>
 
-Vector similarity can associate related meanings without an exact term match;
-the ranking is not guaranteed.
+> Vector similarity can associate related meanings without an exact term match;
+> the ranking is not guaranteed.
 
 </details>
-</div>
 
-<div>
-<strong>3. What does Hybrid combine?</strong>
-<details><summary aria-label="Show answer to question 3: What does Hybrid combine?" title="Show answer to question 3: What does Hybrid combine?">&#8203;</summary>
+<details><summary>What does Hybrid combine?</summary>
 
-Semantic and keyword candidate rankings, using reciprocal rank fusion.
+> Semantic and keyword candidate rankings, using reciprocal rank fusion. This
+> allows results favored by either approach to contribute to the combined ranking.
 
 </details>
-</div>
 
-<div>
-<strong>4. Why combine ranks instead of directly adding raw scores?</strong>
-<details><summary aria-label="Show answer to question 4: Why combine ranks instead of directly adding raw scores?" title="Show answer to question 4: Why combine ranks instead of directly adding raw scores?">&#8203;</summary>
+<details><summary>Why combine ranks instead of directly adding raw scores?</summary>
 
-The keyword and vector scores are not treated as directly comparable; RRF
-uses positions in each list.
+> The keyword and vector scores are not treated as directly comparable; RRF
+> uses positions in each list. A result appearing high in multiple lists can
+> receive contributions from each of them.
 
 </details>
-</div>
 
-<div>
-<strong>5. What score does C receive in the toy RRF example?</strong>
-<details><summary aria-label="Show answer to question 5: What score does C receive in the toy RRF example?" title="Show answer to question 5: What score does C receive in the toy RRF example?">&#8203;</summary>
+<details><summary>What score does C receive in the toy RRF example?</summary>
 
-Approximately `0.01587`, from `1 / (60 + 3)`.
+> Approximately `0.01587`, from `1 / (60 + 3)`.
 
 </details>
-</div>
 
-<div>
-<strong>6. Why do A and B tie in that example?</strong>
-<details><summary aria-label="Show answer to question 6: Why do A and B tie in that example?" title="Show answer to question 6: Why do A and B tie in that example?">&#8203;</summary>
+<details><summary>Why do A and B tie in that example?</summary>
 
-Each has one first-place and one second-place contribution; source identity
-provides deterministic tie-breaking.
+> Each has one first-place and one second-place contribution; source identity
+> provides deterministic tie-breaking. The tie is about the rank contributions,
+> not proof that the two excerpts are equally useful.
 
 </details>
-</div>
 
-<div>
-<strong>7. What can Iterative search do after its initial candidates?</strong>
-<details><summary aria-label="Show answer to question 7: What can Iterative search do after its initial candidates?" title="Show answer to question 7: What can Iterative search do after its initial candidates?">&#8203;</summary>
+<details><summary>What can Iterative search do after its initial candidates?</summary>
 
-It can use bounded model-assisted planning and keyword refinement, then
-semantically rerank the candidate union.
+> It can use bounded model-assisted planning and keyword refinement, then
+> semantically rerank the candidate union. The process has explicit bounds and
+> does not guarantee that all relevant evidence will be found.
 
 </details>
-</div>
 
-<div>
-<strong>8. Does MCP expose the Streamlit Iterative search mode?</strong>
-<details><summary aria-label="Show answer to question 8: Does MCP expose the Streamlit Iterative search mode?" title="Show answer to question 8: Does MCP expose the Streamlit Iterative search mode?">&#8203;</summary>
+<details><summary>Does MCP expose the Streamlit Iterative search mode?</summary>
 
-No. Its supported methods are semantic, keyword and hybrid.
+> No. Its supported methods are semantic, keyword and hybrid. Iterative is a
+> separate application search mode rather than an MCP tool option.
 
 </details>
-</div>
 
 <br>
 

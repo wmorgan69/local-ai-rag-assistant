@@ -3,14 +3,21 @@
 This page describes shared product-level UX goals and visual proposals. Each UI
 can realize them using its native patterns; UI-specific layouts, implementation
 status and intentional differences belong in that UI's guide, such as
-[Streamlit UX](streamlit/README.md).
+[Streamlit UX](frontends/streamlit/README.md) and the proposed
+[.NET Avalonia desktop UX](frontends/dotnet-avalonia/README.md).
 
 ## Shared visual proposals
 
 The [desktop and mobile high-fidelity concept](concepts/hidef-desktop-mobile.png),
 [answer-card detail](concepts/hidef-answer-card.png), and
 [model-load concept](concepts/hidef-model-load.png) are static, AI-generated
-design proposals, not screenshots of a working application. The answers, source
+design proposals, not screenshots of a working application. The
+[answer-progress concept](concepts/answer-progress.svg) and
+[answer-results concept](concepts/answer-results.svg) are additional static
+proposals based on Streamlit's phase, timing, answer and source presentation.
+The [source diagram concept](concepts/source-diagram-preview.svg) illustrates
+the shared source-level preview and collapsed-source indicator.
+The answers, source
 paths, line numbers, timestamps and status indicators shown are illustrative
 and have not been verified against the simulator. Use them as shared visual
 references, not as canonical specifications for every UI. The files are grouped
@@ -21,6 +28,12 @@ in the shared [concepts](concepts/) folder.
 ![Answer-card concept showing metadata, the question, answer text and an uncited-answer warning.](concepts/hidef-answer-card.png)
 
 ![Model-load concept showing a load control beside the answer-model selector and allocation status.](concepts/hidef-model-load.png)
+
+![Answer-progress concept showing an active phase, elapsed time, iterative-search activity and Stop action.](concepts/answer-progress.svg)
+
+![Answer-results concept showing answer metadata, timing details and an expandable source excerpt.](concepts/answer-results.svg)
+
+![Source diagram concept showing a collapsed source marked as containing a diagram and an expanded source with its excerpt and preview.](concepts/source-diagram-preview.svg)
 
 ## Shared experience goals
 
