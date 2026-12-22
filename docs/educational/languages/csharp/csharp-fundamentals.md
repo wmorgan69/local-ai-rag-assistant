@@ -77,7 +77,8 @@ In the project, [`MainViewModel`](../../../../apps/dotnet-avalonia/AvaloniaApp/V
 exposes a `Question` property and observable collections for repositories,
 models and sources. [`BaseViewModel`](../../../../apps/dotnet-avalonia/AvaloniaApp/ViewModels/BaseViewModel.cs)
 implements property-change notification, allowing the UI to respond when
-bound values change.
+bound values change. See the [MVVM binding example](../../frontends/avalonia/avalonia-framework.md#an-mvvm-binding-example)
+for how that property notification reaches a control.
 
 ## Objects, properties and null
 

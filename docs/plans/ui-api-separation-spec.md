@@ -3,9 +3,11 @@
 **Status:** Partially implemented. A core `/v1` FastAPI and Streamlit adapter
 exist, and isolated Podman image/runtime and volume-initializer checks have
 passed under the earlier host-copy design. The revised in-volume Compose
-credential path, including Windows deployment and Docker verification,
-real-model answers, performance benchmarks and complete browser/end-to-end
-verification remain incomplete. This status is not a claim of release
+credential path, including Windows Docker Desktop/Docker Engine deployment,
+Docker verification and complete browser/end-to-end verification remain
+incomplete. Live Podman deployment and model-answer smoke checks provide
+limited evidence, but real-model answer quality and performance benchmarks
+need broader verification. This status is not a claim of release
 readiness.
 
 **Created:** 2026-12-18
@@ -107,10 +109,10 @@ host credential files are read-only in the initializer and copied into separate
 credential named volumes that are mode `0600` and owned by UID/GID 1000. The
 API/app mount these volumes read-only at `/run/secrets`. This avoids embedding
 real credentials in images or changing host credential files. Docker Compose
-should still be tested with the same initializer, and Windows ACL,
+should still be tested with Docker Desktop/Docker Engine using the same initializer, and Windows ACL,
 host/container UID and existing-volume migration remain unverified.
 
-Docker daemon validation was unavailable. Podman image builds and direct
+Docker Desktop/Docker Engine daemon validation was unavailable. Podman image builds and direct
 synthetic-container checks ran; the Linux-native named-volume initializer test
 passed, including verification that incompatible pre-existing data/model
 entries and insecure source credentials fail without changing existing

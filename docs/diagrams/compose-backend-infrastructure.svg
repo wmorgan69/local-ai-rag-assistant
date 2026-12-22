@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1655" role="img" aria-labelledby="title description">
   <title id="title">Compose backend, credentials and persistent infrastructure</title>
-  <desc id="description">Streamlit and optional Avalonia desktop call the authenticated API over internal ui using separate tokens. The API also joins backend to contact Ollama. The API reads the repository read-only and writes index and embedding volumes; Ollama has a separate model volume. For Mermaid previews, a network-isolated initializer prepares the socket volume, which the network-isolated renderer uses to serve a Unix socket to the API. Network-isolated initializers also check data access and provision separate API and client credential volumes, including an optional combined API verifier. Optional MCP has no network and reads repository, index and embedding cache read-only. The optional Git override runs repository-sync on the repository-fetch network to write repository-data, which the API and MCP read. Optional Docker and Podman GPU overrides, the Podman volumes override, and optional Ollama loopback publication are summarized. Runtime verification remains incomplete.</desc>
+  <desc id="description">Streamlit and optional Avalonia desktop call the authenticated API over internal ui using separate tokens. The API also joins backend to contact Ollama. The API reads the repository read-only and writes index and embedding volumes; Ollama has a separate model volume. For Mermaid previews, a network-isolated initializer prepares the socket volume, which the network-isolated renderer uses to serve a Unix socket to the API. Network-isolated initializers also check data access and provision separate API and client credential volumes, including an optional combined API verifier. Optional MCP has no network and reads repository, index and embedding cache read-only. The optional Git override runs repository-sync on the repository-fetch network to write repository-data, which the API and MCP read. Optional Docker Desktop/Docker Engine and Podman GPU overrides, the Podman volumes override, and optional Ollama loopback publication are summarized. Live Windows Podman deployment is verified; Docker Desktop/Docker Engine runtime remains unavailable.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#b8c9dc"/></marker>
     <marker id="opt" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#fbbf24"/></marker>
@@ -16,7 +16,7 @@
   </defs>
   <rect width="1600" height="1655" rx="26" fill="#111827"/>
   <text x="55" y="60" class="heading">BACKEND + INFRASTRUCTURE · DECLARED COMPOSE TOPOLOGY</text>
-  <text x="55" y="92" class="small">Amber denotes optional components or overlays; full runtime validation remains unverified.</text>
+  <text x="55" y="92" class="small">Amber denotes optional components or overlays; live Podman is verified; Docker Desktop/Docker Engine is untested.</text>
   <rect x="55" y="140" width="295" height="115" class="box" fill="#172554" stroke="#60a5fa"/>
   <text x="202" y="183" text-anchor="middle" class="label">Streamlit</text>
   <text x="202" y="220" text-anchor="middle" class="detail">Streamlit token · ui</text>
@@ -103,7 +103,7 @@
   <text x="85" y="1267" class="detail">compose.gpu.yaml: Docker NVIDIA device reservation for Ollama; compose.podman-gpu.yaml: Podman CDI GPU device.</text>
   <text x="85" y="1302" class="detail">compose.podman-volumes.yaml: Podman volume and initializer settings for the API data and credentials.</text>
   <text x="85" y="1337" class="detail">compose.ollama-local.yaml: opt in to Ollama on 127.0.0.1:11434; it is not UI ingress.</text>
-  <text x="85" y="1372" class="small">GPU modes require a configured NVIDIA runtime or CDI device; GPU inference has not been verified by this diagram.</text>
+  <text x="85" y="1372" class="small">GPU modes require a configured NVIDIA runtime or CDI device; Podman device access is verified, model offload needs measurement.</text>
   <text x="800" y="1445" text-anchor="middle" class="small">Named volumes persist across ordinary restarts; indexes can contain repository source text.</text>
   </g>
 </svg>

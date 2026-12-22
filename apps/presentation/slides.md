@@ -4,6 +4,7 @@ Local RAG, read-only MCP and optional VS Code Ollama
 
 ---
 
+<!-- .slide: class="learning-introduction" -->
 ## Learning RAG through a repository explorer
 
 I built this project to understand RAG by applying it to Git repository

@@ -31,9 +31,10 @@ route is expected to redirect to a noVNC page request that returns HTTP 503;
 optional-service downtime was not tested. Future frontend routes are not implemented.
 Both frontends share one browser origin, not isolation. The desktop is one
 unauthenticated shared session, and loopback is not user authentication.
-A local Podman deployment passed a limited landing-page, Streamlit and noVNC
-smoke check, but not full end-to-end or real-model answer testing. Older
-deployments need rebuilding and recreation. See the
+A live Windows Podman deployment passed landing-page, Streamlit and noVNC
+smoke checks, and repeated deployments exercised both frontends and Mermaid
+rendering. Docker Desktop/Docker Engine runtime deployment remains separately
+untested. Older deployments need rebuilding and recreation. See the
 [evidence and overlay commands](../../deployment.md#optional-avalonia-desktop).
 Docker Engine 28.0.0 or
 newer remains required for loopback publication. The UI has no authentication

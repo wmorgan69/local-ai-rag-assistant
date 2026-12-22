@@ -42,10 +42,11 @@ The API is also attached to the separate `backend` network, which connects it
 to Ollama and is not declared `internal`. Neither the API nor Ollama
 publishes a host port in the base Compose file. The Podman override contains volume and initializer
 settings; it does not add or replace the gateway. This topology addresses the
-fact that Docker does not actually publish the Streamlit host port when that
-service is attached only to an internal network. Docker Engine 28.0.0 or newer
-remains required for loopback-only host publication. Full Docker and Podman
-Compose runtime validation remains unverified.
+fact that Docker Desktop/Docker Engine does not actually publish the Streamlit
+host port when that service is attached only to an internal network. Docker
+Engine 28.0.0 or newer remains required for loopback-only host publication.
+Live Windows Podman deployment is verified; Docker Desktop/Docker Engine
+runtime validation remains unavailable on this host.
 
 For local Windows VS Code use only, the separate
 [Compose opt-in](../../deploy/docker/compose.ollama-local.yaml) adds

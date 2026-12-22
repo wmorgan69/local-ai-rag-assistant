@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 820" role="img" aria-labelledby="title description">
   <title id="title">Optional host-to-Ollama port mapping for local VS Code</title>
-  <desc id="description">An opt-in Compose port mapping can publish the Ollama API on IPv4 loopback for a local VS Code client. Host, engine and VM forwarding behavior must be checked on the target setup. Streamlit keeps its API-mediated connection to Ollama, while optional MCP has no network path to Ollama. This diagram does not establish Docker deployment, Windows credential provisioning or real-model RAG answer support.</desc>
+  <desc id="description">An opt-in Compose port mapping can publish the Ollama API on IPv4 loopback for a local VS Code client. Host, engine and VM forwarding behavior must be checked on the target setup. Streamlit keeps its API-mediated connection to Ollama, while optional MCP has no network path to Ollama. This diagram does not establish Docker Desktop/Docker Engine deployment, Windows credential provisioning or real-model RAG answer support.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#9fb4ca"/>

@@ -44,8 +44,9 @@ Streamlit calls the private `api` service server-to-server; the browser does
 not call the API directly. Restarting the API invalidates in-memory sessions
 and jobs; MCP remains a separate read-only stdio adapter.
 
-A local Podman deployment has passed a limited gateway and frontend smoke
-check; full end-to-end and real-model answer testing remain outstanding. Older
+A local Podman deployment passed gateway, frontend and authenticated Mermaid
+rendering smoke checks. The user also reports testing real-model queries in
+both frontends; comprehensive end-to-end acceptance remains unverified. Older
 deployments need rebuilding and recreation to use the shared gateway; see the
 [evidence and overlay caveats](docs/deployment.md#optional-avalonia-desktop).
 See [API credential provisioning](docs/deployment.md#api-credential-provisioning)
@@ -55,13 +56,14 @@ for the current requirements and limitations.
 
 - **Streamlit:** the implemented and current browser frontend. It uses the
   authenticated private API and the [Streamlit behavior baseline](docs/plans/frontends/streamlit-behavior-baseline.md).
-- **Avalonia desktop:** partial implementation work currently exists under
-  `apps/dotnet-avalonia/`, with a native MVVM shell and deterministic API-client
-  tests. It is **not yet fully implemented or comprehensively validated**; one
-  local Podman noVNC connection displayed the application.
-  Follow the [Avalonia desktop specification](docs/plans/frontends/dotnet-avalonia-desktop-spec.md)
+- **Avalonia desktop:** implemented under
+  [`apps/dotnet-avalonia/`](apps/dotnet-avalonia/) and deployed locally with
+  Podman and noVNC. Visual review is complete for the user-reviewed scope, and
+  automated tests cover the API client and UI behavior. Screen-reader access
+  and narrow-window usability are deferred for the current noVNC deployment.
+  See the [Avalonia desktop specification](docs/plans/frontends/dotnet-avalonia-desktop-spec.md)
   and [Avalonia UX specification](docs/ux/frontends/dotnet-avalonia/README.md)
-  for intended parity, security and verification requirements.
+  for remaining validation and limitations.
 
 Both routes share one browser origin, not a security boundary. The
 desktop is one unauthenticated shared session: local browser connections can
@@ -73,7 +75,7 @@ frontend routes are not implemented.
 ## Educational content
 
 Explore [learning paths](docs/educational/README.md) covering Python and
-Streamlit, C# and the partial Avalonia frontend, RAG and search, MCP, and local
+Streamlit, C# and the Avalonia frontend, RAG and search, MCP, and local
 AI deployment. The guides include examples, diagrams and review questions
 using this project.
 
@@ -437,20 +439,21 @@ shared fixtures remain in `tests/conftest.py`. Coverage fails below 85%,
 rounded to two decimal places. CI runs the same check.
 
 The [Validate workflow](.github/workflows/ci.yml) runs workflow lint, Python,
-Compose and presentation validation in parallel. Its aggregate **Build and
-test** check succeeds only when all four jobs succeed; failed, cancelled or
-skipped jobs fail the gate. Whether it is required to merge depends on the
-repository's GitHub rules. It runs for pull requests, pushes to `main` and manual
-dispatches. Superseded pull-request runs are cancelled; pushes and manual runs
-remain independent. Job timeouts are 10 minutes for workflow lint, 30 for Python,
-45 for Compose, 15 for presentation and 5 for the final gate.
+Avalonia, Compose and presentation validation in parallel. Its aggregate
+**Build and test** check succeeds only when all five jobs succeed; failed,
+cancelled or skipped jobs fail the gate. Whether it is required to merge depends
+on the repository's GitHub rules. It runs for pull requests, pushes to `main` and
+manual dispatches. Superseded pull-request runs are cancelled; pushes and manual
+runs remain independent. Job timeouts are 10 minutes for workflow lint, 30 for
+Python, 15 for Avalonia, 45 for Compose, 15 for presentation and 5 for the final
+gate.
 
 The Compose job validates local, managed and MCP profile configuration, builds
-the API and Streamlit images plus separate MCP and managed-sync images, and runs
-a five-minute startup smoke test. The smoke test starts Ollama, the API and
-Streamlit with Hugging Face offline mode and an ephemeral loopback port, checks
-the API and Streamlit health endpoints, prints container logs and removes its
-isolated containers and volumes. It does not download models, exercise a
+the API, Streamlit and gateway images plus separate MCP and managed-sync images,
+and runs a five-minute startup smoke test. The smoke test starts Ollama, the API
+and Streamlit with Hugging Face offline mode and an ephemeral loopback port,
+checks the API and Streamlit health endpoints, prints container logs and removes
+its isolated containers and volumes. It does not download models, exercise a
 browser session, or verify indexing, answers or full-stack integration.
 
 ## Presentation development

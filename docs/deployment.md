@@ -705,7 +705,8 @@ Credential initialization uses `network_mode: none`. The gateway is bound to
 non-internal `backend`. Seven disposable isolation/credential probes and a
 separate Host/WebSocket-Origin gateway test passed. The internal-network probe
 verified no non-loopback default route, but these checks do not establish all
-egress paths or live Compose service behavior; Docker remains untested. The
+egress paths or live Compose service behavior. Docker Desktop/Docker Engine
+remains untested on this host. The
 desktop is still an unauthenticated shared session and must not be exposed to
 untrusted networks.
 
@@ -716,10 +717,11 @@ not removed; other orphans and volumes were left untouched. The landing page
 rendered, `/streamlit/` displayed Repository Assistant with index ready, and
 `/streamlit/_stcore/health` returned HTTP 200. `/avalonia/` redirected and
 noVNC connected, visually displaying the Avalonia app. An invalid Host and a
-foreign WebSocket Origin each returned HTTP 403. This is a limited local smoke
-check: real-model answers, Docker, optional-service downtime and full
-end-to-end behavior were not tested. Complete reconnect, accessibility and
-network-isolation behavior also remain unverified.
+foreign WebSocket Origin each returned HTTP 403. This limited local Podman
+smoke check demonstrated the gateway and frontend entry points. Real-model
+quality, Docker Desktop/Docker Engine runtime, optional-service downtime and
+formal comprehensive end-to-end behavior remain separate verification areas.
+Complete accessibility and network-isolation behavior also remain unverified.
 
 Deployment-only checks on 2026-12-21 passed:
 
@@ -1064,8 +1066,8 @@ runtime containers verified API health, synthetic UID/GID 1000 mode-0600
 credentials, read-only repository mounts, no-model Ollama status, Streamlit
 HTTP 200 and MCP `list_repositories`/`search_repositories` tool discovery with
 `network_mode: none`. A synthetic stdio session called `list_repositories`
-through the unchanged MCP image and protocol. Docker daemon and live
-host-published MCP/Compose secret-mount behavior remain unverified; no real
+through the unchanged MCP image and protocol. Docker Desktop/Docker Engine
+daemon and live host-published MCP/Compose secret-mount behavior remain unverified; no real
 model was pulled and no real search/answer/cancellation benchmark was run.
 
 Use the same `$compose` array selected earlier for local or managed Git mode.
@@ -1220,9 +1222,9 @@ A test-only injected embedding fixture can exercise synthetic index publication
 through tests. It does not set a production environment flag and did not
 download or run a real model.
 
-Docker daemon validation was unavailable on this host. The earlier test used
+Docker Desktop/Docker Engine daemon validation was unavailable on this host. The earlier test used
 host-to-volume copies; it is not evidence for the revised in-volume generation
-or Windows deployment. Docker and the complete revised Podman Compose flow
+or Windows deployment. Docker Desktop/Docker Engine and the complete revised Podman Compose flow
 still need validation beyond the later local smoke check. Existing data/model
 volume contents are not rewritten.
 On 2026-12-19, revised in-volume initialization and restart passed isolated

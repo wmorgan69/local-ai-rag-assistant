@@ -327,8 +327,10 @@ expected to redirect to a noVNC page request that returns HTTP 503. Both fronten
 share a browser origin, not isolation; the desktop is one unauthenticated shared session.
 Loopback is not user authentication. Future frontend routes are not implemented.
 
-A local Podman deployment passed a limited gateway and frontend smoke check,
-not full end-to-end or real-model answer testing. An older deployment must be
+A live Windows Podman deployment passed gateway and frontend smoke checks,
+including repeated frontends and deployed Mermaid rendering. Real-model quality,
+formal end-to-end testing and Docker Desktop/Docker Engine runtime remain
+separate verification areas. An older deployment must be
 rebuilt and recreated to use the gateway; this can interrupt active sessions.
 Switching to `--streamlit-only` does not stop or remove an existing desktop
 container; stop that specific container separately if it is no longer needed.

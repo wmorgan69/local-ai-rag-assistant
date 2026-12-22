@@ -44,9 +44,10 @@ HTTP 503; optional-service downtime was not tested. There is no separate desktop
 gateway service or `AVALONIA_PORT`, and future frontend routes are not
 implemented. Both frontends share one browser origin, not isolation. The
 desktop is one unauthenticated shared session; local browser connections can
-see and control it. The rebuilt gateway and Streamlit were deployed in a local
-Podman project; real-model answers, optional-service downtime and full
-end-to-end behavior were not tested during that deployment smoke check.
+see and control it. The rebuilt gateway and Streamlit were repeatedly deployed
+in a local Podman project. Live frontends and Mermaid rendering were tested;
+real-model quality, optional-service downtime and formal comprehensive
+end-to-end behavior remain separate verification areas.
 An older deployment requires rebuilding and recreation; see the
 [smoke-check evidence and interruption warnings](../../deployment.md#optional-avalonia-desktop).
 

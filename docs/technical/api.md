@@ -169,7 +169,7 @@ make API job state durable.
 The API contract and lifecycle are covered by deterministic HTTP tests, but
 tests do not establish deployment support or real-model answer quality. The
 [separation plan](../plans/ui-api-separation-spec.md) records that Docker
-and Windows deployment validation remain incomplete. Compose now generates
+Desktop/Docker Engine runtime validation remains unavailable on this host. Compose now generates
 credentials inside Linux named volumes rather than binding host credentials.
 An isolated CPU model check later returned one supported but uncited answer
 through the API; it is not a quality or performance benchmark, and did not

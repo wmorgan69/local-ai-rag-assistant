@@ -5,7 +5,7 @@ workflow,
 with an optional MCP retrieval service and a separate, opt-in VS Code
 connection to the project's Ollama service.
 
-![Docker and Podman Compose topology showing the shared UI gateway, Streamlit, API, Ollama, persistent data, isolated MCP and optional VS Code loopback mapping; full runtime deployment is not verified.](../../diagrams/docker-compose.svg)
+![Docker and Podman Compose topology showing the shared UI gateway, Streamlit, API, Ollama, persistent data, isolated MCP and optional VS Code loopback mapping; live Windows Podman deployment is verified and Docker Desktop/Docker Engine remains untested.](../../diagrams/docker-compose.svg)
 
 ## Components and boundaries
 

@@ -12,7 +12,7 @@ RAG operations.
 This diagram describes implemented code boundaries. It is not the proposed
 future desktop architecture in
 [the UI/API separation plan](../plans/ui-api-separation-spec.md), and it does
-not claim Docker deployment, Windows credential provisioning or real-model
+not claim Docker Desktop/Docker Engine deployment, Windows credential provisioning or real-model
 answer quality has been verified.
 
 ## Package map
@@ -110,7 +110,7 @@ gaps; its proposed PNG remains a design proposal.
 
 The source is tested by `tests/python/core`, `tests/python/api`,
 `tests/python/mcp` and `tests/apps/streamlit`. These deterministic tests do
-not establish full Docker Compose, Windows host credential or real-model
+not establish Docker Desktop/Docker Engine Compose, Windows host credential or real-model
 answer support. See [API verification status](api.md#verification-status-and-limitations)
 and the [separation plan](../plans/ui-api-separation-spec.md) for current
 known gaps.

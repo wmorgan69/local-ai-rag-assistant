@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1160" role="img" aria-labelledby="title description">
   <title id="title">Implemented shared frontend ingress in Compose</title>
-  <desc id="description">A single loopback published UI gateway serves the landing page at slash, proxies slash streamlit slash to Streamlit and slash avalonia slash to the optional Avalonia display. Inside the desktop container, the Avalonia app uses Xvfb display 99, x11vnc on loopback port 5900 and websockify with noVNC assets on desktop-display port 6080. The gateway connects to websockify over the internal desktop-backplane. The desktop is a single shared session, not a session per browser. Dynamic DNS resolution permits the optional frontend to become available later. Both frontends call the authenticated API on internal ui. Future UIs are proposed and absent. Complete Compose runtime validation remains unverified.</desc>
+  <desc id="description">A single loopback published UI gateway serves the landing page at slash, proxies slash streamlit slash to Streamlit and slash avalonia slash to the optional Avalonia display. Inside the desktop container, the Avalonia app uses Xvfb display 99, x11vnc on loopback port 5900 and websockify with noVNC assets on desktop-display port 6080. The gateway connects to websockify over the internal desktop-backplane. The desktop is a single shared session, not a session per browser. Dynamic DNS resolution permits the optional frontend to become available later. Both frontends call the authenticated API on internal ui. Future UIs are proposed and absent. Live Windows Podman deployment is verified; Docker Desktop/Docker Engine runtime remains unavailable on this host.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#b8c9dc"/></marker>
     <marker id="opt" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#fbbf24"/></marker>
@@ -51,7 +51,7 @@
   <text x="80" y="620" class="detail">The overlay adds the internal desktop-backplane and joins it to the existing gateway; it adds no host port.</text>
   <text x="80" y="654" class="detail">Unavailable upstreams return 503. Gateway DNS resolution lets optional services be discovered after startup.</text>
   <text x="80" y="688" class="detail">Host and WebSocket Origin checks apply; the gateway is not user authentication. Frontends use separate API credentials.</text>
-  <text x="80" y="722" class="small">Future UIs are proposed and absent. Full Docker and Podman Compose runtime validation remains unverified.</text>
+  <text x="80" y="722" class="small">Future UIs are proposed and absent. Live Podman is verified; Docker Desktop/Docker Engine is untested.</text>
   <text x="80" y="752" class="small">Desktop browsers share one session. An Ollama opt-in can publish port 11434; it is not UI ingress.</text>
 
   <rect x="50" y="815" width="1400" height="300" rx="18" fill="#332b1c" fill-opacity=".28" stroke="#fbbf24" stroke-width="2"/>
