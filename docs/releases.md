@@ -8,8 +8,7 @@ the tagged code, not later changes or proposals.
 
 - **Tag created:** 2026-12-22 (UTC)
 - **Source:** [v1.1.0 tag](https://github.com/wmorgan69/local-ai-rag-assistant/tree/v1.1.0)
-- **Scope:** UI/API separation, local desktop frontend and read-only agent
-  harness release candidate.
+- **Scope:** UI/API separation and local desktop frontend.
 
 ### Highlights
 
@@ -20,16 +19,13 @@ the tagged code, not later changes or proposals.
   workflows, answer display, source evidence and responsive layouts.
 - Added a separate Mermaid renderer and isolated desktop preview paths for
   safe diagram rendering.
-- Added an experimental read-only agent harness that chooses bounded search,
-  inspect and finish actions through the existing API and shows activity
-  without exposing hidden chain-of-thought.
 - Expanded local deployment, security, API, frontend, UX and educational
   documentation and recorded demo coverage.
 
 ### Limitations
 
-- Real-model answer quality, structured-output compatibility and human
-  desktop/mobile evaluation remain limited and environment-dependent.
+- Real-model answer quality and end-to-end frontend verification remain
+  limited and environment-dependent.
 - Docker Desktop/Docker Engine deployment verification is incomplete on this
   host. Container behavior and model quality still require the documented local
   checks.
@@ -37,6 +33,7 @@ the tagged code, not later changes or proposals.
   citations and generated answers require human verification.
 - The Avalonia frontend is partially implemented and remains subject to the
   [desktop specification](plans/frontends/dotnet-avalonia-desktop-spec.md).
+- The read-only agent harness is proposed but not implemented in this tag.
 
 For version-specific setup, security and verification details, see the
 [tagged README](https://github.com/wmorgan69/local-ai-rag-assistant/blob/v1.1.0/README.md)
