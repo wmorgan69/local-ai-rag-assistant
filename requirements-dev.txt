@@ -3,8 +3,8 @@
 -r requirements-api.txt
 langchain-ollama==1.2.0
 defusedxml==0.7.1
-tinycss2==1.4.0
-webencodings==0.5.1
+tinycss2==1.5.1
+webencodings==0.6.1
 coverage==7.18.0
-pytest==9.0.3
-ruff==0.11.11
+pytest==9.2.0
+ruff==0.17.8
