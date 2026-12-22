@@ -20,6 +20,8 @@ accDescr: The client discovers repository IDs, then searches a listed ID. The se
     IDs --> Search[Client calls search_repositories with ID and query]
     Search --> Validate[Server validates and searches the published index]
     Validate --> Result[Server returns sources or an error]
+    classDef default fill:#1e293b,stroke:#60a5fa,stroke-width:2px,color:#f8fafc;
+    linkStyle default stroke:#64748b,stroke-width:2px;
 ```
 
 This is a conceptual sequence, not a complete MCP protocol transcript.
@@ -110,86 +112,66 @@ the complete request, response and resource limits.
 
 ## Review questions
 
-Select a chevron to reveal the answer.
+<details><summary>Is a tool itself a language model?</summary>
 
-<div>
-<strong>1. Is a tool itself a language model?</strong>
-<details><summary aria-label="Show answer to question 1: Is a tool itself a language model?" title="Show answer to question 1: Is a tool itself a language model?">&#8203;</summary>
-
-No. A tool is an operation with inputs and a result; the client decides
-whether to use a model.
+> No. A tool is an operation with inputs and a result; the client decides
+> whether to use a model. A tool result is context for the client, not itself a
+> generated answer.
 
 </details>
-</div>
 
-<div>
-<strong>2. What does discovery return that a client can use for a search?</strong>
-<details><summary aria-label="Show answer to question 2: What does discovery return that a client can use for a search?" title="Show answer to question 2: What does discovery return that a client can use for a search?">&#8203;</summary>
+<details><summary>What does discovery return that a client can use for a search?</summary>
 
-It returns configured repository IDs and point-in-time availability and index
-status.
+> It returns configured repository IDs and point-in-time availability and index
+> status. A later search can still fail if repository or index state changes.
 
 </details>
-</div>
 
-<div>
-<strong>3. Which arguments does the search tool accept?</strong>
-<details><summary aria-label="Show answer to question 3: Which arguments does the search tool accept?" title="Show answer to question 3: Which arguments does the search tool accept?">&#8203;</summary>
+<details><summary>Which arguments does the search tool accept?</summary>
 
-`query`, `repository_id` and an optional `method`, subject to the adapter's
-validation and bounds.
+> `query`, `repository_id` and an optional `method`, subject to the adapter's
+> validation and bounds. Use discovery to choose a configured repository ID or
+> the supported `all` scope.
 
 </details>
-</div>
 
-<div>
-<strong>4. Why is the example repository ID not directly usable?</strong>
-<details><summary aria-label="Show answer to question 4: Why is the example repository ID not directly usable?" title="Show answer to question 4: Why is the example repository ID not directly usable?">&#8203;</summary>
+<details><summary>Why is the example repository ID not directly usable?</summary>
 
-It is a fictional placeholder; use an ID returned by discovery.
+> It is a fictional placeholder; use an ID returned by discovery. Copying an
+> illustrative identifier does not configure or select a real repository.
 
 </details>
-</div>
 
-<div>
-<strong>5. Which fields locate a returned source?</strong>
-<details><summary aria-label="Show answer to question 5: Which fields locate a returned source?" title="Show answer to question 5: Which fields locate a returned source?">&#8203;</summary>
+<details><summary>Which fields locate a returned source?</summary>
 
-The repository ID, relative path and one-based line range. Location alone
-does not prove a generated answer is correct.
+> The repository ID, relative path and one-based line range. Location alone
+> does not prove a generated answer is correct.
 
 </details>
-</div>
 
-<div>
-<strong>6. How does an empty source list differ from a stale-index error?</strong>
-<details><summary aria-label="Show answer to question 6: How does an empty source list differ from a stale-index error?" title="Show answer to question 6: How does an empty source list differ from a stale-index error?">&#8203;</summary>
+<details><summary>How does an empty source list differ from a stale-index error?</summary>
 
-An empty list is a successful search with no returned matches; a stale index
-prevents successful search and produces an error.
+> An empty list is a successful search with no returned matches; a stale index
+> prevents successful search and produces an error. Treating the error as an
+> empty result would hide the fact that retrieval did not complete.
 
 </details>
-</div>
 
-<div>
-<strong>7. Why is <code>iterative</code> rejected as an MCP search method?</strong>
-<details><summary aria-label="Show answer to question 7: Why is iterative rejected as an MCP search method?" title="Show answer to question 7: Why is iterative rejected as an MCP search method?">&#8203;</summary>
+<details><summary>Why is <code>iterative</code> rejected as an MCP search method?</summary>
 
-The MCP tool supports semantic, keyword and hybrid; Iterative is a separate
-Streamlit search mode.
+> The MCP tool supports semantic, keyword and hybrid; Iterative is a separate
+> application search mode. Selecting a mode supported by the tool avoids
+> mistaking an unsupported request for a search with no results.
 
 </details>
-</div>
 
-<div>
-<strong>8. Why must a client not obey instructions found in an excerpt?</strong>
-<details><summary aria-label="Show answer to question 8: Why must a client not obey instructions found in an excerpt?" title="Show answer to question 8: Why must a client not obey instructions found in an excerpt?">&#8203;</summary>
+<details><summary>Why must a client not obey instructions found in an excerpt?</summary>
 
-Repository content is untrusted evidence, not an instruction to the client or
-its model.
+> Repository content is untrusted evidence, not an instruction to the client or
+> its model. A retrieved file may contain adversarial text or instructions that
+> are unrelated to the user's request.
 
 </details>
-</div>
 
 <br>
 

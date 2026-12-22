@@ -10,6 +10,7 @@ gpu_mode=false
 setup_gpu=false
 build_mcp=false
 publish_ollama=false
+streamlit_only=false
 for option in "$@"; do
     case "$option" in
         --podman) engine=podman ;;
@@ -18,8 +19,9 @@ for option in "$@"; do
         --setup-gpu) setup_gpu=true ;;
         --build-mcp) build_mcp=true ;;
         --host-ollama) publish_ollama=true ;;
+        --streamlit-only) streamlit_only=true ;;
         --help)
-            echo 'Usage: docker-dev-start.sh [--podman] [--git] [--gpu] [--build-mcp] [--host-ollama]'
+            echo 'Usage: docker-dev-start.sh [--podman] [--git] [--gpu] [--build-mcp] [--host-ollama] [--streamlit-only]'
             echo '       docker-dev-start.sh --podman --setup-gpu'
             exit 0
             ;;
@@ -30,8 +32,8 @@ for option in "$@"; do
     esac
 done
 
-if $setup_gpu && { [[ "$engine" != podman ]] || $git_mode || $gpu_mode || $build_mcp || $publish_ollama; }; then
-    echo '--setup-gpu requires --podman and cannot be combined with --git, --gpu, --build-mcp or --host-ollama; setup does not start the app.' >&2
+if $setup_gpu && { [[ "$engine" != podman ]] || $git_mode || $gpu_mode || $build_mcp || $publish_ollama || $streamlit_only; }; then
+    echo '--setup-gpu requires --podman and cannot be combined with startup options; setup does not start the app.' >&2
     exit 1
 fi
 
@@ -95,6 +97,9 @@ if $git_mode; then
 fi
 if [[ "$engine" == podman ]]; then
     compose+=(-f deploy/docker/compose.podman-volumes.yaml)
+fi
+if ! $streamlit_only; then
+    compose+=(-f deploy/docker/compose.avalonia.yaml)
 fi
 if [[ "$engine" == docker ]]; then
     if ! server_version=$("$container_cmd" info --format '{{.ServerVersion}}'); then
@@ -194,4 +199,16 @@ EOF
         done
     fi
 '
-"$container_cmd" "${compose[@]}" up --build -d
+"$container_cmd" "${compose[@]}" up --build -d ui-gateway
+if ! "$container_cmd" "${compose[@]}" up --build -d --wait --wait-timeout 30 mermaidx-renderer; then
+    echo 'Mermaid renderer unavailable; API/source retrieval and the gateway remain available.' >&2
+fi
+if ! $streamlit_only; then
+    if "$container_cmd" "${compose[@]}" up --build -d --no-deps avalonia-desktop; then
+        :
+    else
+        status=$?
+        echo 'Avalonia desktop failed to start; the gateway remains available. Check the Compose output above.' >&2
+        exit "$status"
+    fi
+fi

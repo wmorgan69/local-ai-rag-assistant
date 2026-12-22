@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Repository Assistant — Frontends</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; color: #e8f0fc; background: #081426; margin: 0; }
+    main { max-width: 46rem; margin: 3rem auto; padding: 0 1.25rem; }
+    h1 { line-height: 1.2; } a { color: #9ed5ff; } a:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+    li { margin: 1.25rem 0; } .note { border-left: 3px solid #9ed5ff; padding-left: 1rem; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Repository Assistant</h1>
+  <p>Choose a local frontend:</p>
+  <ul>
+    <li><a href="/streamlit/">Streamlit</a> — the standard browser interface.</li>
+    <li><a href="/avalonia/">Avalonia desktop</a> — included by default with the startup helper.</li>
+  </ul>
+  <p class="note">Frontends share one browser origin, not a security boundary. The desktop is one shared session: anyone with local access can see and control it. Use only on a trusted machine; loopback is not authentication.</p>
+  <p>If a frontend is unavailable, check that its service is running. Streamlit-only installations omit the Avalonia desktop. See <code>docs/deployment.md</code> in the project for setup, then try again.</p>
+</main>
+</body>
+</html>

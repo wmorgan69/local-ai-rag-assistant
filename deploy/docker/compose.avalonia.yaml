@@ -1,0 +1,67 @@
+services:
+  avalonia-credentials-init:
+    image: repo-api:local
+    user: "0:0"
+    read_only: true
+    cap_drop: ["ALL"]
+    cap_add: ["CHOWN", "DAC_OVERRIDE", "FOWNER"]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    entrypoint: ["python", "-m", "rag_repo.api.volume_init", "--desktop"]
+    volumes:
+      - api-secrets:/run/api-secrets:ro
+      - streamlit-secrets:/run/streamlit-secrets:ro
+      - avalonia-api-secrets:/run/combined-secrets
+      - desktop-secrets:/run/desktop-secrets
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
+  api:
+    environment:
+      RAG_API_TOKENS_FILE: /run/avalonia-api-secrets/api_tokens.json
+    volumes:
+      - avalonia-api-secrets:/run/avalonia-api-secrets:ro
+    depends_on:
+      avalonia-credentials-init:
+        condition: service_completed_successfully
+  avalonia-desktop:
+    image: repo-rag-avalonia:local
+    build:
+      context: ../..
+      dockerfile: deploy/docker/avalonia/Dockerfile
+    networks:
+      ui: {}
+      desktop-backplane:
+        aliases:
+          - desktop-display
+    environment:
+      RAG_API_URL: http://api:8000
+      RAG_API_TOKEN_FILE: /run/secrets/avalonia_api_token
+      XDG_RUNTIME_DIR: /tmp/runtime
+    volumes:
+      - desktop-secrets:/run/secrets:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=256m
+    healthcheck:
+      test:
+        ["CMD-SHELL", "test -S /tmp/.X11-unix/X99 && curl --noproxy '*' -fsS http://desktop-display:6080/vnc.html >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  ui-gateway:
+    networks:
+      - desktop-backplane
+
+volumes:
+  avalonia-api-secrets:
+  desktop-secrets:
+
+networks:
+  desktop-backplane:
+    internal: true

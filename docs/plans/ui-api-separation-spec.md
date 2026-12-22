@@ -188,7 +188,7 @@ tests/
     core/
     mcp/
   deployment/              # deployment tests remain here
-deploy/docker/             # Compose and Dockerfiles remain here
+deploy/docker/             # Compose files and service-specific container assets
 ```
 
 The UI must continue to call the authenticated API client; do not duplicate

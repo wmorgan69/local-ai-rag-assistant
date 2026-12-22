@@ -21,6 +21,8 @@ accDescr: A person uses a host application. The application's MCP client discove
     Server --> Tool[Server capability]
     Tool --> Result[Tool result]
     Result --> Client
+    classDef default fill:#1e293b,stroke:#60a5fa,stroke-width:2px,color:#f8fafc;
+    linkStyle default stroke:#64748b,stroke-width:2px;
 ```
 
 - A **host** is the application the person uses.
@@ -59,82 +61,62 @@ request flow and deployment boundaries.
 
 ## Review questions
 
-Select a chevron to reveal the answer.
+<details><summary>What does MCP stand for?</summary>
 
-<div>
-<strong>1. What does MCP stand for?</strong>
-<details><summary aria-label="Show answer to question 1: What does MCP stand for?" title="Show answer to question 1: What does MCP stand for?">&#8203;</summary>
-
-Model Context Protocol.
+> Model Context Protocol.
 
 </details>
-</div>
 
-<div>
-<strong>2. Is MCP itself a language model?</strong>
-<details><summary aria-label="Show answer to question 2: Is MCP itself a language model?" title="Show answer to question 2: Is MCP itself a language model?">&#8203;</summary>
+<details><summary>Is MCP itself a language model?</summary>
 
-No. It is a protocol for connecting applications to capabilities and context.
+> No. It is a protocol for connecting applications to capabilities and context.
+> A host can separately choose whether to give the returned context to a model.
 
 </details>
-</div>
 
-<div>
-<strong>3. What is the difference between a host and an MCP server?</strong>
-<details><summary aria-label="Show answer to question 3: What is the difference between a host and an MCP server?" title="Show answer to question 3: What is the difference between a host and an MCP server?">&#8203;</summary>
+<details><summary>What is the difference between a host and an MCP server?</summary>
 
-The host is the application a person uses; a server exposes capabilities that
-the host can access through a client.
+> The host is the application a person uses; a server exposes capabilities that
+> the host can access through a client. The client manages the connection on
+> the host's behalf.
 
 </details>
-</div>
 
-<div>
-<strong>4. What is an MCP tool?</strong>
-<details><summary aria-label="Show answer to question 4: What is an MCP tool?" title="Show answer to question 4: What is an MCP tool?">&#8203;</summary>
+<details><summary>What is an MCP tool?</summary>
 
-An operation offered by a server, with named inputs and a result.
-
-</details>
-</div>
-
-<div>
-<strong>5. Which tools does this project's server expose?</strong>
-<details><summary aria-label="Show answer to question 5: Which tools does this project's server expose?" title="Show answer to question 5: Which tools does this project's server expose?">&#8203;</summary>
-
-`list_repositories` and `search_repositories`.
+> An operation offered by a server, with named inputs and a result. For example,
+> this project's search tool accepts a query and returns indexed excerpts or an
+> error.
 
 </details>
-</div>
 
-<div>
-<strong>6. Does this server generate an answer or rebuild an index?</strong>
-<details><summary aria-label="Show answer to question 6: Does this server generate an answer or rebuild an index?" title="Show answer to question 6: Does this server generate an answer or rebuild an index?">&#8203;</summary>
+<details><summary>Which tools does this project's server expose?</summary>
 
-No. It reads current published indexes and returns results or an error; the
-client controls any model use.
+> `list_repositories` and `search_repositories`. The first provides discovery;
+> the second searches a current published index.
 
 </details>
-</div>
 
-<div>
-<strong>7. Is a read-only result automatically trustworthy or private?</strong>
-<details><summary aria-label="Show answer to question 7: Is a read-only result automatically trustworthy or private?" title="Show answer to question 7: Is a read-only result automatically trustworthy or private?">&#8203;</summary>
+<details><summary>Does this server generate an answer or rebuild an index?</summary>
 
-No. Excerpts are untrusted and may contain sensitive text; a client may send
-them to a remote provider.
+> No. It reads current published indexes and returns results or an error; the
+> client controls any model use.
 
 </details>
-</div>
 
-<div>
-<strong>8. Does selecting the VS Code Ollama provider enable MCP retrieval?</strong>
-<details><summary aria-label="Show answer to question 8: Does selecting the VS Code Ollama provider enable MCP retrieval?" title="Show answer to question 8: Does selecting the VS Code Ollama provider enable MCP retrieval?">&#8203;</summary>
+<details><summary>Is a read-only result automatically trustworthy or private?</summary>
 
-No. Model-provider access and MCP repository retrieval are separate.
+> No. Excerpts are untrusted and may contain sensitive text; a client may send
+> them to a remote provider.
 
 </details>
-</div>
+
+<details><summary>Does selecting the VS Code Ollama provider enable MCP retrieval?</summary>
+
+> No. Model-provider access and MCP repository retrieval are separate.
+> Connecting one does not automatically configure the other.
+
+</details>
 
 <br>
 

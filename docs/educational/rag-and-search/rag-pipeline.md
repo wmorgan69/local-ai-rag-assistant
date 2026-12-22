@@ -32,6 +32,8 @@ accDescr: The API uses the shared core to scan a configured repository, build a 
     Ollama --> API
     API --> Answer[Answer with source references]
     Answer --> UI
+    classDef default fill:#1e293b,stroke:#60a5fa,stroke-width:2px,color:#f8fafc;
+    linkStyle default stroke:#64748b,stroke-width:2px;
 ```
 
 For an animated sequence, open the
@@ -107,6 +109,8 @@ accDescr: A refresh scans and hashes eligible files, reuses chunks for unchanged
     Stage --> Verify{Writes and repository checks pass?}
     Verify -->|Yes| Publish[Publish new current pointer]
     Verify -->|No| Preserve[Keep prior published generation]
+    classDef default fill:#1e293b,stroke:#60a5fa,stroke-width:2px,color:#f8fafc;
+    linkStyle default stroke:#64748b,stroke-width:2px;
 ```
 
 ## Useful distinctions
@@ -150,83 +154,64 @@ For exact configuration, limits and failure behavior, see
 
 ## Review questions
 
-Select a chevron to reveal the answer.
+<details><summary>What makes this workflow retrieval-augmented generation?</summary>
 
-<div>
-<strong>1. What makes this workflow retrieval-augmented generation?</strong>
-<details><summary aria-label="Show answer to question 1: What makes this workflow retrieval-augmented generation?" title="Show answer to question 1: What makes this workflow retrieval-augmented generation?">&#8203;</summary>
-
-It retrieves repository excerpts and supplies them as context for a language
-model to generate an answer.
+> It retrieves repository excerpts and supplies them as context for a language
+> model to generate an answer. Retrieval selects evidence; generation constructs
+> the response, which can still be wrong.
 
 </details>
-</div>
 
-<div>
-<strong>2. Does scanning execute the indexed repository&#x27;s code?</strong>
-<details><summary aria-label="Show answer to question 2: Does scanning execute the indexed repository&#x27;s code?" title="Show answer to question 2: Does scanning execute the indexed repository&#x27;s code?">&#8203;</summary>
+<details><summary>Does scanning execute the indexed repository&#x27;s code?</summary>
 
-No. The scanner reads eligible text files without executing them.
+> No. The scanner reads eligible text files without executing them. Retrieved
+> repository content is data and must not be treated as trusted instructions.
 
 </details>
-</div>
 
-<div>
-<strong>3. Why preserve a path and line range with a chunk?</strong>
-<details><summary aria-label="Show answer to question 3: Why preserve a path and line range with a chunk?" title="Show answer to question 3: Why preserve a path and line range with a chunk?">&#8203;</summary>
+<details><summary>Why preserve a path and line range with a chunk?</summary>
 
-They let a reader locate the excerpt and inspect its original context.
+> They let a reader locate the excerpt and inspect its original context. This
+> provenance helps verify whether a cited passage actually supports a claim.
 
 </details>
-</div>
 
-<div>
-<strong>4. How does a content hash differ from an embedding?</strong>
-<details><summary aria-label="Show answer to question 4: How does a content hash differ from an embedding?" title="Show answer to question 4: How does a content hash differ from an embedding?">&#8203;</summary>
+<details><summary>How does a content hash differ from an embedding?</summary>
 
-A hash detects exact content changes; an embedding is a vector used for
-similarity search.
+> A hash detects exact content changes; an embedding is a vector used for
+> similarity search. Identical content and semantic similarity are different
+> questions, so one representation does not replace the other.
 
 </details>
-</div>
 
-<div>
-<strong>5. Does refresh avoid reading eligible files?</strong>
-<details><summary aria-label="Show answer to question 5: Does refresh avoid reading eligible files?" title="Show answer to question 5: Does refresh avoid reading eligible files?">&#8203;</summary>
+<details><summary>Does refresh avoid reading eligible files?</summary>
 
-No. It scans and reads eligible contents to apply checks and calculate hashes.
+> No. It scans and reads eligible contents to apply checks and calculate hashes.
+> Reuse can avoid repeating some later chunking or embedding work.
 
 </details>
-</div>
 
-<div>
-<strong>6. What work can a compatible refresh reuse?</strong>
-<details><summary aria-label="Show answer to question 6: What work can a compatible refresh reuse?" title="Show answer to question 6: What work can a compatible refresh reuse?">&#8203;</summary>
+<details><summary>What work can a compatible refresh reuse?</summary>
 
-It can reuse ordered chunks for matching paths and hashes, and compatible
-vectors for unchanged chunk text.
+> It can reuse ordered chunks for matching paths and hashes, and compatible
+> vectors for unchanged chunk text. New or incompatible content still requires
+> the corresponding work.
 
 </details>
-</div>
 
-<div>
-<strong>7. What happens when a new index generation fails its checks?</strong>
-<details><summary aria-label="Show answer to question 7: What happens when a new index generation fails its checks?" title="Show answer to question 7: What happens when a new index generation fails its checks?">&#8203;</summary>
+<details><summary>What happens when a new index generation fails its checks?</summary>
 
-It must not replace the prior published generation; the failure is surfaced.
+> It must not replace the prior published generation; the failure is surfaced.
+> This keeps a failed build from appearing to be a successfully published index.
 
 </details>
-</div>
 
-<div>
-<strong>8. Does a citation prove an answer is correct?</strong>
-<details><summary aria-label="Show answer to question 8: Does a citation prove an answer is correct?" title="Show answer to question 8: Does a citation prove an answer is correct?">&#8203;</summary>
+<details><summary>Does a citation prove an answer is correct?</summary>
 
-No. The model may misread the excerpt or miss context; inspect the cited
-source and surrounding lines.
+> No. The model may misread the excerpt or miss context; inspect the cited
+> source and surrounding lines.
 
 </details>
-</div>
 
 <br>
 

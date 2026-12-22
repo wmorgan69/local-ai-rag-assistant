@@ -62,83 +62,62 @@ client's provider and data handling.
 
 ## Review questions
 
-Select a chevron to reveal the answer.
+<details><summary>What does the Streamlit app do in the local workflow?</summary>
 
-<div>
-<strong>1. What does the Streamlit app do in the local workflow?</strong>
-<details><summary aria-label="Show answer to question 1: What does the Streamlit app do in the local workflow?" title="Show answer to question 1: What does the Streamlit app do in the local workflow?">&#8203;</summary>
-
-It provides the UI and calls the API. The API manages indexes and can ask
-Ollama to answer using retrieved evidence.
+> It provides the UI and calls the API. The API manages indexes and can ask
+> Ollama to answer using retrieved evidence.
 
 </details>
-</div>
 
-<div>
-<strong>2. Which service serves the Streamlit answer model?</strong>
-<details><summary aria-label="Show answer to question 2: Which service serves the Streamlit answer model?" title="Show answer to question 2: Which service serves the Streamlit answer model?">&#8203;</summary>
+<details><summary>Which service serves the Streamlit answer model?</summary>
 
-Ollama serves the selected local answer model.
+> Ollama serves the selected local answer model. The API sends it the question
+> and selected evidence; the UI presents the returned result.
 
 </details>
-</div>
 
-<div>
-<strong>3. What does the optional MCP service return?</strong>
-<details><summary aria-label="Show answer to question 3: What does the optional MCP service return?" title="Show answer to question 3: What does the optional MCP service return?">&#8203;</summary>
+<details><summary>What does the optional MCP service return?</summary>
 
-It returns indexed excerpts to a client, not generated answers.
+> It returns indexed excerpts to a client, not generated answers. The client
+> decides how to use those excerpts and may send them to a model.
 
 </details>
-</div>
 
-<div>
-<strong>4. Does the base Compose configuration publish Ollama to the host?</strong>
-<details><summary aria-label="Show answer to question 4: Does the base Compose configuration publish Ollama to the host?" title="Show answer to question 4: Does the base Compose configuration publish Ollama to the host?">&#8203;</summary>
+<details><summary>Does the base Compose configuration publish Ollama to the host?</summary>
 
-No. The API contacts Ollama over the backend Compose network.
+> No. The API contacts Ollama over the backend Compose network. Host access
+> requires the separate opt-in configuration and platform checks.
 
 </details>
-</div>
 
-<div>
-<strong>5. Does VS Code host access automatically add repository retrieval to chat?</strong>
-<details><summary aria-label="Show answer to question 5: Does VS Code host access automatically add repository retrieval to chat?" title="Show answer to question 5: Does VS Code host access automatically add repository retrieval to chat?">&#8203;</summary>
+<details><summary>Does VS Code host access automatically add repository retrieval to chat?</summary>
 
-No. Host access is opt-in and the model connection does not automatically
-provide RAG retrieval.
+> No. Host access is opt-in and the model connection does not automatically
+> provide RAG retrieval. A retrieval integration must be configured separately.
 
 </details>
-</div>
 
-<div>
-<strong>6. Why keep the UI on a trusted local interface?</strong>
-<details><summary aria-label="Show answer to question 6: Why keep the UI on a trusted local interface?" title="Show answer to question 6: Why keep the UI on a trusted local interface?">&#8203;</summary>
+<details><summary>Why keep the UI on a trusted local interface?</summary>
 
-It has no authentication and can expose sensitive repository content.
+> It has no authentication and can expose sensitive repository content. Local
+> binding reduces network exposure, but it does not authenticate local users.
 
 </details>
-</div>
 
-<div>
-<strong>7. Can a model download require network access even when inference is local?</strong>
-<details><summary aria-label="Show answer to question 7: Can a model download require network access even when inference is local?" title="Show answer to question 7: Can a model download require network access even when inference is local?">&#8203;</summary>
+<details><summary>Can a model download require network access even when inference is local?</summary>
 
-Yes. Initial asset downloads may need network access; inference can run locally
-once the required assets are available.
+> Yes. Initial asset downloads may need network access; inference can run locally
+> once the required assets are available.
 
 </details>
-</div>
 
-<div>
-<strong>8. What should you verify before enabling host access?</strong>
-<details><summary aria-label="Show answer to question 8: What should you verify before enabling host access?" title="Show answer to question 8: What should you verify before enabling host access?">&#8203;</summary>
+<details><summary>What should you verify before enabling host access?</summary>
 
-Follow the opt-in guide, check loopback and platform forwarding behavior, and
-confirm the client provider and model.
+> Follow the opt-in guide, check loopback and platform forwarding behavior, and
+> confirm the client provider and model. This helps establish both where the
+> service is reachable and where the client's prompts and excerpts will go.
 
 </details>
-</div>
 
 <br>
 

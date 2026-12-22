@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1160" role="img" aria-labelledby="title description">
+  <title id="title">Implemented shared frontend ingress in Compose</title>
+  <desc id="description">A single loopback published UI gateway serves the landing page at slash, proxies slash streamlit slash to Streamlit and slash avalonia slash to the optional Avalonia display. Inside the desktop container, the Avalonia app uses Xvfb display 99, x11vnc on loopback port 5900 and websockify with noVNC assets on desktop-display port 6080. The gateway connects to websockify over the internal desktop-backplane. The desktop is a single shared session, not a session per browser. Dynamic DNS resolution permits the optional frontend to become available later. Both frontends call the authenticated API on internal ui. Future UIs are proposed and absent. Complete Compose runtime validation remains unverified.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#b8c9dc"/></marker>
+    <marker id="opt" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#fbbf24"/></marker>
+    <style>
+      .heading { fill:#f8fafc; font:700 23px 'Segoe UI',sans-serif; letter-spacing:1px }
+      .label { fill:#f8fafc; font:700 21px 'Segoe UI',sans-serif }
+      .detail { fill:#cbd5e1; font:17px 'Segoe UI',sans-serif }
+      .small { fill:#cbd5e1; font:15px 'Segoe UI',sans-serif }
+      .box { stroke-width:2; rx:16 }
+      .link { fill:none; stroke:#b8c9dc; stroke-width:3; marker-end:url(#arrow) }
+      .optional { fill:none; stroke:#fbbf24; stroke-width:3; stroke-dasharray:9 7; marker-end:url(#opt) }
+    </style>
+  </defs>
+  <rect width="1500" height="1160" rx="26" fill="#111827"/>
+  <text x="55" y="60" class="heading">FRONTEND + INGRESS · DECLARED COMPOSE TOPOLOGY</text>
+  <rect x="50" y="150" width="230" height="140" class="box" fill="#1e293b" stroke="#60a5fa"/>
+  <text x="165" y="196" text-anchor="middle" class="label">Browser</text>
+  <text x="165" y="234" text-anchor="middle" class="detail">127.0.0.1:APP_PORT</text>
+  <text x="165" y="264" text-anchor="middle" class="small">default 8501</text>
+  <rect x="355" y="120" width="330" height="205" class="box" fill="#172554" stroke="#60a5fa"/>
+  <text x="520" y="164" text-anchor="middle" class="label">ui-gateway :8080</text>
+  <text x="520" y="201" text-anchor="middle" class="detail">/ serves landing page</text>
+  <text x="520" y="235" text-anchor="middle" class="small">dynamic upstream DNS resolution</text>
+  <text x="520" y="266" text-anchor="middle" class="small">ui + ui-ingress networks</text>
+  <text x="520" y="297" text-anchor="middle" class="small">non-root · read-only</text>
+  <path d="M280 220 H345" class="link"/>
+  <rect x="835" y="110" width="290" height="135" class="box" fill="#172554" stroke="#60a5fa"/>
+  <text x="980" y="154" text-anchor="middle" class="label">Streamlit :8501</text>
+  <text x="980" y="191" text-anchor="middle" class="detail">internal ui network</text>
+  <text x="980" y="220" text-anchor="middle" class="small">no host-published port</text>
+  <rect x="835" y="325" width="290" height="145" class="box" fill="#332b1c" stroke="#fbbf24"/>
+  <text x="980" y="370" text-anchor="middle" class="label">Avalonia desktop</text>
+  <text x="980" y="406" text-anchor="middle" class="detail">optional display :6080</text>
+  <text x="980" y="438" text-anchor="middle" class="small">ui + desktop-backplane</text>
+  <path d="M685 175 H825" class="link"/>
+  <text x="755" y="159" text-anchor="middle" class="small">/streamlit/</text>
+  <path d="M520 325 V397 H825" class="optional"/>
+  <text x="680" y="380" text-anchor="middle" class="small">/avalonia/ · desktop-backplane</text>
+  <rect x="1240" y="200" width="210" height="165" class="box" fill="#292044" stroke="#a78bfa"/>
+  <text x="1345" y="246" text-anchor="middle" class="label">Shared API</text>
+  <text x="1345" y="281" text-anchor="middle" class="detail">api:8000</text>
+  <text x="1345" y="314" text-anchor="middle" class="small">internal ui network</text>
+  <text x="1345" y="340" text-anchor="middle" class="small">authenticated HTTP</text>
+  <path d="M1125 177 H1180 V245 H1230" class="link"/>
+  <path d="M1125 397 H1180 V320 H1230" class="optional"/>
+  <rect x="50" y="540" width="1400" height="240" rx="18" fill="#172554" fill-opacity=".22" stroke="#60a5fa" stroke-width="2"/>
+  <text x="80" y="580" class="heading">INGRESS + ISOLATION</text>
+  <text x="80" y="620" class="detail">The overlay adds the internal desktop-backplane and joins it to the existing gateway; it adds no host port.</text>
+  <text x="80" y="654" class="detail">Unavailable upstreams return 503. Gateway DNS resolution lets optional services be discovered after startup.</text>
+  <text x="80" y="688" class="detail">Host and WebSocket Origin checks apply; the gateway is not user authentication. Frontends use separate API credentials.</text>
+  <text x="80" y="722" class="small">Future UIs are proposed and absent. Full Docker and Podman Compose runtime validation remains unverified.</text>
+  <text x="80" y="752" class="small">Desktop browsers share one session. An Ollama opt-in can publish port 11434; it is not UI ingress.</text>
+
+  <rect x="50" y="815" width="1400" height="300" rx="18" fill="#332b1c" fill-opacity=".28" stroke="#fbbf24" stroke-width="2"/>
+  <text x="80" y="855" class="heading">OPTIONAL AVALONIA DISPLAY PIPELINE</text>
+  <text x="80" y="889" class="detail">Display output flows toward the browser; keyboard and pointer input travel in the opposite direction.</text>
+  <rect x="80" y="925" width="220" height="100" class="box" fill="#332b1c" stroke="#fbbf24"/>
+  <text x="190" y="964" text-anchor="middle" class="label">Avalonia app</text>
+  <text x="190" y="994" text-anchor="middle" class="small">native desktop UI</text>
+  <rect x="330" y="925" width="190" height="100" class="box" fill="#332b1c" stroke="#fbbf24"/>
+  <text x="425" y="964" text-anchor="middle" class="label">Xvfb :99</text>
+  <text x="425" y="994" text-anchor="middle" class="small">virtual X display</text>
+  <rect x="550" y="925" width="220" height="100" class="box" fill="#332b1c" stroke="#fbbf24"/>
+  <text x="660" y="964" text-anchor="middle" class="label">x11vnc</text>
+  <text x="660" y="994" text-anchor="middle" class="small">127.0.0.1:5900</text>
+  <rect x="800" y="925" width="270" height="100" class="box" fill="#332b1c" stroke="#fbbf24"/>
+  <text x="935" y="964" text-anchor="middle" class="label">websockify + noVNC</text>
+  <text x="935" y="994" text-anchor="middle" class="small">desktop-display:6080</text>
+  <rect x="1100" y="925" width="280" height="100" class="box" fill="#172554" stroke="#60a5fa"/>
+  <text x="1240" y="964" text-anchor="middle" class="label">ui-gateway</text>
+  <text x="1240" y="994" text-anchor="middle" class="small">internal desktop-backplane</text>
+  <path d="M300 975 H320" class="link"/>
+  <path d="M520 975 H540" class="link"/>
+  <path d="M770 975 H790" class="link"/>
+  <path d="M1070 975 H1090" class="link"/>
+  <text x="80" y="1075" class="small">The gateway proxies HTTP and WebSockets to websockify; only the gateway publishes a UI host port.</text>
+</svg>

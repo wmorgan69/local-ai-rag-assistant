@@ -89,9 +89,11 @@ The [Security scanning workflow](../../.github/workflows/security.yml) runs
 for pull requests, pushes to `main`, a weekly schedule (Monday at 05:00 UTC)
 and manual dispatch. Its jobs are:
 
-- **Python audit** audits the development requirements.
-- **npm audit** checks dependencies in the presentation and Mermaid UI
-  packages at moderate severity.
+- **Python audit** audits the development, API and locked Mermaid renderer requirements.
+  The development audit temporarily excludes `CVE-2026-137940` while Pillow has
+  no released fix; the other audits have no such exception. See the
+  [advisory and removal criteria](../deployment.md#python-image-advisory-checks).
+- **npm audit** checks presentation dependencies at moderate severity.
 - **Dependency review** runs only for pull requests and fails on
   moderate-or-higher vulnerabilities in the reviewed dependency changes.
 - **CodeQL** analyzes Python and JavaScript/TypeScript.

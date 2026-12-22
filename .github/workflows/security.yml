@@ -24,9 +24,16 @@ jobs:
       - uses: pypa/gh-action-pip-audit@1220774d901786e6f652ae159f7b6bc8fea6d266 # v1.1.0
         with:
           inputs: requirements-dev.txt
+          # Temporary: remove when a fixed Pillow release is available and validated.
+          ignore-vulns: CVE-2026-137940
       - uses: pypa/gh-action-pip-audit@1220774d901786e6f652ae159f7b6bc8fea6d266 # v1.1.0
         with:
           inputs: requirements-api.txt
+      - uses: pypa/gh-action-pip-audit@1220774d901786e6f652ae159f7b6bc8fea6d266 # v1.1.0
+        with:
+          inputs: deploy/docker/mermaidx-renderer/requirements.txt
+          no-deps: "true"
+          require-hashes: "true"
   npm-audit:
     runs-on: ubuntu-latest
     steps:
@@ -38,8 +45,6 @@ jobs:
           node-version: "22"
       - run: npm audit --audit-level=moderate
         working-directory: apps/presentation
-      - run: npm audit --audit-level=moderate
-        working-directory: apps/streamlit/src/rag_ui/mermaid
   dependency-review:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

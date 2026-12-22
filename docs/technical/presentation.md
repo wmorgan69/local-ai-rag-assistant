@@ -16,12 +16,14 @@ through GitHub Pages.
 | [tsconfig.json](../../apps/presentation/tsconfig.json) | Strict TypeScript build settings |
 | [tests/site.test.mjs](../../apps/presentation/tests/site.test.mjs) | Generated-site and build-safety tests |
 | [mcp-flow.html](../../apps/presentation/mcp-flow.html) | Responsive, text-equivalent MCP flow overview for narrow screens |
+| [compose-flow.html](../../apps/presentation/compose-flow.html) | Text descriptions of the frontend and backend Compose diagrams |
 | [docs/videos/mcp/record-mcp-demo.mjs](../videos/mcp/record-mcp-demo.mjs) | Select browser, real VS Code window-share, or both recording paths |
 | [docs/videos/mcp/browser/](../videos/mcp/browser/) | Automated dedicated MCP browser client; not VS Code footage |
 | [docs/videos/mcp/vscode/](../videos/mcp/vscode/) | User-approved real VS Code window-share preview and capture code |
 | [docs/videos/streamlit/](../videos/streamlit/) | Streamlit search-modes recording code |
 | [docs/diagrams/](../diagrams/) | Shared RAG, Compose, MCP and VS Code Ollama flow diagrams |
 | [docs/screenshots/streamlit/](../screenshots/streamlit/) | Streamlit desktop UI and question-panel screenshots |
+| [docs/screenshots/](../screenshots/) | Landing page and Avalonia desktop screenshots |
 | `site/` | Generated presentation output (not committed) |
 
 Generated TypeScript output is written to `dist/`, and the final web assets are
@@ -90,21 +92,35 @@ Images and diagrams copied into `site/` must be local files referenced by
 relative names. The build currently publishes this set:
 
 - `ui-desktop.png`
+- `landing-page.png`
+- `avalonia-ui-desktop.png`
 - `rag-flow.svg`
 - `docker-compose.svg`
+- `compose-frontend-ingress.svg`
+- `compose-backend-infrastructure.svg`
 - `mcp-flow.svg`
 - `vscode-ollama-integration.svg`
 - `mcp-flow.html`
+- `compose-flow.html`
 - `presentation.css`
 
-The sources for all four diagrams live in
-[docs/diagrams/](../diagrams/). The UI screenshots, `ui-desktop.png` and
-`ui-question-panel.png`, live in [docs/screenshots/streamlit/](../screenshots/streamlit/); only
-`ui-desktop.png` is included in the current site output. Add the question-panel
-image to both the output allowlist and copy step before referencing it in a
-slide. The build copies the listed assets into `site/` under the same
-filenames, so slide image references and published asset URLs remain local.
+The sources for all six diagrams live in
+[docs/diagrams/](../diagrams/). The landing page screenshot lives in
+[docs/screenshots/](../screenshots/). The Streamlit and Avalonia screenshots
+live in their respective subdirectories; the build publishes them as
+`ui-desktop.png` and `avalonia-ui-desktop.png` to avoid a filename collision.
+The Streamlit question-panel image is not included in the current site output.
+Add it to both the output allowlist and copy step before referencing it in a
+slide. Slide image references and published asset URLs remain local.
 `presentation.css` remains in `apps/presentation`.
+The Streamlit screenshot is an earlier fixture with illustrative index and
+model states; its Iterative explanation is outdated and it is not an MCP
+client. The Avalonia screenshot is a user-provided capture of the running UI,
+not a model answer or proof of feature parity. The container display uses
+noVNC; mobile and screen-reader access are unverified.
+The Compose presentation uses separate frontend/ingress and backend/
+infrastructure slides; the combined Compose diagram remains available as a
+local asset. Each slide links to a text description of its topology.
 
 The build's output allowlist prevents an old or unexpected file under `site/`
 from being silently removed or deployed. Add a new generated asset to both

@@ -5,8 +5,9 @@ applyTo: "apps/dotnet-avalonia/**,tests/apps/dotnet-avalonia/**"
 # .NET and Avalonia rules
 
 The [.NET Avalonia frontend](../../docs/plans/frontends/dotnet-avalonia-desktop-spec.md)
-is proposed; do not assume its solution, dependencies or deployment exist.
-Use the [Streamlit behavior baseline](../../docs/plans/frontends/streamlit-behavior-baseline.md)
+is partially implemented and deployed locally with Podman; consult its
+specification for remaining validation limits. Use the
+[Streamlit behavior baseline](../../docs/plans/frontends/streamlit-behavior-baseline.md)
 and current API contract for parity.
 
 - Use MVVM and Avalonia bindings to separate views, presentation state and API

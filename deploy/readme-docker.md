@@ -4,6 +4,10 @@ This application runs Linux containers. Choose a Docker or Podman engine with
 Compose; you do not need both. CPU inference does not require a GPU. The
 Linux and macOS instructions below have not been verified on those platforms.
 
+For the deployment topology, see the [combined diagram](../docs/diagrams/docker-compose.svg)
+and the [frontend](../docs/diagrams/compose-frontend-ingress.svg) and
+[backend](../docs/diagrams/compose-backend-infrastructure.svg) layers.
+
 Run commands from the repository root. Bash examples require Git Bash on
 Windows, or Bash on Linux or macOS, with the appropriate CLI available.
 Reopen your terminal and VS Code after installation so they receive the new
@@ -72,16 +76,21 @@ internet access. Allow substantial disk space and RAM for models.
 
    Run the command for your engine and add `--git` for a previously synced
    managed clone. The helper checks `OLLAMA_MODEL` and optional `OLLAMA_MODELS`,
-   pulls missing models with progress, and starts the app. Open
+   pulls missing models with progress, and starts both frontends. Add
+   `--streamlit-only` to omit the desktop overlay on a lighter installation.
+   The gateway starts before the desktop; a desktop startup failure is
+   reported and leaves the gateway running. Open
    `http://localhost:8501` or the port configured by `APP_PORT`. Both Docker
    and Podman route UI traffic through the same read-only, non-root gateway,
    published as `127.0.0.1:${APP_PORT:-8501}:8080`. It joins `ui` and
-   `ui-ingress` and forwards HTTP/WebSockets to `app:8501`; Streamlit remains
-   only on internal `ui`, with no host port or direct ingress/egress. The
+   `ui-ingress`: `/` is the frontend chooser and `/streamlit/` forwards
+   HTTP/WebSockets to `streamlit:8501`. Streamlit remains only on internal
+   `ui`, with no host port or direct ingress/egress. The
    Podman override contains volume and initializer settings. The gateway
    returns HTTP 403 for custom hostnames: use `localhost` or `127.0.0.1`
-   (optionally with a port). Streamlit remains responsible for Origin
-   protection. Ollama's port is not published to the host by default. To
+   with the configured port. WebSocket upgrades require a matching local
+   Origin. Streamlit also provides its own Origin protection. Ollama's port is
+   not published to the host by default. To
    expose Ollama to a local client,
    add `--host-ollama` to the same command; this opts into
    `127.0.0.1:11434` only. Check that the port is free first. The helper
@@ -124,14 +133,20 @@ system RAM. Run PowerShell commands from the repository root.
    `REPOSITORY_PATH` for a local Git root or parent of immediate Git repositories,
    or choose `REPOSITORY_URL` for one public GitHub clone or `REPOSITORY_URLS`
    for a comma-separated list (not both URL settings).
-4. In Git Bash, run the following once for Podman GPU access, then start the app:
+4. For Podman **CPU** inference, skip GPU setup and start the app in Git Bash:
+
+   ```bash
+   bash deploy/docker-dev-start.sh --podman
+   ```
+
+   For Podman **GPU** inference, run the setup once, then start the app:
 
    ```bash
    bash deploy/docker-dev-start.sh --podman --setup-gpu
    bash deploy/docker-dev-start.sh --podman --gpu
    ```
 
-   Omit `--gpu` for CPU inference. For Docker Desktop, use
+   For Docker Desktop, use `bash deploy/docker-dev-start.sh` for CPU or
    `bash deploy/docker-dev-start.sh --gpu` when GPU support is configured.
    For a managed Git clone, explicitly sync it first as described in the
    [deployment guide](../docs/deployment.md), then add `--git` to the startup
@@ -140,7 +155,8 @@ system RAM. Run PowerShell commands from the repository root.
 5. Start with the helper command above. It waits for Ollama and pulls the
    configured answer model and optional additional `OLLAMA_MODELS` only if
    missing, showing progress; downloads may take a while.
-   Open `http://localhost:8501`; a missing index is created when an individual
+   Open `http://localhost:8501/streamlit/` (or use the configured `APP_PORT`);
+   a missing index is created when an individual
    repository is selected. All repositories requires every repository's valid,
    current index and does not build indexes automatically.
 
@@ -261,7 +277,9 @@ or a particular answer speed.
 Create `.env` only if you do not already have one:
 
 ```powershell
-Copy-Item .env.example .env
+if (-not (Test-Path -LiteralPath '.env')) {
+    Copy-Item -LiteralPath '.env.example' -Destination '.env'
+}
 ```
 
 Configure `REPOSITORY_PATH` for a read-only local mount, or either
@@ -277,6 +295,9 @@ bash deploy/docker-dev-start.sh
 
 # Podman, local repository, CPU.
 bash deploy/docker-dev-start.sh --podman
+
+# Lighter installation without the Avalonia desktop.
+bash deploy/docker-dev-start.sh --podman --streamlit-only
 
 # Podman, NVIDIA, managed clone (sync the clone first as documented).
 bash deploy/docker-dev-start.sh --podman --git --gpu
@@ -296,6 +317,23 @@ Compose overrides for later commands.
 The UI gateway binds only to `127.0.0.1`; Ollama has no published host
 port. Docker Engine 28.0.0 or newer remains required for Docker loopback
 publication.
+
+### Avalonia desktop
+
+The helper includes the Avalonia overlay by default. It adds `/avalonia/` to the same gateway and uses noVNC
+over a private desktop backplane. It does not publish a separate desktop port.
+With `--streamlit-only` or direct Compose without the overlay, the route is
+expected to redirect to a noVNC page request that returns HTTP 503. Both frontends
+share a browser origin, not isolation; the desktop is one unauthenticated shared session.
+Loopback is not user authentication. Future frontend routes are not implemented.
+
+A local Podman deployment passed a limited gateway and frontend smoke check,
+not full end-to-end or real-model answer testing. An older deployment must be
+rebuilt and recreated to use the gateway; this can interrupt active sessions.
+Switching to `--streamlit-only` does not stop or remove an existing desktop
+container; stop that specific container separately if it is no longer needed.
+See the [Docker and Podman overlay commands](../docs/deployment.md#optional-avalonia-desktop)
+and choose the same engine, project and other overrides as your deployment.
 
 ### Existing installations and troubleshooting
 

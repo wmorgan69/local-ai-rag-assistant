@@ -62,11 +62,16 @@ Answer markdown is rendered with a CommonMark parser configured to disable raw
 HTML, links, images, autolinking and reference links before passing the result
 to Streamlit's HTML renderer. Retrieved source text and exact quotations are
 shown as code, not interpreted as markup. Complete fenced Mermaid diagrams
-found in retrieved source excerpts may be previewed with the locally bundled
-renderer from [`mermaid.py`](../../../apps/streamlit/src/rag_ui/mermaid.py).
-This preview is for source diagrams only; model-generated diagrams are not
-rendered. The original source excerpt remains available, and the renderer is
-constrained by its local security policy.
+found in retrieved source excerpts may be sent to the authenticated API for
+a PNG preview, with at most three previews per answer. Results are reused
+within the session while the same diagrams remain displayed; failed previews
+can be retried explicitly. Sources containing diagrams are marked in their
+collapsed headers, including when the preview limit has been reached; each
+preview appears inside its source.
+This preview is for source diagrams only; model-generated
+diagrams are not rendered. The original source remains available on failure.
+Default Compose includes the isolated renderer; see the
+[deployment guide](../../deployment.md#mermaid-renderer) for its limitations.
 
 The display distinguishes the model's explanation from source excerpts and
 shows attribution, citation warnings and method-specific details. Citation

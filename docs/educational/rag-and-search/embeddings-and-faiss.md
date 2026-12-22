@@ -92,81 +92,63 @@ describes persistence and freshness limitations.
 
 ## Review questions
 
-Select a chevron to reveal the answer.
+<details><summary>What do chunks 2 and 3 share in the character example?</summary>
 
-<div>
-<strong>1. What do chunks 2 and 3 share in the character example?</strong>
-<details><summary aria-label="Show answer to question 1: What do chunks 2 and 3 share in the character example?" title="Show answer to question 1: What do chunks 2 and 3 share in the character example?">&#8203;</summary>
-
-They share `IJ`.
+> They share `IJ`. That repeated overlap preserves some context at the boundary
+> between the two chunks.
 
 </details>
-</div>
 
-<div>
-<strong>2. Are this project&#x27;s default chunk sizes measured in characters or tokens?</strong>
-<details><summary aria-label="Show answer to question 2: Are this project&#x27;s default chunk sizes measured in characters or tokens?" title="Show answer to question 2: Are this project&#x27;s default chunk sizes measured in characters or tokens?">&#8203;</summary>
+<details><summary>Are this project&#x27;s default chunk sizes measured in characters or tokens?</summary>
 
-Characters: the documented defaults are 1,000 characters with 200 overlap.
-
-</details>
-</div>
-
-<div>
-<strong>3. What is the dot product of <code>(1.0, 0.0)</code> and <code>(0.6, 0.8)</code>?</strong>
-<details><summary aria-label="Show answer to question 3: What is the dot product of (1.0, 0.0) and (0.6, 0.8)?" title="Show answer to question 3: What is the dot product of (1.0, 0.0) and (0.6, 0.8)?">&#8203;</summary>
-
-`0.6`, below chunk A's `0.8` in the toy example.
+> Characters: the documented defaults are 1,000 characters with 200 overlap.
+> Character counts are not token counts; a model's tokenization may divide the
+> same text differently.
 
 </details>
-</div>
 
-<div>
-<strong>4. When does a dot product equal cosine similarity?</strong>
-<details><summary aria-label="Show answer to question 4: When does a dot product equal cosine similarity?" title="Show answer to question 4: When does a dot product equal cosine similarity?">&#8203;</summary>
+<details><summary>What is the dot product of <code>(1.0, 0.0)</code> and <code>(0.6, 0.8)</code>?</summary>
 
-When both vectors have unit length.
+> `0.6`, below chunk A's `0.8` in the toy example.
 
 </details>
-</div>
 
-<div>
-<strong>5. Does a high similarity score prove an excerpt is correct?</strong>
-<details><summary aria-label="Show answer to question 5: Does a high similarity score prove an excerpt is correct?" title="Show answer to question 5: Does a high similarity score prove an excerpt is correct?">&#8203;</summary>
+<details><summary>When does a dot product equal cosine similarity?</summary>
 
-No. Similarity is a ranking signal, not a probability or proof of truth.
+> When both vectors have unit length. Normalization makes the dot product equal
+> their cosine similarity in this case.
 
 </details>
-</div>
 
-<div>
-<strong>6. What role does FAISS play here?</strong>
-<details><summary aria-label="Show answer to question 6: What role does FAISS play here?" title="Show answer to question 6: What role does FAISS play here?">&#8203;</summary>
+<details><summary>Does a high similarity score prove an excerpt is correct?</summary>
 
-It stores and searches vectors; associated metadata connects results to source.
+> No. Similarity is a ranking signal, not a probability or proof of truth.
+> Inspect the source and surrounding context before relying on the excerpt.
 
 </details>
-</div>
 
-<div>
-<strong>7. Why can&#x27;t different embedding models automatically share an index?</strong>
-<details><summary aria-label="Show answer to question 7: Why can&#x27;t different embedding models automatically share an index?" title="Show answer to question 7: Why can&#x27;t different embedding models automatically share an index?">&#8203;</summary>
+<details><summary>What role does FAISS play here?</summary>
 
-Their vector spaces may not be comparable, even if dimensions match; the
-project checks compatibility.
+> It stores and searches vectors; associated metadata connects results to source.
+> FAISS helps locate similar vectors, but it does not determine whether an
+> answer accurately represents the retrieved text.
 
 </details>
-</div>
 
-<div>
-<strong>8. Why read around a cited excerpt?</strong>
-<details><summary aria-label="Show answer to question 8: Why read around a cited excerpt?" title="Show answer to question 8: Why read around a cited excerpt?">&#8203;</summary>
+<details><summary>Why can&#x27;t different embedding models automatically share an index?</summary>
 
-A chunk may omit context or fail to support a generated claim. Check index
-freshness separately; the documented freshness checks have limitations.
+> Their vector spaces may not be comparable, even if dimensions match; the
+> project checks compatibility. A compatible index must represent queries and
+> chunks in the same embedding space.
 
 </details>
-</div>
+
+<details><summary>Why read around a cited excerpt?</summary>
+
+> A chunk may omit context or fail to support a generated claim. Check index
+> freshness separately; the documented freshness checks have limitations.
+
+</details>
 
 <br>
 

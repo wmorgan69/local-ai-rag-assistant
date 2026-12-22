@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Text descriptions of the declared Compose frontend and backend topologies.">
+  <title>Compose topology descriptions</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #0b1220;
+      color: #f8fafc;
+    }
+
+    body {
+      box-sizing: border-box;
+      margin: 0 auto;
+      max-width: 760px;
+      padding: clamp(1rem, 4vw, 2.5rem);
+    }
+
+    p, li { color: #cbd5e1; line-height: 1.65; }
+    a { color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Declared Compose topology</h1>
+    <p>These descriptions accompany the presentation diagrams. Full Compose runtime validation remains incomplete.</p>
+    <h2 id="frontend">Frontend and ingress</h2>
+    <p>A browser connects to the loopback UI gateway at <code>127.0.0.1:APP_PORT</code>, normally port 8501. The gateway serves the landing page, routes <code>/streamlit/</code> to Streamlit and routes <code>/avalonia/</code> to the optional Avalonia desktop. Both frontends call the authenticated API on the internal UI network with separate credentials.</p>
+    <p>The optional desktop overlay adds an internal desktop-backplane but no new host port. Gateway DNS can discover an optional frontend after startup; unavailable upstreams return 503. Host and WebSocket Origin checks apply, but the gateway is not user authentication. Future UIs are proposed and absent.</p>
+    <p>The optional Avalonia display flows from the app through Xvfb display 99, x11vnc on <code>127.0.0.1:5900</code>, websockify and noVNC on port 6080, and the gateway to the browser. Keyboard and pointer input travel in the opposite direction. Browsers share one desktop session, not separate sessions. The virtual display is fixed at 1280×800; browser scaling, keyboard and reconnect behavior have limited verification. Optional Ollama loopback publishing is not UI ingress.</p>
+    <p><a href="compose-frontend-ingress.svg">Open the frontend diagram</a> · <a href="index.html">Return to the presentation</a></p>
+    <h2 id="backend">Backend and infrastructure</h2>
+    <p>Streamlit and optional Avalonia call the API with separate tokens. The API connects to Ollama on the backend network; Ollama has no host port by default. The API reads the repository read-only and writes the index and embedding-model volumes. Ollama has a separate persistent model volume. The optional MCP service uses stdio, has no network connection, and reads the repository, index and embedding cache read-only.</p>
+    <p>For Mermaid previews, <code>mermaid-volume-init</code> prepares the <code>mermaid-socket</code> volume. The network-isolated <code>mermaidx-renderer</code> serves a Unix socket there; the API mounts the volume read-only and connects to that socket. Preview requests can fail without blocking the rest of the API.</p>
+    <p>Network-isolated initializers check data access and prepare separate API verifier and frontend token credential volumes. The optional Avalonia initializer also prepares a desktop token and a combined API verifier. The API and frontends mount their respective credentials read-only; the gateway has no credential or data mounts.</p>
+    <p>With the optional managed Git override, an explicitly run repository-sync service fetches from public GitHub using the repository-fetch network and writes a managed repository volume. The API and MCP read that volume; startup does not automatically sync it.</p>
+    <p>Optional overrides configure Docker or Podman GPU access, Podman volume settings, or Ollama publication on <code>127.0.0.1:11434</code>. GPU use requires a configured NVIDIA runtime or CDI device, and inference is not verified by the diagram. Named volumes persist across ordinary restarts; indexes can contain repository source text.</p>
+    <p><a href="compose-backend-infrastructure.svg">Open the backend diagram</a> · <a href="index.html">Return to the presentation</a></p>
+  </main>
+</body>
+</html>

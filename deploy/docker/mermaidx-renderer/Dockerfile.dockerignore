@@ -1,0 +1,11 @@
+**
+!apps
+!apps/mermaidx-renderer
+!apps/mermaidx-renderer/worker.py
+!apps/mermaidx-renderer/server.py
+!deploy
+!deploy/docker
+!deploy/docker/mermaidx-renderer
+!deploy/docker/mermaidx-renderer/requirements.txt
+!deploy/docker/mermaidx-renderer/WEBENCODINGS-LICENSE.txt
+!deploy/docker/mermaidx-renderer/QUICKJS-NOTICES.txt

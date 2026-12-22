@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from rag_repo.api.auth import verify_token
 
-import deploy.docker.provision_api_credentials as provisioner
-from deploy.docker.provision_api_credentials import main
+import deploy.docker.api.provision_api_credentials as provisioner
+from deploy.docker.api.provision_api_credentials import main
 
 
 def test_add_and_revoke_independent_client(monkeypatch, tmp_path: Path, capsys):

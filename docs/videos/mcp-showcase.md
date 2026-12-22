@@ -2,7 +2,8 @@
 
 Both paths use the two real MCP tools against the **same
 repository and index as the running Repository Assistant** at
-`http://localhost:8501/`. Ask **"What UI frameworks are used?"**, expand
+`http://localhost:8501/streamlit/` (or use the configured `APP_PORT`). The
+root `/` is the shared frontend chooser. Ask **"What UI frameworks are used?"**, expand
 `list_repositories` and `search_repositories`, and show returned source
 excerpts, paths and line ranges. The dedicated browser demonstrates retrieval
 without generating an answer. Real VS Code footage can additionally show
@@ -22,7 +23,7 @@ approved video to the root of `docs/videos` only after checking it in full;
 do not publish automatically. Scripts, configuration and source excerpts are
 not substitutes for actual VS Code footage.
 
-The website is Streamlit, not an MCP endpoint. MCP uses stdio and reads the
+The Streamlit frontend is not an MCP endpoint. MCP uses stdio and reads the
 running app's volumes directly, mounted read-only in a temporary MCP container.
 No synthetic repository, snapshot, cloning or re-indexing is needed. The
 website and Ollama remain running and are not modified.
@@ -41,7 +42,7 @@ website and Ollama remain running and are not modified.
   Code so retagging cannot change the approved code. If missing, build it explicitly:
 
   ```powershell
-  podman build -f deploy\docker\Dockerfile.mcp -t repo-mcp:local .
+  podman build -f deploy\docker\mcp\Dockerfile -t repo-mcp:local .
   ```
 
 - The app's embedding model is already cached. Downloads are disabled, the MCP
@@ -126,7 +127,7 @@ From the project root, substitute the running container name if different.
 Pass the **exact** public URL configured in its `REPOSITORY_URL` as approval:
 
 ```powershell
-python docs\videos\mcp\run-mcp-showcase.py --container repo-rag-app-1 --repository-url https://github.com/wmorgan69/light-controller-simulator.git
+python docs\videos\mcp\run-mcp-showcase.py --container repo-rag-streamlit-1 --repository-url https://github.com/wmorgan69/light-controller-simulator.git
 ```
 
 The script inspects only the existing app container, validates its layout and
@@ -141,7 +142,7 @@ To create a ready-to-open workspace in a normal, private folder such as
 Documents, use `--vscode-workspace` with a new filename:
 
 ```powershell
-python docs\videos\mcp\run-mcp-showcase.py --container repo-rag-app-1 --repository-url https://github.com/wmorgan69/light-controller-simulator.git --vscode-workspace "$HOME\Documents\MCP-Live-Search.code-workspace"
+python docs\videos\mcp\run-mcp-showcase.py --container repo-rag-streamlit-1 --repository-url https://github.com/wmorgan69/light-controller-simulator.git --vscode-workspace "$HOME\Documents\MCP-Live-Search.code-workspace"
 ```
 
 After successful rehearsal, the script creates that launcher and a sibling

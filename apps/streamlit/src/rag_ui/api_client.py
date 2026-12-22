@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+import struct
 import uuid
+import zlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +15,8 @@ import httpx
 from rag_repo.api.auth import load_restricted_token_file, strict_json_loads
 
 MAX_API_RESPONSE_BYTES = 1024 * 1024
+MAX_MERMAID_PNG_RESPONSE_BYTES = 4 * 1024 * 1024
+MAX_MERMAID_PNG_DIMENSION = 2048
 
 
 class APIClientError(RuntimeError):
@@ -117,20 +122,13 @@ class RAGAPIClient:
                 headers=headers,
                 **kwargs,
             ) as response:
-                declared = response.headers.get("content-length")
-                if declared:
-                    try:
-                        if int(declared) > MAX_API_RESPONSE_BYTES:
-                            raise APIClientError("The RAG API response exceeds 1 MiB.")
-                    except ValueError:
-                        pass
-                chunks = bytearray()
-                for chunk in response.iter_bytes():
-                    if len(chunks) + len(chunk) > MAX_API_RESPONSE_BYTES:
-                        raise APIClientError("The RAG API response exceeds 1 MiB.")
-                    chunks.extend(chunk)
+                content = self._read_limited_response(
+                    response,
+                    max_bytes=MAX_API_RESPONSE_BYTES,
+                    limit_message="The RAG API response exceeds 1 MiB.",
+                )
                 try:
-                    body = strict_json_loads(chunks.decode("utf-8"))
+                    body = strict_json_loads(content.decode("utf-8"))
                 except (
                     json.JSONDecodeError,
                     UnicodeDecodeError,
@@ -146,25 +144,166 @@ class RAGAPIClient:
         except httpx.HTTPError as exc:
             raise APIClientError(f"Could not reach the RAG API: {exc}") from exc
 
-    def _request(
+    @staticmethod
+    def _read_limited_response(
+        response: httpx.Response,
+        *,
+        max_bytes: int,
+        limit_message: str,
+    ) -> bytes:
+        declared = response.headers.get("content-length")
+        if declared is not None:
+            try:
+                declared_size = int(declared)
+            except ValueError as exc:
+                raise APIClientError("The RAG API returned an invalid content length.") from exc
+            if declared_size < 0:
+                raise APIClientError("The RAG API returned an invalid content length.")
+            if declared_size > max_bytes:
+                raise APIClientError(limit_message)
+        content = bytearray()
+        for chunk in response.iter_bytes():
+            if len(content) + len(chunk) > max_bytes:
+                raise APIClientError(limit_message)
+            content.extend(chunk)
+        return bytes(content)
+
+    def _stream_png_request(
         self,
         method: str,
         path: str,
         *,
-        session: bool = True,
-        headers: dict[str, str] | None = None,
+        headers: dict[str, str],
         **kwargs: Any,
-    ) -> tuple[httpx.Response, dict]:
+    ) -> tuple[httpx.Response, bytes | dict]:
+        try:
+            with self._http.stream(
+                method,
+                f"{self.base_url}{path}",
+                headers=headers,
+                **kwargs,
+            ) as response:
+                if response.status_code == 200:
+                    media_type = response.headers.get("content-type", "").split(";", 1)[0]
+                    if media_type.strip().casefold() != "image/png":
+                        raise APIClientError("The RAG API did not return a PNG image.")
+                    content = self._read_limited_response(
+                        response,
+                        max_bytes=MAX_MERMAID_PNG_RESPONSE_BYTES,
+                        limit_message="The Mermaid PNG response exceeds 4 MiB.",
+                    )
+                    return response, content
+
+                content = self._read_limited_response(
+                    response,
+                    max_bytes=MAX_API_RESPONSE_BYTES,
+                    limit_message="The RAG API error response exceeds 1 MiB.",
+                )
+                try:
+                    body = strict_json_loads(content.decode("utf-8"))
+                except (
+                    json.JSONDecodeError,
+                    UnicodeDecodeError,
+                    ValueError,
+                    RecursionError,
+                ) as exc:
+                    raise APIClientError("The RAG API returned invalid JSON.") from exc
+                if not isinstance(body, dict):
+                    raise APIClientError("The RAG API returned an invalid response.")
+                return response, body
+        except APIClientError:
+            raise
+        except httpx.HTTPError as exc:
+            raise APIClientError(f"Could not reach the RAG API: {exc}") from exc
+
+    @staticmethod
+    def _validate_png(content: bytes) -> None:
+        signature = b"\x89PNG\r\n\x1a\n"
+        if not content.startswith(signature):
+            raise APIClientError("The RAG API returned an invalid PNG image.")
+
+        offset = len(signature)
+        saw_header = False
+        saw_image_data = False
+        image_data_ended = False
+        saw_end = False
+        while offset < len(content):
+            if len(content) - offset < 12:
+                raise APIClientError("The RAG API returned a malformed PNG image.")
+            length = struct.unpack_from(">I", content, offset)[0]
+            chunk_type = content[offset + 4 : offset + 8]
+            chunk_end = offset + 12 + length
+            if chunk_end > len(content):
+                raise APIClientError("The RAG API returned a malformed PNG image.")
+            chunk_data = content[offset + 8 : offset + 8 + length]
+            expected_crc = struct.unpack_from(">I", content, offset + 8 + length)[0]
+            if zlib.crc32(chunk_type + chunk_data) & 0xFFFFFFFF != expected_crc:
+                raise APIClientError("The RAG API returned a malformed PNG image.")
+
+            if not saw_header:
+                if chunk_type != b"IHDR" or length != 13:
+                    raise APIClientError("The RAG API returned a malformed PNG image.")
+                width, height, bit_depth, color_type, compression, filtering, interlace = (
+                    struct.unpack(">IIBBBBB", chunk_data)
+                )
+                valid_depths = {
+                    0: {1, 2, 4, 8, 16},
+                    2: {8, 16},
+                    3: {1, 2, 4, 8},
+                    4: {8, 16},
+                    6: {8, 16},
+                }
+                if (
+                    not 0 < width <= MAX_MERMAID_PNG_DIMENSION
+                    or not 0 < height <= MAX_MERMAID_PNG_DIMENSION
+                    or bit_depth not in valid_depths.get(color_type, set())
+                    or compression != 0
+                    or filtering != 0
+                    or interlace not in {0, 1}
+                ):
+                    raise APIClientError("The Mermaid PNG has invalid dimensions or format.")
+                saw_header = True
+            elif chunk_type == b"IHDR":
+                raise APIClientError("The RAG API returned a malformed PNG image.")
+
+            if chunk_type == b"IDAT":
+                if image_data_ended:
+                    raise APIClientError("The RAG API returned a malformed PNG image.")
+                saw_image_data = True
+            elif saw_image_data and chunk_type != b"IEND":
+                image_data_ended = True
+
+            if chunk_type == b"IEND":
+                if length != 0 or not saw_image_data or chunk_end != len(content):
+                    raise APIClientError("The RAG API returned a malformed PNG image.")
+                saw_end = True
+                break
+
+            offset = chunk_end
+
+        if not saw_header or not saw_image_data or not saw_end:
+            raise APIClientError("The RAG API returned a malformed PNG image.")
+
+    def _authenticated_stream_request(
+        self,
+        method: str,
+        path: str,
+        *,
+        session: bool,
+        headers: dict[str, str] | None,
+        stream_request: Callable[..., tuple[httpx.Response, Any]],
+        **kwargs: Any,
+    ) -> tuple[httpx.Response, Any]:
         request_headers = headers or (
             self._session_headers() if session else self._client_headers()
         )
-        response, body = self._stream_request(
+        response, body = stream_request(
             method,
             path,
             headers=request_headers,
             **kwargs,
         )
-        error = body.get("error")
+        error = body.get("error") if isinstance(body, dict) else None
         if (
             response.status_code == 403
             and isinstance(error, dict)
@@ -173,14 +312,13 @@ class RAGAPIClient:
             self.clear_session()
             self.create_session()
             request_headers = headers or self._session_headers()
-            # A caller-supplied Idempotency-Key remains unchanged on the retry.
             if headers is not None:
                 request_headers = {
                     **headers,
                     "X-Session-ID": self.session_id or "",
                     "X-Session-Credential": self.session_credential or "",
                 }
-            response, body = self._stream_request(
+            response, body = stream_request(
                 method,
                 path,
                 headers=request_headers,
@@ -205,12 +343,31 @@ class RAGAPIClient:
                         "X-Session-ID": self.session_id or "",
                         "X-Session-Credential": self.session_credential or "",
                     }
-                response, body = self._stream_request(
+                response, body = stream_request(
                     method,
                     path,
                     headers=request_headers,
                     **kwargs,
                 )
+        return response, body
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        session: bool = True,
+        headers: dict[str, str] | None = None,
+        **kwargs: Any,
+    ) -> tuple[httpx.Response, dict]:
+        response, body = self._authenticated_stream_request(
+            method,
+            path,
+            session=session,
+            headers=headers,
+            stream_request=self._stream_request,
+            **kwargs,
+        )
         return response, body
 
     def repositories(self) -> dict:
@@ -350,6 +507,28 @@ class RAGAPIClient:
         )
         if response.status_code not in (200,):
             self._raise(body)
+        return body
+
+    def render_mermaid(self, source: str) -> bytes:
+        if not isinstance(source, str) or not source.strip():
+            raise APIClientError("Mermaid source must be non-empty text.")
+        response, body = self._authenticated_stream_request(
+            "POST",
+            "/v1/mermaid-renders",
+            session=True,
+            headers={
+                **self._session_headers(),
+                "Accept": "image/png, application/json",
+            },
+            stream_request=self._stream_png_request,
+            json={"source": source},
+            timeout=max(self.timeout, 15.0),
+        )
+        if response.status_code != 200:
+            self._raise(body)
+        if not isinstance(body, bytes):
+            raise APIClientError("The RAG API returned an invalid PNG response.")
+        self._validate_png(body)
         return body
 
     @staticmethod

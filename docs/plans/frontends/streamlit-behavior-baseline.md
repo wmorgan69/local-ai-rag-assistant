@@ -23,7 +23,7 @@ differences rather than silently claiming parity.
 | Question | Accept a nonblank question up to 2,000 characters, subject to scope, index and model readiness. Show the current phase and elapsed time while answering, and provide cooperative **Stop**. Cancellation may take time and Ollama does not confirm when inference stops. |
 | Answer | Show the captured question, model, method and repository scope with the answer, timings and warnings, including an uncited-answer warning. Preserve a previous answer when a subsequent attempt fails, label the failure and allow the answer to be cleared. Mark answers from earlier scopes or index generations. |
 | Sources | Show retrieved source IDs, repository labels, relative paths and line ranges, with expandable excerpts. Iterative details distinguish search targets from answer requirements and show evidence selections and checked quotations. A citation or matching quotation does not prove factual support. |
-| Mermaid | Preview complete Mermaid fences from retrieved source excerpts locally while retaining the original source. Split fences and model-generated diagrams are not previewed. |
+| Mermaid | Request up to three PNG previews per answer for complete Mermaid fences in retrieved source excerpts through the shared API, retaining the original source. Default Compose includes the renderer. Split fences and model-generated diagrams are not previewed. |
 | Errors and progress | Surface setup, API, unavailable repository/model, stale index, busy, cancellation and expired-operation states instead of silently substituting another scope or model. During a first build, show progress or a waiting/error state in place of the question form. |
 
 Queued and active index controls remain available across repository selection
@@ -38,8 +38,8 @@ Streamlit uses the authenticated local API for repository, model, index and
 answer operations; it does not perform RAG work itself or let the browser
 connect directly to the API. Repository content and model output are untrusted.
 Answer rendering disables active HTML and links; source excerpts are displayed
-as text, and Mermaid previews use a local renderer with a restrictive security
-policy. See the [technical guide](../../technical/frontends/streamlit.md) for details.
+as text. Mermaid previews require a restricted renderer behind the
+API. See the [technical guide](../../technical/frontends/streamlit.md) for details.
 
 The [Streamlit tests](../../../tests/apps/streamlit/) and
 [API contract tests](../../../tests/python/api/test_api_contract.py) provide

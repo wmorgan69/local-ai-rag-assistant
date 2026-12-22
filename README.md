@@ -1,6 +1,6 @@
 # Git Repository local AI and RAG Assistant with MCP
 
-> Local development tool, not a public service. The browser UI must remain loopback-only and is not public authentication. The private RAG API uses separate bearer and session credentials. Answers and citations require human verification.
+> Local development showcase, not a production or public service. The browser UI must remain loopback-only and is not public authentication. The private RAG API uses separate bearer and session credentials. Answers and citations require human verification.
 
 ## Purpose
 
@@ -28,9 +28,12 @@ repository children. Then run the startup helper with Git Bash:
 bash deploy/docker-dev-start.sh
 ```
 
-Open `http://localhost:8501`, or use `http://localhost:<APP_PORT>` when
-`APP_PORT` is configured. Use `--podman` for Podman and `--host-ollama` to opt
-into loopback-only host Ollama access. See
+Open the frontend chooser at `http://localhost:8501/`, or use the configured
+`APP_PORT`. Streamlit is at `http://localhost:8501/streamlit/`; the
+Avalonia desktop is at `/avalonia/`. Both start by default; use
+`--streamlit-only` for a lighter installation. Replace `8501` in direct URLs when
+`APP_PORT` is configured. Use `--podman` for Podman and `--host-ollama` to
+opt into loopback-only host Ollama access. See
 [container installation](deploy/readme-docker.md) for engine setup and
 [deployment modes](docs/deployment.md) for direct Compose commands and managed
 Git configuration.
@@ -41,16 +44,38 @@ Streamlit calls the private `api` service server-to-server; the browser does
 not call the API directly. Restarting the API invalidates in-memory sessions
 and jobs; MCP remains a separate read-only stdio adapter.
 
-The UI/API split is implemented, but full Docker and browser end-to-end
-validation is incomplete, including Windows Docker/Podman deployment.
+A local Podman deployment has passed a limited gateway and frontend smoke
+check; full end-to-end and real-model answer testing remain outstanding. Older
+deployments need rebuilding and recreation to use the shared gateway; see the
+[evidence and overlay caveats](docs/deployment.md#optional-avalonia-desktop).
 See [API credential provisioning](docs/deployment.md#api-credential-provisioning)
 for the current requirements and limitations.
+
+## Frontends
+
+- **Streamlit:** the implemented and current browser frontend. It uses the
+  authenticated private API and the [Streamlit behavior baseline](docs/plans/frontends/streamlit-behavior-baseline.md).
+- **Avalonia desktop:** partial implementation work currently exists under
+  `apps/dotnet-avalonia/`, with a native MVVM shell and deterministic API-client
+  tests. It is **not yet fully implemented or comprehensively validated**; one
+  local Podman noVNC connection displayed the application.
+  Follow the [Avalonia desktop specification](docs/plans/frontends/dotnet-avalonia-desktop-spec.md)
+  and [Avalonia UX specification](docs/ux/frontends/dotnet-avalonia/README.md)
+  for intended parity, security and verification requirements.
+
+Both routes share one browser origin, not a security boundary. The
+desktop is one unauthenticated shared session: local browser connections can
+see and control it. Loopback is not user authentication. Without the desktop
+overlay, the Avalonia route is expected to redirect to a noVNC page request
+that returns HTTP 503. Future
+frontend routes are not implemented.
 
 ## Educational content
 
 Explore [learning paths](docs/educational/README.md) covering Python and
-Streamlit, RAG and search, MCP, and local AI deployment. The guides include
-examples, diagrams and review questions using this project.
+Streamlit, C# and the partial Avalonia frontend, RAG and search, MCP, and local
+AI deployment. The guides include examples, diagrams and review questions
+using this project.
 
 ## Repository RAG
 
@@ -164,14 +189,14 @@ The presentation and search modes demo contain no index or model data.
 | Technology | How it is used |
 |---|---|
 | **Python 3.11** | Shared API and core package for repository scanning, indexing and retrieval |
-| **FastAPI** | Provides the private authenticated RAG API used by Streamlit |
+| **FastAPI** | Provides the private authenticated RAG API used by frontend clients |
 | **Streamlit** | Local browser UI and server-to-server API client |
 | **LangChain integrations** | Connects Hugging Face embeddings and Ollama models to the RAG pipeline |
 | **Sentence Transformers** | Generates local text embeddings with `all-MiniLM-L6-v2` |
 | **FAISS** | Stores and searches the persistent vector index |
 | **Ollama** | Runs local answer models; `mimo-v2.6:9b` is the default answer model |
 | **Docker Compose** | Runs the application and Ollama privately on the local machine |
-| **Mermaid** | Renders complete retrieved diagrams locally in the Streamlit UI |
+| **Mermaid** | Shared API preview; source remains visible when rendering is unavailable |
 | **Reveal.js** | Builds the slide presentation published through GitHub Pages |
 | **Git and GitHub Actions** | Enables repository inputs and automated workflow validation |
 | **pytest, coverage and Ruff** | Provide tests, coverage checks and Python linting and formatting |
@@ -186,9 +211,15 @@ packages/python/src/rag_repo/
   api/                       # HTTP API and application services
   core/                      # Shared repository, indexing and retrieval logic
   mcp/                       # Independent read-only stdio adapter
-deploy/docker/               # Compose files, Dockerfiles and UI gateway
+deploy/docker/               # Compose files and service-specific container assets
+  api/                       # API image and credential provisioner
+  avalonia/                  # Avalonia and remote-desktop images/scripts
+  mcp/                       # MCP image
+  repository-sync/           # Managed Git sync image
+  streamlit/                 # Streamlit and browser gateway images/scripts
 tests/
   apps/streamlit/            # UI and API-client tests
+  apps/dotnet-avalonia/      # Avalonia UI/API-client tests
   python/api/                # API tests
   python/core/               # Shared-core tests
   python/mcp/                # MCP tests
@@ -213,9 +244,8 @@ tests/
 
 - **Python 3.11:** Runs the application directly and supports local development
   and tests. The container workflow supplies its own Python runtime.
-- **Node.js and npm:** Node.js 22.12 or newer is needed to build the Mermaid
-  renderer for a direct Streamlit run. Node.js 22 is used in CI for the
-  presentation build and tests; the container image already bundles Mermaid.
+- **Node.js and npm:** Node.js 22 is used in CI for the presentation build
+  and tests.
 - **pytest, coverage and Ruff:** Run Python tests, coverage, lint and format
   checks; install them from `requirements-dev.txt`.
 - **Playwright and Chromium:** Support browser-backed presentation tests; see
@@ -242,8 +272,9 @@ sync, startup and model setup. For Windows engine installation, see the
 
 ## Operation
 
-Open `http://localhost:8501` after starting the stack, or use
-`http://localhost:<APP_PORT>` when `APP_PORT` is configured.
+Open `http://localhost:8501/` after starting the stack and choose Streamlit,
+or go directly to `http://localhost:8501/streamlit/`. Replace `8501` with
+`APP_PORT` when configured.
 
 ### Repositories and indexes
 
@@ -335,7 +366,7 @@ client validation are complete for the tested configurations. See
 | **Ask** is unavailable | Check that the selected repository indexes are current and an answer model is available |
 | Evidence is missing or stale | Select the repository and build or refresh its index |
 | All repositories cannot answer | Build and refresh each repository before selecting All |
-| Indexing or model errors appear | Inspect `docker compose ... logs app api ollama` |
+| Indexing or model errors appear | Inspect `docker compose ... logs streamlit api ollama` |
 
 The UI reports repository-check, retrieval, model-response and total timing.
 Answer cards include repository, path and line citations.
@@ -377,15 +408,10 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 ```
 
-The Compose image bundles the pinned Mermaid renderer. For a direct Streamlit
-run, use Node.js 22.12 or newer and npm to install and build that asset first:
-
-```powershell
-Set-Location apps\streamlit\src\rag_ui\mermaid
-npm.cmd ci
-npm.cmd run build
-Set-Location ..\..\..\..\..
-```
+Mermaid previews use an isolated renderer behind the API. Default
+Compose includes it; retrieved source remains available if a preview fails.
+See the [deployment guide](docs/deployment.md#mermaid-renderer) for isolation
+requirements and validation limits.
 
 ### Validation
 

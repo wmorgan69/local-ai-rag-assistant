@@ -10,9 +10,11 @@ promise that every deployment or model has been verified. See the
 ```mermaid
 flowchart LR
 accTitle: Application architecture and data flow
-accDescr: A browser interacts with Streamlit, which calls the authenticated API. The API uses the shared core and Ollama. A separate MCP client uses a read-only MCP adapter and the shared core. The core accesses the repository and published index; the API builds the index.
+accDescr: A browser interacts with Streamlit or, optionally, with an Avalonia desktop through a remote display. Both frontends call the authenticated API. The API uses the shared core and Ollama. A separate MCP client uses a read-only MCP adapter and the shared core. The core accesses the repository and published index; the API builds the index.
     Browser[Browser] <--> UI[Streamlit UI]
+    Browser -.->|Optional remote display| Desktop[Avalonia desktop]
     UI <-->|Authenticated HTTP| API[FastAPI service]
+    Desktop <-->|Authenticated HTTP| API
     API <--> Core[Shared RAG core]
     API <--> Ollama[Ollama answer model]
     Client[MCP client] <-->|stdio| MCP[Read-only MCP adapter]
@@ -20,6 +22,8 @@ accDescr: A browser interacts with Streamlit, which calls the authenticated API.
     Core -->|Read| Repo[Configured repository]
     Core -->|Read published index| Index[(Index generations)]
     API -->|Build and publish using core| Index
+    classDef default fill:#1e293b,stroke:#60a5fa,stroke-width:2px,color:#f8fafc;
+    linkStyle default stroke:#64748b,stroke-width:2px;
 ```
 
 The diagram is a logical view: the API and MCP are separate processes that
@@ -29,6 +33,7 @@ Model loading and embedding details are simplified.
 | Part | Responsibility |
 |---|---|
 | Streamlit | Presents the interface and sends requests to the API. The browser does not call the API directly. |
+| Avalonia | Partial C# desktop frontend that calls the same API; the optional browser connection controls a shared remote desktop. |
 | API | Authenticates requests and coordinates repository operations, indexing, retrieval and answer jobs. |
 | Shared core | Discovers and reads repositories, creates indexes, retrieves excerpts and retains source locations. |
 | Ollama | Runs the configured language model used by the API for answer generation. |
@@ -36,8 +41,9 @@ Model loading and embedding details are simplified.
 
 This separation lets a presentation interface and an MCP client use shared
 retrieval behavior without giving the MCP adapter permission to build indexes
-or generate answers. Streamlit can focus on presenting results while the API
-owns the repository and model operations.
+or generate answers. The frontends can focus on presenting results while the
+API owns the repository and model operations. Avalonia deployment and parity
+remain incomplete; see the [desktop learning guide](../frontends/avalonia/avalonia-framework.md).
 
 ## Two journeys through the system
 
@@ -119,82 +125,63 @@ Follow these links in order; no model or repository execution is needed:
 
 ## Review questions
 
-<div>
-<strong>1. Does the browser call the API directly?</strong>
-<details><summary aria-label="Show answer to question 1: Does the browser call the API directly?" title="Show answer to question 1: Does the browser call the API directly?">&#8203;</summary>
+<details><summary>Does the browser call the API directly?</summary>
 
-No. Streamlit sends authenticated API requests server-to-server.
-
-</details>
-</div>
-
-<div>
-<strong>2. Does the MCP adapter generate an answer or build an index?</strong>
-<details><summary aria-label="Show answer to question 2: Does the MCP adapter generate an answer or build an index?" title="Show answer to question 2: Does the MCP adapter generate an answer or build an index?">&#8203;</summary>
-
-No. It reads existing indexes and returns excerpts to the client, which
-decides how to use them.
+> No. Streamlit sends authenticated API requests server-to-server. The optional
+> Avalonia desktop also calls the API itself; its browser connection is a remote
+> display rather than a direct API client.
 
 </details>
-</div>
 
-<div>
-<strong>3. Why is a cited answer still worth checking?</strong>
-<details><summary aria-label="Show answer to question 3: Why is a cited answer still worth checking?" title="Show answer to question 3: Why is a cited answer still worth checking?">&#8203;</summary>
+<details><summary>Does the MCP adapter generate an answer or build an index?</summary>
 
-The model may misread evidence or retrieval may miss context. A citation
-identifies source lines but does not prove that they support the answer.
+> No. It reads existing indexes and returns excerpts to the client, which
+> decides how to use them.
 
 </details>
-</div>
 
-<div>
-<strong>4. Why do the API and MCP adapter share a core library?</strong>
-<details><summary aria-label="Show answer to question 4: Why do the API and MCP adapter share a core library?" title="Show answer to question 4: Why do the API and MCP adapter share a core library?">&#8203;</summary>
+<details><summary>Why is a cited answer still worth checking?</summary>
 
-They reuse repository and retrieval behavior while remaining separate
-processes with different responsibilities and permissions.
+> The model may misread evidence or retrieval may miss context. A citation
+> identifies source lines but does not prove that they support the answer.
 
 </details>
-</div>
 
-<div>
-<strong>5. What must be available before a question can use an index?</strong>
-<details><summary aria-label="Show answer to question 5: What must be available before a question can use an index?" title="Show answer to question 5: What must be available before a question can use an index?">&#8203;</summary>
+<details><summary>Why do the API and MCP adapter share a core library?</summary>
 
-The selected repository needs a compatible, current published index. The API
-can build or refresh it using the shared core.
+> They reuse repository and retrieval behavior while remaining separate
+> processes with different responsibilities and permissions. In particular,
+> read-only MCP retrieval does not gain the API's index-building capability.
 
 </details>
-</div>
 
-<div>
-<strong>6. Why should published indexes be protected like repository source?</strong>
-<details><summary aria-label="Show answer to question 6: Why should published indexes be protected like repository source?" title="Show answer to question 6: Why should published indexes be protected like repository source?">&#8203;</summary>
+<details><summary>What must be available before a question can use an index?</summary>
 
-Indexes can contain repository text, even though they are stored separately
-from the repository.
+> The selected repository needs a compatible, current published index. The API
+> can build or refresh it using the shared core.
 
 </details>
-</div>
 
-<div>
-<strong>7. What happens to sessions and indexes when the API restarts?</strong>
-<details><summary aria-label="Show answer to question 7: What happens to sessions and indexes when the API restarts?" title="Show answer to question 7: What happens to sessions and indexes when the API restarts?">&#8203;</summary>
+<details><summary>Why should published indexes be protected like repository source?</summary>
 
-In-memory sessions and jobs do not survive, but published indexes persist
-separately.
+> Indexes can contain repository text, even though they are stored separately
+> from the repository. Restrict access to index storage and backups as you would
+> access to the source they contain.
 
 </details>
-</div>
 
-<div>
-<strong>8. Does read-only MCP retrieval guarantee that excerpts stay local?</strong>
-<details><summary aria-label="Show answer to question 8: Does read-only MCP retrieval guarantee that excerpts stay local?" title="Show answer to question 8: Does read-only MCP retrieval guarantee that excerpts stay local?">&#8203;</summary>
+<details><summary>What happens to sessions and indexes when the API restarts?</summary>
 
-No. The MCP client decides how to use returned excerpts and may send them to
-a cloud model. Check the client, provider and data-handling settings.
+> In-memory sessions and jobs do not survive, but published indexes persist
+> separately. A client therefore needs a new session after restart even when the
+> published index is still available.
 
 </details>
-</div>
+
+<details><summary>Does read-only MCP retrieval guarantee that excerpts stay local?</summary>
+
+> No. The MCP client decides how to use returned excerpts and may send them to
+> a cloud model. Check the client, provider and data-handling settings.
+
+</details>
 

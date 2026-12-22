@@ -1259,7 +1259,12 @@ def test_retrieved_mermaid_source_gets_preview_and_keeps_citation(
     monkeypatch.setattr("rag_repo.core.indexing.create_embeddings", lambda _: fake_embeddings)
     monkeypatch.setattr("rag_repo.core.retrieval.answer_question", lambda *args: "Flow [1]")
     previews = []
-    monkeypatch.setattr("rag_ui.mermaid.render_mermaid_previews", previews.extend)
+
+    def capture_previews(client, diagrams, **_kwargs):
+        previews.append((client, diagrams))
+        st.caption("Diagram preview")
+
+    monkeypatch.setattr("rag_ui.mermaid.render_mermaid_previews", capture_previews)
 
     app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     app.text_area[0].set_value("What is the architecture?")
@@ -1267,9 +1272,80 @@ def test_retrieved_mermaid_source_gets_preview_and_keeps_citation(
 
     assert not app.exception
     assert len(previews) == 1
-    assert previews[0].code == "flowchart LR\n  A --> B"
-    assert "README.md" in previews[0].label
-    assert any(item.value == "Mermaid diagram previews" for item in app.subheader)
+    assert hasattr(previews[0][0], "render_mermaid")
+    assert len(previews[0][1]) == 1
+    assert previews[0][1][0].code == "flowchart LR\n  A --> B"
+    assert "README.md" in previews[0][1][0].label
+    source = next(item for item in app.expander if "README.md" in item.label)
+    assert "Mermaid diagram" in source.label
+    assert any(item.value == "Diagram preview" for item in source.caption)
+    assert not any(item.value == "Mermaid diagram previews" for item in app.subheader)
+    app.session_state["mermaid_preview_cache"] = {"flowchart LR": b"png"}
+    button(app, "Clear answer").click().run()
+    assert "mermaid_preview_cache" not in app.session_state
+
+
+def test_retrieved_mermaid_previews_are_limited_per_answer(
+    repository, tmp_path, monkeypatch, fake_embeddings
+):
+    diagrams = "\n".join(f"```mermaid\ngraph {number}\n```" for number in range(5))
+    (repository / "README.md").write_text(f"Architecture:\n{diagrams}\n", encoding="utf-8")
+    configure_app(monkeypatch, repository, tmp_path)
+    build_index(scan_repository(repository), repository, tmp_path / "index", MODEL, fake_embeddings)
+    monkeypatch.setattr("urllib.request.urlopen", model_ready)
+    monkeypatch.setattr("rag_repo.core.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr("rag_repo.core.retrieval.answer_question", lambda *args: "Flow [1]")
+    previews = []
+    monkeypatch.setattr(
+        "rag_ui.mermaid.render_mermaid_previews",
+        lambda _client, diagrams, **_kwargs: previews.extend(diagrams),
+    )
+
+    app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
+    app.text_area[0].set_value("What is the architecture?")
+    button(app, "Ask").click().run()
+
+    assert not app.exception
+    assert [preview.code for preview in previews] == ["graph 0", "graph 1", "graph 2"]
+    source = next(item for item in app.expander if "README.md" in item.label)
+    assert "preview limit reached" in source.label
+
+
+def test_sources_beyond_preview_limit_still_identify_their_diagrams(
+    repository, tmp_path, monkeypatch, fake_embeddings
+):
+    for number in range(4):
+        (repository / f"diagram{number}.md").write_text(
+            f"```mermaid\ngraph {number}\n```\n", encoding="utf-8"
+        )
+    configure_app(monkeypatch, repository, tmp_path)
+    build_index(scan_repository(repository), repository, tmp_path / "index", MODEL, fake_embeddings)
+    monkeypatch.setattr("urllib.request.urlopen", model_ready)
+    monkeypatch.setattr("rag_repo.core.indexing.create_embeddings", lambda _: fake_embeddings)
+    monkeypatch.setattr(
+        "rag_repo.core.indexing.search",
+        lambda _index, chunks, *_args, **_kwargs: sorted(
+            (chunk for chunk in chunks if chunk.path.startswith("diagram")),
+            key=lambda chunk: chunk.path,
+        ),
+    )
+    monkeypatch.setattr("rag_repo.core.retrieval.answer_question", lambda *args: "Flow [1]")
+    previews = []
+    monkeypatch.setattr(
+        "rag_ui.mermaid.render_mermaid_previews",
+        lambda _client, diagrams, **_kwargs: previews.extend(diagrams),
+    )
+
+    app = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
+    app.text_area[0].set_value("What are the diagrams?")
+    button(app, "Ask").click().run()
+
+    assert not app.exception
+    sources = [item for item in app.expander if "diagram" in item.label]
+    assert len(sources) == 4
+    assert all("Mermaid diagram" in item.label for item in sources)
+    assert "preview limit reached" in sources[3].label
+    assert [preview.code for preview in previews] == ["graph 0", "graph 1", "graph 2"]
 
 
 def test_changed_repository_blocks_answer_until_rebuilt(

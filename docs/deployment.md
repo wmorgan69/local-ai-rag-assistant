@@ -6,6 +6,39 @@ for Ollama; embeddings remain CPU-only. Compose **2.24.4 or newer** is required
 for the Git override's `!override` tag. The browser UI is local-only; the
 separate API is bearer-and-session authenticated and is not published to the host.
 
+## Mermaid renderer
+
+Default Compose includes a browser-free Mermaid renderer shared by
+API clients. It has no repository, model or credential mounts and no network;
+its only shared mount is a dedicated Unix-socket volume. It runs non-root with
+a read-only root filesystem, dropped capabilities, no-new-privileges, a
+Unix-only seccomp profile, and CPU, memory and process limits. The API mounts
+the socket volume read-only and validates the renderer's identity. The API does
+not wait for renderer health at startup.
+The startup helper starts the gateway and API first, then attempts to start the
+renderer and reports a warning if it fails. A failed preview returns an error
+and clients retain the original source. Rebuild both the API and renderer images
+when upgrading to this configuration. Starting only `ui-gateway` with raw
+Compose does not also start the independent renderer service.
+
+The renderer image is Linux amd64 only. Compose reads the checked-in
+`deploy/docker/mermaidx-renderer/seccomp-unix.json` profile; do not disable or
+replace it with an unreviewed profile. A synthetic authenticated HTTP-to-PNG
+check, network-socket denial and restart recovery passed on Windows with Podman
+client 6.2.0/server 6.2.1 and Docker Compose 5.8.1. Docker Engine, rootless
+engines, other architectures, production model/credential flows, visual fidelity
+and complete accessibility remain unverified. A remote Podman CLI requires a
+Linux VM path for a directly supplied seccomp profile; the tested Compose
+provider read the checked-in relative profile from the Windows host.
+
+The initializer preserves existing volume contents and fails on unexpected
+entries or unsafe permissions. A refused, correctly owned stale socket is
+recovered on renderer restart; an active socket is preserved. If recovery
+fails, inspect the specific project and volume before taking any action; do
+not delete arbitrary sockets or volumes or weaken isolation. See the
+[renderer README](../apps/mermaidx-renderer/README.md) for limits, tests and
+the image scan's remaining package findings.
+
 ## API credential provisioning
 
 Compose's network-isolated Linux `volume-init` generates a Streamlit bearer
@@ -13,8 +46,14 @@ token and API verifier in separate persistent named volumes. The API mounts
 only the verifier volume read-only; Streamlit mounts only its token volume
 read-only. Existing pairs are validated and preserved across starts; missing
 halves, mismatches and insecure files or directories fail closed. No host
-`.secrets` directory is mounted. A future frontend needs its own token volume
-and verifier; Compose does not yet provision or rotate additional clients.
+`.secrets` directory is mounted. Default Compose provisions only Streamlit.
+The Avalonia overlay provisions its own token and combined API
+verifier in separate volumes; it has no supported per-client rotation procedure.
+Its browser connection received a limited local Podman smoke check, not
+comprehensive deployment validation; see the
+[desktop specification](plans/frontends/dotnet-avalonia-desktop-spec.md).
+Enabling that overlay changes the API verifier source and requires an API
+restart; jobs and sessions do not survive restart.
 
 Direct/local use instead provisions credentials under `.secrets/` with the
 host provisioner below. Do not commit `.secrets/`, add credentials to `.env`,
@@ -51,13 +90,17 @@ Compose does not use this host-source path.
 
 For both fresh and existing `/data` and `/models`, a separate process drops
 supplementary groups and runs as UID/GID 1000 to inspect directory read/write/
-search access and existing regular-file read/write access. It does not write
-probe files or mutate existing entries. Inaccessible entries, symlinks,
-inspection failures and a 60-second inspection timeout block initialization,
-with an explicit backup/migration-or-fresh-volume instruction. Compose requires
+search access. Index files must be readable and writable, and index symlinks
+are rejected. The model cache may contain readable, read-only files and file
+symlinks resolving to readable regular files inside the cache; directory links
+and links outside the cache are rejected. The check does not write probe files
+or mutate existing entries. Inaccessible or unsafe entries, inspection failures
+and a 60-second inspection timeout block initialization, with an explicit
+backup/migration-or-fresh-volume instruction. Compose requires
 successful initialization before starting the API. Only an empty volume's
 top-level ownership is initialized; existing data is never automatically migrated.
-This is a startup check, not protection against subsequent host permission changes.
+This is a startup check, not protection against subsequent host permission or
+cache-link changes.
 
 Reproduce isolated named-volume checks without real secrets or models:
 
@@ -76,8 +119,15 @@ or a full application/model deployment.
 
 ### Compose recovery and rotation limitation
 
-There is no online or per-client Compose rotation tool yet. To reset the
-Compose pair, stop the project, verify the project and volume names, and
+There is no online or per-client Compose rotation tool yet. The reset below is
+for **base-only deployments**, not deployments using the Avalonia overlay.
+The overlay's combined verifier depends on the base pair; resetting only the
+base volumes leaves the desktop credentials inconsistent and initialization
+fails closed. There is no validated overlay recovery procedure: back up and
+review all affected credentials and obtain approval before planning recovery.
+Do not delete or change any volumes simply to follow the base-only example.
+
+To reset the base-only Compose pair, stop the project, verify the project and volume names, and
 explicitly remove **only** its two credential volumes. This deletes all API
 verifiers in that volume, invalidates every client using them, and generates a
 new Streamlit pair on the next start. Back up any credentials needed for
@@ -102,14 +152,14 @@ sessions and jobs.
 For direct/local use (not Compose), first run:
 
 ```bash
-PYTHONPATH=packages/python/src python deploy/docker/provision_api_credentials.py --replace
+PYTHONPATH=packages/python/src python deploy/docker/api/provision_api_credentials.py --replace
 ```
 
 For an existing legacy credential directory, provision into a fresh
 subdirectory instead:
 
 ```bash
-PYTHONPATH=packages/python/src python deploy/docker/provision_api_credentials.py --replace --output-dir .secrets/v2
+PYTHONPATH=packages/python/src python deploy/docker/api/provision_api_credentials.py --replace --output-dir .secrets/v2
 ```
 
 In that case use `.secrets/v2/api_tokens.json` for `RAG_API_TOKENS_FILE` and
@@ -242,6 +292,14 @@ ready, and checks `OLLAMA_MODEL` and each model in the optional comma-separated
 `OLLAMA_MODELS` list. It pulls missing models sequentially and shows pull
 progress; downloads can take a while.
 
+The helper includes `compose.avalonia.yaml` by default, starts the gateway and
+Streamlit first, then builds and starts the desktop. If desktop
+startup fails, the helper reports the failure and exits nonzero while leaving
+the gateway running. Use `--streamlit-only` to omit the desktop overlay.
+Switching modes does not stop or remove an existing desktop container; stop
+that specific container separately if it is no longer needed. Direct Compose
+with only `compose.yaml` remains Streamlit-only.
+
 By default, the helper does not publish Ollama's API to the host. Pass
 `--host-ollama` to append the localhost-only Compose override for a local
 client. This exposes only `127.0.0.1:11434` and is independent of the app's
@@ -273,7 +331,8 @@ to refresh status. Recheck does not load a model. Direct Compose
 commands do not perform these checks or pull models; pull each desired model
 explicitly as shown above.
 
-Open `http://localhost:8501` (or the configured `APP_PORT`). When an individual
+Open `http://localhost:8501/streamlit/` (or use the configured `APP_PORT`).
+The root `/` is the frontend chooser. When an individual
 repository is selected and its index is missing, the app creates it and shows progress for
 scanning, embedding-model loading, optional CPU tuning, chunk embedding and saving.
 CPU tuning can add time before embedding. A failed
@@ -288,7 +347,7 @@ the single build slot and can be cancelled from the sidebar. Ask is disabled
 while a build or queued refresh is active; a refresh waits for the current
 session's answer to finish. Answers retained after a newer index is published
 are marked as using an earlier index generation.
-The sync service uses a dedicated `Dockerfile.sync`, a read-only root filesystem,
+The sync service uses `deploy/docker/repository-sync/Dockerfile`, a read-only root filesystem,
 no Linux capabilities and no privilege escalation, and runs as UID/GID 1000.
 It uses a separate network from the app and Ollama and owns `/repository`
 through the dedicated sync image/volume layout. Git parsing is not a security
@@ -347,6 +406,612 @@ Managed Git config validation also cannot prevent a local writer from changing
 read-only, but do not grant untrusted concurrent writers access to the managed
 repository volume, especially while synchronization is running.
 
+## Python image advisory checks
+
+On 2026-12-22, `pip-audit 2.10.1` checked the installed Python distributions
+from the then-deployed API image
+`sha256:c6b476934e9843c480170920ad39168ea136e832176a09b409d521283c8b60d2`
+and Streamlit image
+`sha256:c9f7dfa1dfd96646300f90546660cab5e914b3cca9d8d786f95cf2e960a082a8`.
+The API check reported advisories for pip and wheel; the Streamlit check
+reported advisories for pip, wheel, setuptools and Pillow. Some advisory rows
+were duplicated. The Pillow advisory had no fixed version listed. API's
+`torch==2.15.0+cpu` could not be checked against PyPI. These are package-version
+matches, not confirmed reachable vulnerabilities. The checks did not cover OS
+packages or native libraries bundled in wheels and do not establish license
+compliance. Review these findings before release and repeat the checks after
+rebuilding images.
+
+The API and Streamlit Dockerfiles now bootstrap a hash-pinned pip for builds,
+then remove pip, wheel and the bundled `ensurepip` wheels from the final
+runtime filesystem. Streamlit also removes setuptools; the API retains its
+pinned setuptools because Torch requires it. These runtime images are not
+intended for installing packages or creating Python virtual environments.
+The running containers keep their previous contents until rebuilt and
+recreated. Pillow's advisory and the renderer's Debian matches remain
+unresolved; these changes do not eliminate vulnerable files in inherited image
+layers or establish complete scan coverage.
+
+Pillow's upstream fix is not yet in a released version. The current deployment
+keeps the released package pending that release; the affected ImageMath
+operation has not been demonstrated on this application's image path. A
+`pip-audit -r requirements-dev.txt` check on 2026-12-22 reported
+`CVE-2026-137940` for Pillow 13.0.0 with no fixed version. The development
+requirements audit temporarily excludes only this advisory; it does not fix
+Pillow or establish that the affected code is unreachable. The separate PR
+dependency review may still report it. When a fixed release is available,
+update and validate the dependency, then remove the exception and its
+workflow-scope test. The
+renderer Dockerfile now removes the unused `mount` package. The tested image
+`sha256:6fe593f6ae18321a75f968c5d927c9da0aa42d90f87f49482607aa37daf42855`
+was deployed locally and an authenticated API request rendered a PNG. It no
+longer matches four rows from the previous high-severity Debian scan; 49 rows
+still match its package versions. This comparison is not a new image scan.
+Monitor Pillow and Debian advisories, then rebuild, scan and validate updated
+images.
+
+On 2026-12-22, a Python package advisory check of the hardened API image
+`sha256:843649662716f41dcd2177dbb8ec4d3ef5ca3ff1a807c9c0b2d392aa6fa9fa08`
+reported no known advisories among checked distributions, but still skipped
+`torch==2.15.0+cpu`. The hardened Streamlit image
+`sha256:8443da4fa8c27c621cc0eec9a78781436f04e1abcd53f16cbb1259cc90674ee1`
+reported only the Pillow advisory. Both images passed isolated
+installer-removal checks; the API imported Torch and the server, and Streamlit
+completed its initial script with a read-only filesystem. They were deployed to
+the local Podman project along with desktop image
+`sha256:7af71a0043017e6bedacd8f7c981cc3164170ac6bd0020a98cb7b97b01eeb26c`.
+Both frontend routes returned HTTP 200; an authenticated Streamlit request
+rendered a Mermaid PNG, and the desktop credential created an API session.
+These images have not been fully scanned for OS and native-library
+vulnerabilities.
+
+For this local showcase, the images are built and retained by the container
+engine rather than checked into source control. Technical license inventory
+checks found copyright files for all 86 installed Debian packages in the
+current renderer and all 256 Ubuntu packages in the inspected desktop image.
+The previously inspected renderer's seven Python distributions retain license
+files or separately supplied notices, and its bundled Mermaid assets have
+accompanying notices. The desktop image includes the published NuGet package
+licenses and native-library notice bundles. File presence is not a determination
+of redistribution obligations: review actual component terms, and establish
+whether matching native source or relinking materials are required before
+distribution.
+
+## Optional Avalonia desktop
+
+The shared `ui-gateway` serves the chooser at `/`, Streamlit at
+`/streamlit/`, and the noVNC desktop at `/avalonia/` on the same
+loopback `APP_PORT` (default 8501). The
+[`compose.avalonia.yaml`](../deploy/docker/compose.avalonia.yaml) connects the
+existing gateway to the desktop on the internal `desktop-backplane`; there is
+no separate gateway service or `AVALONIA_PORT`. If the desktop is unavailable,
+including when the overlay is absent, the redirected noVNC page request is
+expected to return HTTP 503. Future
+frontend routes are not implemented.
+
+Both frontends share a browser origin, **not an isolation boundary**. The
+desktop is one unauthenticated shared session: anyone with local access can see
+and control it. Loopback and Host/Origin checks are not user authentication.
+Do not expose it to untrusted networks.
+
+The desktop image pins its .NET SDK and runtime image digests and installs Linux
+packages from the Ubuntu snapshot dated 2026-12-20. Frozen packages do not
+receive security fixes automatically: review advisories and refresh the image
+digests and package snapshot at least monthly and before releases, and sooner
+when security advisories require it. The image restores the Linux dependency
+graph in NuGet locked mode. The previous NuGet vulnerability check was clean;
+the separate supply-chain helper could not complete because of an SDK assembly
+conflict. The technical dependency and license inventory was completed on
+2026-12-21; findings and remaining decisions are recorded below. This is not a
+clean security result or legal sign-off: vulnerability matches remain to be
+triaged, and third-party license obligations need approval before
+redistribution.
+
+On 2026-12-21, Trivy 0.77.0 scanned the pre-remediation
+`repo-rag-avalonia:local` image and then-pinned .NET SDK base image. The
+runtime image scan reported 210 vulnerability matches: 8 high, 194 medium and
+8 low; 20 matches had a fixed version listed and 190 did not. A repeat scan
+of the pinned SDK image reported 190 matches: 8 high, 176 medium and 6 low.
+The previously recorded SDK total of 182 was an arithmetic error. Both images had the same
+high findings: CVE-2026-150246 in `login.defs` and `passwd` (fixed in
+`1:4.17.4-2ubuntu3.2`), plus five Go standard-library findings and one
+`golang.org/x/net` finding in the inherited `/usr/bin/pebble` binary. These are
+scanner findings, not individually confirmed exploitability assessments; at
+that time no dependency changes or suppressions were made. The runtime package inventory
+contained 256 Debian packages, each with a `/usr/share/doc/<package>/copyright`
+file.
+
+The initial runtime-image license scan recorded 1,385 license detections across
+217 identifiers, including copyleft licenses; these detections are not findings
+of non-compliance. All 256 installed Debian packages had copyright files in
+`/usr/share/doc`. The locked Avalonia graph contains 23 package entries. The
+published Linux `.deps.json` contains 15 package libraries, all declaring MIT;
+the other eight lock entries are build-time or non-Linux packages. The
+Windows-only `Avalonia.Angle.Windows.Natives` package is not in the published
+Linux dependency graph.
+
+The Linux SkiaSharp/HarfBuzz packages also provide upstream license and
+third-party notice files. Those notices identify bundled material with several
+licenses, including BSD, Apache-2.0, FreeType and LGPL. The original publish
+output omitted these files. The Avalonia image build now includes a package
+attribution file, MIT terms and copyright notices for all 15 published NuGet
+package libraries, and the upstream SkiaSharp/HarfBuzz MIT licenses and
+third-party notices under `/app`; a disposable image build verified the files
+and key license text. The OS package copyright files and .NET runtime license
+remain in the image.
+Technical inventory and notice packaging are complete, but this is not legal
+advice: verify which listed third-party components are present in distributed
+binaries and review any corresponding-source, relinking or other obligations
+before redistributing the image. The pinned source checkouts, rebuild guidance
+and companion-archive generator are documented in
+[THIRD-PARTY-SOURCE.md](../deploy/docker/avalonia/THIRD-PARTY-SOURCE.md); they
+do not establish which optional components are present or provide legal
+sign-off.
+`dotnet list apps\dotnet-avalonia\AvaloniaApp\AvaloniaApp.csproj package
+--vulnerable --include-transitive --no-restore` reported no known vulnerable
+NuGet dependencies, but the separate NuGet supply-chain review helper still
+fails with a `NuGet.Frameworks` assembly conflict.
+
+The first remediation pass updated `passwd` and `login.defs` to
+`1:4.17.4-2ubuntu3.2` and removed unused `/usr/bin/pebble` from both stages.
+Trivy 0.77.0 scans after that pass, before the targeted updates below, reported
+200 runtime matches (192 medium, 8 low; 10 with fixes listed) and 180 SDK
+build-stage matches (174 medium, 6 low; 72 with fixes listed). Neither merged
+stage reported a high or critical match, CVE-2026-150246, or `pebble`. The old
+pinned SDK base separately still reported eight high matches.
+
+#### Fixable-match inventory before targeted updates
+
+The following inventory is from Trivy 0.77.0 scans of the above runtime image
+and SDK build stage on 2026-12-21. Each listed CVE is a separate scanner match
+for every package in its row. Versions are Ubuntu package versions. The
+lettered groups are expanded below so the package/version/CVE/fix mapping
+remains explicit.
+
+| Stage | Package | Installed | CVEs and fixed versions |
+|---|---|---|---|
+| Runtime, SDK | `dpkg` | `1.23.7ubuntu1` | CVE-2026-91094: `1.23.7ubuntu1.1` |
+| Runtime, SDK | `perl-base` | `5.40.1-7ubuntu0.5` | P6: `5.40.1-7ubuntu0.6`; P7: `5.40.1-7ubuntu0.7` |
+| SDK | `perl` | `5.40.1-7ubuntu0.5` | P6: `5.40.1-7ubuntu0.6`; P7: `5.40.1-7ubuntu0.7` |
+| SDK | `perl-modules-5.40` | `5.40.1-7ubuntu0.5` | P6: `5.40.1-7ubuntu0.6`; P7: `5.40.1-7ubuntu0.7` |
+| SDK | `libperl5.40` | `5.40.1-7ubuntu0.5` | P6: `5.40.1-7ubuntu0.6`; P7: `5.40.1-7ubuntu0.7` |
+| SDK | `curl` | `8.18.0-1ubuntu2.8` | C: `8.18.0-1ubuntu2.9` |
+| SDK | `libcurl4t64` | `8.18.0-1ubuntu2.8` | C: `8.18.0-1ubuntu2.9` |
+| SDK | `libcurl3t64-gnutls` | `8.18.0-1ubuntu2.8` | C: `8.18.0-1ubuntu2.9` |
+| SDK | `wget` | `1.25.0-2ubuntu4.4` | CVE-2021-31879, CVE-2026-16599: `1.25.0-2ubuntu4.5` |
+
+- P6: CVE-2025-15649, CVE-2026-148636, CVE-2026-40558.
+- P7: CVE-2026-139841, CVE-2026-139842, CVE-2026-139843,
+  CVE-2026-139845, CVE-2026-151128, CVE-2026-151129.
+- C: CVE-2026-111480, CVE-2026-111481, CVE-2026-111482,
+  CVE-2026-111878, CVE-2026-111950, CVE-2026-111951,
+  CVE-2026-111952, CVE-2026-111954, CVE-2026-124333,
+  CVE-2026-124334, CVE-2026-125700.
+
+The existing snapshot contains all the fixes above. The Dockerfile now pins
+`dpkg=1.23.7ubuntu1.1` and `perl-base=5.40.1-7ubuntu0.7` in both stages,
+and pins the other listed SDK packages to their fixed snapshot versions. This
+removed all 82 matches with scanner-listed fixes.
+The SDK stage also purges `git`, `git-man`, and `liberror-perl`: the build
+context excludes `.git`, and a no-cache locked restore and publish succeeded
+without them. This removed 11 additional SDK matches with no fix listed.
+Those were `git` and `git-man` at `1:2.53.0-1ubuntu1.2`, each matched to
+CVE-2026-100407, CVE-2026-113408, CVE-2026-114466, CVE-2026-114467 and
+CVE-2026-114469, and `liberror-perl` at `0.17030-1`, matched to
+CVE-2026-119252.
+No blanket upgrade or suppression was used. Rebuilt-image scans on 2026-12-21
+reported 190 runtime matches (182 medium, 8 low) and 97 SDK build-stage
+matches (92 medium, 5 low). Neither scan listed a fixed version for any
+remaining match. A scanner result is not an exploitability assessment, and
+the remaining matches still require risk triage. Simulated removal of
+selected remaining runtime packages would remove required desktop components:
+for example, `nodejs` removes `novnc`, `libz3-4` removes `xvfb`, and
+`libavahi-client3` removes `x11vnc`. No comparable safe removal has been
+verified for the remaining matches.
+
+The pinned official .NET 11.0 Linux/amd64 base digests were then refreshed.
+The SDK base now uses
+`sha256:d50f6bd1a60bcc7a16eb0ea542e5663a7ddba5308a35f106c53e5c4465873831`;
+the runtime base uses
+`sha256:1799541dc189be2b0f17890bfa9900572769342657518de4d0fc2ceba36e76c1`.
+Both contain .NET 11.0.1. Trivy 0.77.0 scans of the refreshed bases found no
+high or critical matches (108 medium/low in the SDK base and 53 medium/low in
+the runtime base), removing the eight high matches previously found in each
+old base. Rebuilding with the refreshed digests preserved the final merged
+image results above. Package changes still leave superseded files in lower
+image layers; the reported scans assess the merged filesystem.
+
+The package-version and removal tests need locally built SDK and runtime
+images selected by `RAG_TEST_AVALONIA_BUILD_IMAGE` and
+`RAG_TEST_AVALONIA_RUNTIME_IMAGE`; without them those image tests skip. CI also
+checks the Dockerfile pins statically but does not build these stages. The
+offline noVNC build test still requires a prewarmed cache: changing these
+package instructions invalidates cached layers, so first build the current
+Dockerfile with network access before attempting that isolated offline test.
+
+#### Remaining matches with no scanner-listed fix
+
+This is the complete package/version/CVE inventory from those two merged-image
+scans. **Fixed version: none listed by Trivy** for every row; this does not
+prove that no upstream fix exists. R means runtime, S means SDK build stage,
+and both means the match occurs in both. Each CVE in a group applies to each
+package in its row.
+
+| Stage | Package(s) | Installed version | CVE group |
+|---|---|---|---|
+| Both | `dash` | `0.5.12-12ubuntu3` | D |
+| Both | `gcc-16-base`, `libgcc-s1`, `libstdc++6` | `16-20260322-1ubuntu1.1` | G |
+| R | `libgfortran5` | `16-20260322-1ubuntu1.1` | G |
+| S | `libatomic1` | `16-20260322-1ubuntu1.1` | G |
+| Both | `gpgv` | `2.4.8-4ubuntu3.2` | CVE-2026-105712 |
+| R | `libavahi-client3`, `libavahi-common3`, `libavahi-common-data` | `0.8-18ubuntu1.1.26.04.1` | A |
+| Both | `libc6`, `libc-bin`, `libc-gconv-modules-extra` | `2.43-2ubuntu2.8` | L |
+| Both | `libexpat1` | `2.7.4-1ubuntu0.5` | CVE-2025-66382 |
+| R | `libfontenc1` | `1:1.1.8-1build2` | CVE-2026-109908 |
+| Both | `libgnutls30t64` | `3.8.12-2ubuntu1.1` | N |
+| Both | `libgssapi-krb5-2`, `libk5crypto3`, `libkrb5-3`, `libkrb5support0` | `1.22.1-2ubuntu4.3` | K |
+| Both | `libicu78` | `78.2-2ubuntu1.1` | CVE-2026-137326 |
+| R | `libjpeg-turbo8` | `2.1.5-4ubuntu4` | CVE-2018-10126 |
+| R | `libnode127`, `nodejs` | `22.22.1+dfsg+~cs22.19.15-1ubuntu1` | CVE-2024-21890, CVE-2026-48930 |
+| Both | `libp11-kit0` | `0.26.2-2` | CVE-2026-13757, CVE-2026-18938 |
+| R | `libpixman-1-0` | `0.46.4-1` | CVE-2023-37769 |
+| R | `libpython3.14-minimal`, `libpython3.14-stdlib`, `python3.14`, `python3.14-minimal` | `3.14.4-1ubuntu0.2` | P |
+| Both | `librtmp1` | `2.4+20151223.gitfa8646d.1-3` | CVE-2026-112060 |
+| R | `libsqlite3-0` | `3.46.1-9ubuntu0.5` | CVE-2026-145576, CVE-2026-145577 |
+| Both | `libssl3t64`, `openssl`, `openssl-provider-legacy` | `3.5.5-1ubuntu3.8` | O |
+| Both | `libsystemd0`, `libudev1` | `259.9-0ubuntu0.1` | CVE-2026-40228 |
+| R | `libxml2-16` | `2.15.2+dfsg-0.1ubuntu0.3` | X |
+| R | `libxtst6` | `2:1.2.5-1ubuntu0.1` | CVE-2026-109088 |
+| R | `libz3-4` | `4.13.3-1build1` | CVE-2020-19725 |
+| Both | `login.defs`, `passwd` | `1:4.17.4-2ubuntu3.2` | CVE-2024-56433 |
+| R | `xserver-common`, `xvfb` | `2:21.1.22-1ubuntu1.3` | V |
+
+- D: CVE-2026-102473, CVE-2026-102474.
+- G: CVE-2026-114690, CVE-2026-114691, CVE-2026-115455,
+  CVE-2026-115456, CVE-2026-125709.
+- A: CVE-2025-59529, CVE-2026-145353, CVE-2026-145354.
+- L: CVE-2026-121757, CVE-2026-145112, CVE-2026-146837,
+  CVE-2026-146838.
+- N: CVE-2026-127039, CVE-2026-127040, CVE-2026-67693,
+  CVE-2026-88647, CVE-2026-88648, CVE-2026-95184, CVE-2026-95210.
+- K: CVE-2026-131917, CVE-2026-131918, CVE-2026-137717,
+  CVE-2026-138338, CVE-2026-144713, CVE-2026-144714, CVE-2026-144716.
+- P: CVE-2026-0864, CVE-2026-11940, CVE-2026-12345, CVE-2026-19445,
+  CVE-2026-19553, CVE-2026-7210.
+- O: CVE-2026-120666, CVE-2026-121481, CVE-2026-35190,
+  CVE-2026-84785, CVE-2026-88822, CVE-2026-95690.
+- X: CVE-2026-137067, CVE-2026-137068, CVE-2026-137069,
+  CVE-2026-137072, CVE-2026-137073.
+- V: CVE-2026-109091, CVE-2026-109092, CVE-2026-109093,
+  CVE-2026-109094, CVE-2026-109903, CVE-2026-50256, CVE-2026-50257,
+  CVE-2026-50258, CVE-2026-50259, CVE-2026-50260, CVE-2026-50261,
+  CVE-2026-50264, CVE-2026-55999, CVE-2026-88812, CVE-2026-93517,
+  CVE-2026-93518, CVE-2026-93519, CVE-2026-93520, CVE-2026-93521,
+  CVE-2026-93522, CVE-2026-93523, CVE-2023-5574.
+
+The NuGet supply-chain review helper was retried and still failed because its
+loaded `NuGet.Frameworks` conflicts with SDK 11.0.100. Only SDK 11.0.100 was
+installed locally, and no safe, repeatable helper-side fix was verified. The
+fallback `dotnet list apps\dotnet-avalonia\AvaloniaApp\AvaloniaApp.csproj
+package --vulnerable --include-transitive --no-restore` again reported no known
+vulnerable packages from the configured NuGet source. This does not replace
+the helper's broader supply-chain review.
+
+The resolved Podman Compose configuration places the desktop only on internal
+`ui` and `desktop-backplane` networks, publishes no desktop port, and gives it
+a read-only filesystem, no Linux capabilities and `no-new-privileges`.
+Credential initialization uses `network_mode: none`. The gateway is bound to
+`127.0.0.1`, but also joins non-internal `ui-ingress`; the API joins
+non-internal `backend`. Seven disposable isolation/credential probes and a
+separate Host/WebSocket-Origin gateway test passed. The internal-network probe
+verified no non-loopback default route, but these checks do not establish all
+egress paths or live Compose service behavior; Docker remains untested. The
+desktop is still an unauthenticated shared session and must not be exposed to
+untrusted networks.
+
+On 2026-12-21, a user-reported local Podman deployment on an existing project
+and approved volumes recreated the rebuilt gateway and Streamlit without
+restarting the API or desktop. The superseded Avalonia gateway was stopped,
+not removed; other orphans and volumes were left untouched. The landing page
+rendered, `/streamlit/` displayed Repository Assistant with index ready, and
+`/streamlit/_stcore/health` returned HTTP 200. `/avalonia/` redirected and
+noVNC connected, visually displaying the Avalonia app. An invalid Host and a
+foreign WebSocket Origin each returned HTTP 403. This is a limited local smoke
+check: real-model answers, Docker, optional-service downtime and full
+end-to-end behavior were not tested. Complete reconnect, accessibility and
+network-isolation behavior also remain unverified.
+
+Deployment-only checks on 2026-12-21 passed:
+
+```powershell
+$env:APP_PORT = '28539'
+podman compose --env-file NUL -f deploy\docker\compose.yaml -f deploy\docker\compose.avalonia.yaml config --quiet
+python -m pytest tests\deployment\test_container_images.py tests\deployment\test_shared_gateway.py tests\deployment\test_avalonia_lifecycle.py -q
+Get-Content deploy\docker\avalonia\start.sh -Raw | bash -n
+```
+
+The Compose configuration validated; the test command reported **20 passed,
+6 skipped**; and the startup script passed Bash syntax validation. The skipped
+tests are opt-in container tests.
+
+The opt-in runtime checks also passed:
+
+```powershell
+$env:RAG_RUN_CONTAINER_TESTS = '1'
+python -m pytest tests\deployment\test_container_images.py tests\deployment\test_shared_gateway.py tests\deployment\test_avalonia_lifecycle.py -q -x --tb=short
+Remove-Item Env:\RAG_RUN_CONTAINER_TESTS
+```
+
+Result: **26 passed**. This covered exact Host and WebSocket
+Origin decisions, the synthetic unavailable-desktop 503 response, shared
+gateway HTTP/WebSocket forwarding, and desktop startup, required-worker
+failure supervision, and SIGTERM shutdown. The desktop lifecycle cases used
+the already-cached image in unique containers with `--network none`, no
+volumes, host ports or credentials, and limits of one CPU, 768 MiB and 128
+PIDs. Gateway containers and their networks were also uniquely named and
+resource-limited. Cleanup removes containers by IDs returned only from
+successful creation; networks are removed by inspected IDs where available,
+or by their unique names only after successful creation. A create failure does
+not trigger name-based deletion. No live project resources were touched.
+
+On this Podman host, the first Host/Origin trial on an internal network timed
+out on the published host port. Specifically, the initial
+`$env:RAG_RUN_CONTAINER_TESTS='1'; python -m pytest tests\deployment\test_container_images.py::test_avalonia_gateway_checks_exact_host_and_upgrade_origin -q`
+trial timed out waiting for an HTTP response when its unique network was
+internal. Using a unique user-defined bridge network allowed host-port
+forwarding. The first bridge retry then saw a connection abort because the
+readiness check only waited for TCP acceptance; it now waits for the expected
+synthetic HTTP 204 response before exercising the cases, and the final runtime
+command passed. A separate initial gateway-config test using `--network none`
+failed because the container lacked `/etc/resolv.conf`; moving that check to
+a unique internal network supplied the resolver without external
+connectivity. The Host/Origin test's bridge is not an egress-isolation test;
+no external request was made. Those deployment-only tests did not build the
+Avalonia image or run a full Compose deployment. Actual service-down behavior
+in Compose, credential
+persistence across restarts, complete network isolation, and full
+end-to-end behavior remain unverified.
+
+An additional workspace image build and isolated synthetic desktop check ran
+on Windows 11 Insider Preview, Podman client 6.2.0/server 6.2.1, with an amd64
+Podman VM limited to 2 GiB and 11 CPUs. The build used:
+
+```powershell
+podman build --memory 768m --cpu-period 100000 --cpu-quota 100000 -f deploy\docker\avalonia\Dockerfile -t rag-av-final-test-9adefdc5:local .
+```
+
+The build passed. A disposable desktop with a synthetic API and test-only
+loopback proxy exercised automatic indexing, model loading, an answer and its
+source, cancellation, index refresh, browser reload and idle-session expiry.
+The final image also displayed warnings for an invalid citation and an
+incomplete excerpt. Native 1180-by-760 and 620-by-700 windows were inspected;
+an Electron/Chromium browser used 1024-by-768 and 390-by-844 viewports. The
+narrow browser scaled the 1280-by-800 remote display rather than changing the
+native window. A preliminary Ctrl+A attempt did not select the question text.
+A later isolated reproduction found that Playwright `Control+A` synthesized
+Shift through noVNC/x11vnc; `Control+a` and native X11 Ctrl+A selected the text.
+The original attempt had no input trace, and physical-keyboard behavior remains
+unverified. The noVNC canvas did not expose native control
+labels in the browser accessibility snapshot. These ad hoc fixture checks did
+not use the production gateway, a real API or model, and do not establish
+complete accessibility or deployment support. Those fixture checks did not
+update the running deployment.
+
+Later on 2026-12-21, the user authorized a desktop-only Podman redeployment.
+The existing project and all five selected Compose files were retained. The
+new image was built separately, the previous image was retained as
+`repo-rag-avalonia-before-20261221-1405:local`, and only the desktop was
+recreated:
+
+```powershell
+$compose = @('--env-file', '.env', '-p', 'repo-rag', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\docker\compose.git.yaml', '-f', 'deploy\docker\compose.podman-volumes.yaml', '-f', 'deploy\docker\compose.avalonia.yaml', '-f', 'deploy\docker\compose.podman-gpu.yaml')
+podman compose @compose config --quiet
+podman compose @compose up -d --no-deps --force-recreate --no-build avalonia-desktop
+```
+
+Both commands passed. The desktop became healthy on the new image; API,
+Ollama, Streamlit and gateway container IDs and start times were unchanged.
+The gateway remained bound to `127.0.0.1:8501`. Its chooser, Streamlit health
+and noVNC page returned HTTP 200; an invalid Host and foreign WebSocket Origin
+each returned 403. The deployed desktop reached API health over its private
+network, and a browser connected and reconnected to the same noVNC desktop.
+No live question, indexing job or model load was submitted.
+
+The host reported an Intel Core Ultra 9 185H CPU and NVIDIA RTX 2000 Ada
+Generation Laptop GPU; GPU model inference was not tested. A fresh
+`dotnet list apps\dotnet-avalonia\AvaloniaApp\AvaloniaApp.csproj package --vulnerable --include-transitive --no-restore`
+check reported no known vulnerable packages from the configured NuGet source.
+Local NuGet metadata declared MIT for 22 packages and referenced a bundled
+license file for one; this is not a complete license or native/OS advisory
+review.
+
+Additional isolated checks used synthetic data and no project volumes:
+
+```powershell
+$env:RAG_RUN_CONTAINER_TESTS = '1'
+python -m pytest tests\deployment\test_avalonia_isolated_probes.py -q --tb=short
+Remove-Item Env:\RAG_RUN_CONTAINER_TESTS
+python -m ruff check tests\deployment\test_avalonia_isolated_probes.py
+python -m ruff format --check tests\deployment\test_avalonia_isolated_probes.py
+```
+
+The probes reported **5 passed** and both Ruff checks passed. They cover
+gateway behavior with mock upstreams, absence of non-loopback default routes
+on an internal network, synthetic credential initialization and persistence,
+and volume-name collision handling. They do not prove all host-level egress
+paths or real Compose service-down behavior.
+
+A separate disposable desktop connected through noVNC to the real Python API
+with synthetic service implementations and triggered automatic synthetic
+indexing. Direct API requests then exercised synthetic model loading, index
+refresh, cross-session generation visibility, cited answers, job ownership
+and cancellation. This exploratory fixture is not a real-model, real-indexing
+or full browser-driven end-to-end test. Its containers and network were removed
+afterward; the running project was not changed.
+
+Another isolated check on 2026-12-21 used the exact deployed desktop image,
+the real API, a synthetic Git repository, CPU-only `smollm2:135m`
+(`9077fe9d2ae1`) and `sentence-transformers/all-MiniLM-L6-v2` (revision
+`1110a243fdf4706b3f48f1d95db1a4f5529b4d41`). The desktop triggered a real
+embedding and index build. Direct API requests loaded the model, retrieved the
+synthetic README with line numbers, and returned the correct color. The model
+did not cite the source, so the API included its uncited-answer warning.
+Another session observed an index refresh, and cancelling an answer during
+model response returned `cancelled` with backend termination unconfirmed.
+This is one ad hoc fixture, not a quality benchmark or a browser-driven
+answer test; the temporary scripts and data were removed. The test services
+used internal networking during inference, and the shared Ollama service and
+its models were not used.
+
+A subsequent disposable noVNC run used the same desktop image and model
+versions with a separate synthetic repository and offline model storage.
+Playwright sent a question through the desktop; the rendered answer identified
+the lantern as blue and displayed the uncited-answer warning. The Sources
+section showed `README.md` lines 1–4. This was an ad hoc browser-driven smoke
+check, not a cited-answer quality benchmark or a real-model cancellation and
+reconnect test. The browser reached a loopback-only test relay, not the
+production gateway; the API, model and desktop used a separate internal
+network and no shared project volumes.
+
+The configured Podman VM reported 11 CPUs and 2 GiB; its WSL memory readings
+reflected a larger shared pool. The isolated API, model and desktop had
+respective limits of 1536 MiB, 768 MiB and 512 MiB and one CPU each. Model
+downloads used temporary host storage because outbound requests from the test
+network timed out. The following complete local suites passed:
+
+```powershell
+dotnet build apps\dotnet-avalonia\AvaloniaApp.sln --no-restore
+dotnet test apps\dotnet-avalonia\AvaloniaApp.sln --no-build --no-restore
+python -m pytest -q
+```
+
+The build succeeded, .NET reported **86 passed**, and Python reported
+**890 passed, 26 skipped**, with two dependency deprecation warnings. That
+run did not verify rendered real-model answers, screen-reader access,
+physical-keyboards, Docker or complete security and license review. The later
+real-model desktop check above covers answer presentation only.
+A later `python -m pytest -q` rerun was stopped after partial progress because
+the preceding complete run already covered the application; it has no final
+suite result.
+
+On Windows with .NET SDK 11.0.100, a subsequent
+`dotnet test apps\dotnet-avalonia\AvaloniaApp.sln --no-restore` passed
+**98 existing tests and 6 headless accessibility tests**. The latter check
+control names, keyboard focus order and question-form geometry with synthetic
+state; they do not establish screen-reader, physical-keyboard or noVNC canvas
+accessibility. `dotnet format apps\dotnet-avalonia\AvaloniaApp.sln
+--verify-no-changes --no-restore` also passed. The added Avalonia CI job passed
+local actionlint validation, but has not been run in GitHub Actions.
+Independent code and test-dependency/CI security reviews found no actionable
+issues; they did not establish complete license compliance.
+
+A later Windows/Podman run of `node tests\deployment\avalonia-e2e-build.cjs`
+passed twice against offline-built current desktop snapshots and a synthetic API.
+Another run failed when OCR did not recognize the Stop button. After changing
+the test to activate the focused button by keyboard, it passed twice more.
+After the answer-presentation changes, the same command passed with a synthetic
+running job; OCR detected its progress label and Retrieval phase as well as
+the answer text and source. This does not verify rendered Markdown formatting.
+It covered a displayed answer and source, cancellation, another client's index
+refresh, idle-session expiry, browser reload, viewport scaling and API
+reconnection. It also checked that the test relay rejected an unauthenticated
+request. This opt-in OCR-based test requires a prewarmed build cache and is not
+run in CI; see the [test prerequisites](../apps/dotnet-avalonia/README.md#isolated-novnc-test).
+It does not validate the production gateway, real-model cancellation, native
+screen readers or host-level isolation. Independent code and security reviews
+covered the test harness; an interrupted, hung build can still delay cleanup.
+
+During an earlier redeployment, the running desktop's
+`localhost/repo-rag-avalonia:local` image tag was found missing; an older
+`docker.io/library` tag could otherwise resolve for the short name. The
+missing localhost tag was restored to the then-running image ID without
+recreating a service or overwriting the older tag.
+
+On 2026-12-21, the answer-progress and presentation changes were deployed to
+the existing Windows/Podman project using the same Compose files listed above:
+
+```powershell
+$compose = @('--env-file', '.env', '-p', 'repo-rag', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\docker\compose.git.yaml', '-f', 'deploy\docker\compose.podman-volumes.yaml', '-f', 'deploy\docker\compose.avalonia.yaml', '-f', 'deploy\docker\compose.podman-gpu.yaml')
+podman compose @compose config --quiet
+podman build --pull=never --network=none --cpu-period=100000 --cpu-quota=200000 --memory=2g -t localhost/repo-rag-avalonia:local -f deploy\docker\avalonia\Dockerfile .
+podman compose @compose up -d --no-deps --force-recreate --no-build avalonia-desktop
+```
+
+The commands passed; the desktop became healthy on the new image. API, Ollama,
+Streamlit and gateway container IDs were unchanged. The gateway remained bound
+to `127.0.0.1:8501`; its desktop page and Streamlit health returned HTTP 200,
+the desktop reached API health, and an allowed desktop WebSocket connected.
+An invalid Host and foreign WebSocket Origin each returned HTTP 403. No
+live question or visual accessibility check was performed during deployment.
+
+The same build and desktop-only recreation commands were subsequently used
+to deploy the sidebar changes. The new desktop became healthy, the other
+service container IDs remained unchanged, and the same page, API health,
+WebSocket and Host/Origin checks passed. No live question or visual
+accessibility check was performed during this deployment.
+
+### Desktop test evidence
+
+The user subsequently reported using the desktop through noVNC with a model,
+asking questions and comparing the UI with Streamlit. They reported that
+cancelling an answer and reconnecting worked as expected. Using the keyboard
+without a mouse, they reported that Tab and Shift+Tab navigation, visible
+focus, dropdowns, expanders, Ask/Stop and errors worked. They could not test a
+narrow screen. They also identified sidebar, progress and answer-presentation
+differences. The host, browser and exact steps were not provided. The
+cancellation report does not establish backend inference termination; the
+keyboard checks do not establish screen-reader access or accessibility in
+other layouts. Screen-reader and real-use narrow-window accessibility are
+untested and deferred for the current noVNC workflow; the earlier synthetic
+viewport and headless geometry checks do not establish either.
+
+Separate automated checks on the workspace included:
+
+| Scope | Command | Result |
+|---|---|---|
+| .NET solution and headless accessibility | `dotnet test apps\dotnet-avalonia\AvaloniaApp.sln --no-build --no-restore --verbosity quiet` | 147 passed after the sidebar changes; synthetic state, not a screen reader. |
+| Isolated synthetic desktop through noVNC | `node tests\deployment\avalonia-e2e-build.cjs` | Passed after the sidebar changes; covered the progress label and Retrieval phase, answer and source, cancellation, index refresh, expiry and reconnect. It did not use a real model or verify rendered Markdown or sidebar visual parity. |
+
+These automated results and the user-reported checks cover different
+scenarios; neither establishes complete parity or accessibility.
+
+An older deployment needs rebuilding and recreating to use the shared gateway.
+Choose the engine, project and overrides intentionally; recreation interrupts active
+sessions, and adding the overlay changes the API verifier and restarts the
+API. Jobs and sessions do not survive an API restart. Do not remove volumes.
+When upgrading an older deployment, inspect for a superseded separate Avalonia
+gateway: it may remain running as an orphan and expose the old desktop
+endpoint. With approval, stop that specific gateway; do not remove unrelated
+orphans or volumes.
+
+From the repository root, after configuring `.env` and explicitly syncing any
+managed clone, these PowerShell examples select local-repository CPU mode.
+Docker:
+
+```powershell
+$compose = @('--env-file', '.env', '-p', 'repo-rag', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\docker\compose.avalonia.yaml')
+docker compose @compose config --quiet
+docker compose @compose up -d --build
+```
+
+Podman, using the same volume override as the startup helper:
+
+```powershell
+$compose = @('--env-file', '.env', '-p', 'repo-rag', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\docker\compose.podman-volumes.yaml', '-f', 'deploy\docker\compose.avalonia.yaml')
+podman compose @compose config --quiet
+podman compose @compose up -d --build
+```
+
+For an existing deployment, retain its engine, project and full Git, GPU and
+other override selection, and append the Avalonia file. Direct Compose does
+not perform the helper's model check or pull models; see the commands above.
+The helper selects this overlay by default; pass `--streamlit-only` to omit it.
+After startup, use
+`http://localhost:8501/avalonia/`, replacing `8501` with `APP_PORT` if set.
+Use the same full file list for subsequent Compose operations. Desktop
+reconnection and isolation remain unverified; see the
+[desktop specification](plans/frontends/dotnet-avalonia-desktop-spec.md).
+
 ## MCP retrieval
 
 ![Read-only MCP request flow](diagrams/mcp-flow.svg)
@@ -379,7 +1044,7 @@ checked before and after those operations and during retrieval. No partial
 result is returned after a limit or failure.
 
 The MCP container uses its own `repo-mcp:local` image, built from
-`deploy\docker\Dockerfile.mcp` and `requirements-mcp.txt`, with the same
+`deploy\docker\mcp\Dockerfile` and `requirements-mcp.txt`, with the same
 `rag_repo.core` modules and pinned core dependencies as the backend image. It
 uses the same repository scope and published indexes as the app. It has no
 dependency on or network connection to Ollama, publishes
@@ -439,13 +1104,22 @@ docker compose --env-file .env --profile mcp -f deploy\docker\compose.yaml -f de
 
 ## Updating and persistence
 
-To update in Git mode, stop the app first to avoid reading the tree while it
-changes, then run sync and restart:
+To update in Git mode, stop the API and every repository-reading client before
+syncing, including optional Avalonia and separately launched MCP processes.
+Stopping only Streamlit does not stop API indexing or desktop requests. API
+restart invalidates active jobs and sessions. Stop separately launched clients.
+If `@compose` includes the Avalonia overlay, also stop its desktop first:
 
 ```powershell
-docker compose @compose stop app
+docker compose @compose stop avalonia-desktop
+```
+
+Then stop the base readers, sync, and restart the selected stack:
+
+```powershell
+docker compose @compose stop streamlit api
 docker compose @compose run --rm --no-deps repository-sync
-docker compose @compose up -d app
+docker compose @compose up -d
 ```
 
 For `REPOSITORY_URLS`, replace the sync command above with
@@ -529,17 +1203,19 @@ Docker: the internal-only `ui` network does not actually publish the Streamlit
 host port. The base Compose configuration uses the existing non-root,
 read-only gateway for both Docker and Podman. It is the only UI service
 published, at host loopback `APP_PORT` to gateway port 8080, and forwards
-HTTP/WebSockets to `app:8501` over `ui`. Streamlit remains attached only to
+`/streamlit/` HTTP/WebSockets to `streamlit:8501` over `ui`. Streamlit remains attached only to
 internal `ui`, with no host-published port or direct ingress/egress. The
 gateway joins `ui` and `ui-ingress` and has no credential, repository or data
 mounts; the Podman override contains volume and initializer settings. The
 gateway returns HTTP 403 unless the
-`Host` header is `localhost` or `127.0.0.1`, optionally followed by a port;
+`Host` header is `localhost` or `127.0.0.1` with the configured port;
 custom hostnames are rejected. Use `localhost` or `127.0.0.1` in the browser.
-Streamlit remains responsible for Origin protection. Docker Engine 28.0.0 or
+WebSocket upgrades require a matching local Origin. Streamlit also provides
+its own Origin protection. The gateway additionally serves `/` and, with the
+optional overlay, `/avalonia/` over the private desktop backplane. Docker Engine 28.0.0 or
 newer remains required.
-The configuration is implemented, but full Docker and Podman Compose runtime
-validation remains unverified.
+The later [local Podman smoke check](#optional-avalonia-desktop) verified the
+gateway and frontend entry points, but not full end-to-end behavior.
 A test-only injected embedding fixture can exercise synthetic index publication
 through tests. It does not set a production environment flag and did not
 download or run a real model.
@@ -547,7 +1223,8 @@ download or run a real model.
 Docker daemon validation was unavailable on this host. The earlier test used
 host-to-volume copies; it is not evidence for the revised in-volume generation
 or Windows deployment. Docker and the complete revised Podman Compose flow
-still need validation. Existing data/model volume contents are not rewritten.
+still need validation beyond the later local smoke check. Existing data/model
+volume contents are not rewritten.
 On 2026-12-19, revised in-volume initialization and restart passed isolated
 Podman named-volume checks and an actual API-image initializer smoke test;
 the API and Streamlit images built. This did not test full Compose startup.

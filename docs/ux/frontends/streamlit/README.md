@@ -17,7 +17,8 @@ see the [Streamlit behavior baseline](../../../plans/frontends/streamlit-behavio
 - Cooperative answer and index cancellation with bounded progress states.
 - Grounded answer text, original-question attribution, source IDs and
   repository-relative line provenance.
-- Expandable source excerpts and complete local Mermaid fence previews.
+- Expandable source excerpts with inline Mermaid previews; collapsed source
+  headers identify diagrams and indicate when the preview limit is reached.
 - Narrow-screen stacking and wide-screen sidebar/content layout.
 
 ## Streamlit-specific presentation

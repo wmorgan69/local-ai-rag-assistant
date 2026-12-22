@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1655" role="img" aria-labelledby="title description">
+  <title id="title">Compose backend, credentials and persistent infrastructure</title>
+  <desc id="description">Streamlit and optional Avalonia desktop call the authenticated API over internal ui using separate tokens. The API also joins backend to contact Ollama. The API reads the repository read-only and writes index and embedding volumes; Ollama has a separate model volume. For Mermaid previews, a network-isolated initializer prepares the socket volume, which the network-isolated renderer uses to serve a Unix socket to the API. Network-isolated initializers also check data access and provision separate API and client credential volumes, including an optional combined API verifier. Optional MCP has no network and reads repository, index and embedding cache read-only. The optional Git override runs repository-sync on the repository-fetch network to write repository-data, which the API and MCP read. Optional Docker and Podman GPU overrides, the Podman volumes override, and optional Ollama loopback publication are summarized. Runtime verification remains incomplete.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#b8c9dc"/></marker>
+    <marker id="opt" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#fbbf24"/></marker>
+    <style>
+      .heading { fill:#f8fafc; font:700 23px 'Segoe UI',sans-serif; letter-spacing:1px }
+      .label { fill:#f8fafc; font:700 21px 'Segoe UI',sans-serif }
+      .detail { fill:#cbd5e1; font:17px 'Segoe UI',sans-serif }
+      .small { fill:#cbd5e1; font:15px 'Segoe UI',sans-serif }
+      .box { stroke-width:2; rx:16 }
+      .link { fill:none; stroke:#b8c9dc; stroke-width:3; marker-end:url(#arrow) }
+      .optional { fill:none; stroke:#fbbf24; stroke-width:3; stroke-dasharray:9 7; marker-end:url(#opt) }
+    </style>
+  </defs>
+  <rect width="1600" height="1655" rx="26" fill="#111827"/>
+  <text x="55" y="60" class="heading">BACKEND + INFRASTRUCTURE · DECLARED COMPOSE TOPOLOGY</text>
+  <text x="55" y="92" class="small">Amber denotes optional components or overlays; full runtime validation remains unverified.</text>
+  <rect x="55" y="140" width="295" height="115" class="box" fill="#172554" stroke="#60a5fa"/>
+  <text x="202" y="183" text-anchor="middle" class="label">Streamlit</text>
+  <text x="202" y="220" text-anchor="middle" class="detail">Streamlit token · ui</text>
+  <rect x="55" y="310" width="295" height="125" class="box" fill="#332b1c" stroke="#fbbf24"/>
+  <text x="202" y="353" text-anchor="middle" class="label">Avalonia desktop</text>
+  <text x="202" y="390" text-anchor="middle" class="detail">desktop token · ui</text>
+  <text x="202" y="417" text-anchor="middle" class="small">optional overlay</text>
+  <rect x="555" y="205" width="320" height="150" class="box" fill="#292044" stroke="#a78bfa"/>
+  <text x="715" y="251" text-anchor="middle" class="label">API :8000</text>
+  <text x="715" y="287" text-anchor="middle" class="detail">authenticated RAG API</text>
+  <text x="715" y="319" text-anchor="middle" class="small">internal ui + backend networks</text>
+  <path d="M350 197 H445 V255 H545" class="link"/>
+  <path d="M350 372 H445 V310 H545" class="optional"/>
+  <text x="445" y="188" text-anchor="middle" class="small">authenticated HTTP</text>
+  <rect x="1140" y="205" width="300" height="150" class="box" fill="#3f1d2e" stroke="#fb7185"/>
+  <text x="1290" y="251" text-anchor="middle" class="label">Ollama :11434</text>
+  <text x="1290" y="287" text-anchor="middle" class="detail">backend network</text>
+  <text x="1290" y="319" text-anchor="middle" class="small">no host port by default</text>
+  <path d="M875 280 H1130" class="link"/>
+  <text x="1000" y="261" text-anchor="middle" class="small">model requests</text>
+
+  <path d="M610 355 V465 H220 V490" class="link"/>
+  <path d="M750 355 V490" class="link"/>
+  <path d="M1290 355 V465 H965 V490" class="link"/>
+  <rect x="55" y="500" width="330" height="155" class="box" fill="#12302f" stroke="#2dd4bf"/>
+  <text x="220" y="545" text-anchor="middle" class="label">Repository</text>
+  <text x="220" y="580" text-anchor="middle" class="detail">API + MCP: read-only</text>
+  <text x="220" y="615" text-anchor="middle" class="small">managed Git sync writes separately</text>
+  <rect x="425" y="500" width="350" height="155" class="box" fill="#292044" stroke="#a78bfa"/>
+  <text x="600" y="545" text-anchor="middle" class="label">API data volumes</text>
+  <text x="600" y="580" text-anchor="middle" class="detail">index-data · embedding-models</text>
+  <text x="600" y="615" text-anchor="middle" class="small">API read/write · MCP read-only</text>
+  <rect x="815" y="500" width="300" height="155" class="box" fill="#3f1d2e" stroke="#fb7185"/>
+  <text x="965" y="545" text-anchor="middle" class="label">ollama-models</text>
+  <text x="965" y="580" text-anchor="middle" class="detail">Ollama model volume</text>
+  <text x="965" y="615" text-anchor="middle" class="small">separate from API data</text>
+  <rect x="1155" y="500" width="390" height="155" class="box" fill="#12302f" stroke="#2dd4bf"/>
+  <text x="1350" y="545" text-anchor="middle" class="label">MCP · optional profile</text>
+  <text x="1350" y="580" text-anchor="middle" class="detail">stdio · network_mode: none</text>
+  <text x="1350" y="615" text-anchor="middle" class="small">no API or Ollama network path</text>
+
+  <rect x="55" y="690" width="1490" height="155" rx="18" fill="#12302f" fill-opacity=".45" stroke="#2dd4bf" stroke-width="2"/>
+  <text x="85" y="725" class="label">Mermaid previews · isolated Unix socket</text>
+  <rect x="85" y="745" width="390" height="75" class="box" fill="#12302f" stroke="#2dd4bf"/>
+  <text x="280" y="775" text-anchor="middle" class="detail">mermaid-volume-init</text>
+  <text x="280" y="800" text-anchor="middle" class="small">prepares volume · no network</text>
+  <rect x="585" y="745" width="390" height="75" class="box" fill="#292044" stroke="#a78bfa"/>
+  <text x="780" y="775" text-anchor="middle" class="detail">mermaid-socket</text>
+  <text x="780" y="800" text-anchor="middle" class="small">API connects via read-only mount</text>
+  <rect x="1085" y="745" width="390" height="75" class="box" fill="#12302f" stroke="#2dd4bf"/>
+  <text x="1280" y="775" text-anchor="middle" class="detail">mermaidx-renderer</text>
+  <text x="1280" y="800" text-anchor="middle" class="small">socket server · no network</text>
+  <path d="M475 782 H575" class="link"/>
+  <path d="M1085 782 H985" class="link"/>
+  <path d="M795 355 V740" class="link"/>
+
+  <g transform="translate(0 185)">
+  <rect x="55" y="705" width="1490" height="195" rx="18" fill="#292044" fill-opacity=".45" stroke="#a78bfa" stroke-width="2"/>
+  <text x="85" y="746" class="label">Separate credentials · network-isolated initializers</text>
+  <text x="85" y="783" class="detail">volume-init checks index/cache access and prepares api-secrets (verifier) and streamlit-secrets (token).</text>
+  <text x="85" y="818" class="detail">The optional avalonia-credentials-init prepares desktop-secrets (token) and avalonia-api-secrets (combined verifier).</text>
+  <text x="85" y="853" class="small">The API and respective frontends mount their credential volumes read-only. The gateway has no credential or data mounts.</text>
+  <text x="85" y="881" class="small">The overlay's internal desktop-backplane connects the shared gateway and desktop; it does not expose a new host port.</text>
+  <rect x="55" y="940" width="1490" height="210" rx="18" fill="#332b1c" fill-opacity=".28" stroke="#fbbf24" stroke-width="2"/>
+  <text x="85" y="980" class="label">Optional managed Git · compose.git.yaml</text>
+  <rect x="85" y="1005" width="200" height="75" class="box" fill="#1e293b" stroke="#fbbf24"/>
+  <text x="185" y="1050" text-anchor="middle" class="detail">Public GitHub</text>
+  <rect x="335" y="1005" width="310" height="75" class="box" fill="#332b1c" stroke="#fbbf24"/>
+  <text x="490" y="1037" text-anchor="middle" class="detail">repository-sync</text>
+  <text x="490" y="1062" text-anchor="middle" class="small">sync profile · explicit run</text>
+  <rect x="695" y="1005" width="300" height="75" class="box" fill="#12302f" stroke="#2dd4bf"/>
+  <text x="845" y="1037" text-anchor="middle" class="detail">repository-data</text>
+  <text x="845" y="1062" text-anchor="middle" class="small">managed repository volume</text>
+  <rect x="1045" y="1005" width="300" height="75" class="box" fill="#292044" stroke="#a78bfa"/>
+  <text x="1195" y="1037" text-anchor="middle" class="detail">API + MCP</text>
+  <text x="1195" y="1062" text-anchor="middle" class="small">read-only repository mount</text>
+  <path d="M285 1042 H325" class="optional"/>
+  <path d="M645 1042 H685" class="optional"/>
+  <path d="M995 1042 H1035" class="optional"/>
+  <text x="85" y="1120" class="small">repository-sync uses the repository-fetch network and writes repository-data; startup does not automatically sync.</text>
+
+  <rect x="55" y="1190" width="1490" height="215" rx="18" fill="#172554" fill-opacity=".25" stroke="#60a5fa" stroke-width="2"/>
+  <text x="85" y="1230" class="label">Optional deployment overrides</text>
+  <text x="85" y="1267" class="detail">compose.gpu.yaml: Docker NVIDIA device reservation for Ollama; compose.podman-gpu.yaml: Podman CDI GPU device.</text>
+  <text x="85" y="1302" class="detail">compose.podman-volumes.yaml: Podman volume and initializer settings for the API data and credentials.</text>
+  <text x="85" y="1337" class="detail">compose.ollama-local.yaml: opt in to Ollama on 127.0.0.1:11434; it is not UI ingress.</text>
+  <text x="85" y="1372" class="small">GPU modes require a configured NVIDIA runtime or CDI device; GPU inference has not been verified by this diagram.</text>
+  <text x="800" y="1445" text-anchor="middle" class="small">Named volumes persist across ordinary restarts; indexes can contain repository source text.</text>
+  </g>
+</svg>

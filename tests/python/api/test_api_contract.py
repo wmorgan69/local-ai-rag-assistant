@@ -536,6 +536,80 @@ def _authorized_headers(client):
     }
 
 
+def test_mermaid_render_requires_session_and_returns_png(monkeypatch):
+    seen = []
+
+    async def render(source):
+        seen.append(source)
+        return b"\x89PNG\r\n\x1a\nexample"
+
+    monkeypatch.setattr("rag_repo.api.server.render_mermaid_png", render)
+    client = TestClient(create_app(FakeService(), client_tokens={"test-token"}))
+    payload = {"source": "flowchart LR\n A --> B"}
+    assert client.post("/v1/mermaid-renders", json=payload).status_code == 401
+    response = client.post("/v1/mermaid-renders", headers=_authorized_headers(client), json=payload)
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    assert response.content == b"\x89PNG\r\n\x1a\nexample"
+    assert seen == [payload["source"]]
+
+
+def test_mermaid_render_rejects_oversized_utf8_before_renderer(monkeypatch):
+    async def render(_source):
+        pytest.fail("oversized source reached renderer")
+
+    monkeypatch.setattr("rag_repo.api.server.render_mermaid_png", render)
+    client = TestClient(create_app(FakeService(), client_tokens={"test-token"}))
+    response = client.post(
+        "/v1/mermaid-renders",
+        headers=_authorized_headers(client),
+        json={"source": "é" * 2049},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_input"
+
+
+def test_mermaid_render_reports_unavailable_renderer(monkeypatch):
+    async def render(_source):
+        raise OSError("renderer unavailable")
+
+    monkeypatch.setattr("rag_repo.api.server.render_mermaid_png", render)
+    client = TestClient(create_app(FakeService(), client_tokens={"test-token"}))
+    response = client.post(
+        "/v1/mermaid-renders",
+        headers=_authorized_headers(client),
+        json={"source": "flowchart LR\n A --> B"},
+    )
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "renderer_unavailable"
+
+
+def test_mermaid_render_cancels_worker_when_client_disconnects(monkeypatch):
+    import asyncio
+
+    cancelled = Event()
+
+    async def render(_source):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    async def disconnected(_request):
+        return True
+
+    monkeypatch.setattr("rag_repo.api.server.render_mermaid_png", render)
+    monkeypatch.setattr("fastapi.Request.is_disconnected", disconnected)
+    client = TestClient(create_app(FakeService(), client_tokens={"test-token"}))
+    response = client.post(
+        "/v1/mermaid-renders",
+        headers=_authorized_headers(client),
+        json={"source": "flowchart LR\n A --> B"},
+    )
+    assert response.status_code == 499
+    assert cancelled.is_set()
+
+
 def test_answer_index_and_model_load_jobs_support_success_cancellation_and_failure():
     service = FakeService()
     app = create_app(service, client_tokens={"test-token"})

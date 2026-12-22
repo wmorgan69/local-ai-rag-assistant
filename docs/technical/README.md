@@ -5,6 +5,7 @@
 - [Shared core and overall architecture](repo_rag.md)
 - [Implemented local HTTP API](api.md)
 - [Streamlit frontend and API client](frontends/streamlit.md)
+- [Avalonia desktop frontend and API client](frontends/avalonia.md)
 - [UI/API separation proposal and verification status](../plans/ui-api-separation-spec.md)
 - [MCP adapter architecture and boundaries](repo_mcp.md)
 - [Presentation build guide](presentation.md)

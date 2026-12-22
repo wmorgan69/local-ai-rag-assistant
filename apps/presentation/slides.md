@@ -25,11 +25,21 @@ connection to Ollama; the independent MCP adapter also uses the shared core.
 
 ---
 
-## Local Docker composition
+## Docker composition: frontend and ingress
 
-![Declared Compose boundaries: Streamlit UI connects to API; API and Ollama share backend network; MCP is isolated; deployment is unverified](docker-compose.svg)
+![Declared frontend and ingress topology: a loopback gateway routes to Streamlit or the optional Avalonia desktop; both use the authenticated API.](compose-frontend-ingress.svg)
 
-Loopback-only UI · read-only repository · private Ollama · persistent data
+Loopback-only gateway · optional desktop · authenticated API · [Frontend text description](compose-flow.html#frontend)
+
+---
+
+## Docker composition: backend and infrastructure
+
+![Declared backend topology: frontends call the API, which accesses Ollama, persistent data and an isolated Mermaid renderer; optional MCP is network-isolated and read-only.](compose-backend-infrastructure.svg)
+
+Read-only repository · private Ollama · persistent data
+
+Full Compose runtime validation remains incomplete. [Backend text description](compose-flow.html#backend)
 
 ---
 
@@ -88,11 +98,27 @@ Open `http://localhost:8501` after the script finishes.
 
 ---
 
-## Streamlit UI: repository readiness
+## Choose a frontend
 
-![Streamlit screenshot: Sample repository is marked index ready, the model and Semantic method are selected, and the main panel contains a telemetry question.](ui-desktop.png)
+![Landing page offering Streamlit and the Avalonia desktop, with a warning that the desktop is a shared session.](landing-page.png)
 
-_Earlier Streamlit UI screenshot from a disposable repository fixture; index and model states are illustrative. Its Iterative explanation is outdated: current app evaluates multiple sources within a bounded search. This is not an MCP client screenshot._
+Choose Streamlit or Avalonia. Local users can see and control the shared desktop; loopback is not authentication.
+
+---
+
+## Streamlit UI
+
+![Streamlit screenshot: Sample repository is marked index ready, the model and Semantic method are selected, and the main panel contains a telemetry question. This earlier fixture has illustrative states and an outdated Iterative explanation; it is not an MCP client.](ui-desktop.png)
+
+Web application deployed with Docker and accessed in your browser.
+
+---
+
+## Avalonia desktop
+
+![Avalonia desktop showing a ready repository, a question and an installed but not loaded model, with a shared-session warning.](avalonia-ui-desktop.png)
+
+Desktop application deployed with Docker and displayed in your browser via noVNC.
 
 ---
 

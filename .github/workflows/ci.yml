@@ -59,6 +59,25 @@ jobs:
         run: python -m coverage run -m pytest
       - name: Check Python coverage
         run: python -m coverage report
+  avalonia:
+    name: Avalonia validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up .NET
+        uses: actions/setup-dotnet@baa11fbfe1d6520db94683bd5c7a3818018e4309 # v5.1.0
+        with:
+          dotnet-version: "11.0.100"
+      - name: Restore locked dependencies
+        run: dotnet restore apps/dotnet-avalonia/AvaloniaApp.sln --locked-mode -p:SelfContained=false
+      - name: Check formatting
+        run: dotnet format apps/dotnet-avalonia/AvaloniaApp.sln --verify-no-changes --no-restore
+      - name: Test Avalonia and accessibility
+        run: dotnet test apps/dotnet-avalonia/AvaloniaApp.sln --no-restore
   compose:
     name: Compose validation
     runs-on: ubuntu-latest
@@ -171,7 +190,7 @@ jobs:
         working-directory: apps/presentation
   build-test:
     name: Build and test
-    needs: [workflow-lint, python, compose, slides]
+    needs: [workflow-lint, python, avalonia, compose, slides]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -181,12 +200,13 @@ jobs:
         env:
           WORKFLOW_LINT_RESULT: ${{ needs.workflow-lint.result }}
           PYTHON_RESULT: ${{ needs.python.result }}
+          AVALONIA_RESULT: ${{ needs.avalonia.result }}
           COMPOSE_RESULT: ${{ needs.compose.result }}
           SLIDES_RESULT: ${{ needs.slides.result }}
         run: |
-          printf 'Workflow lint: %s\nPython: %s\nCompose: %s\nPresentation: %s\n' \
-            "$WORKFLOW_LINT_RESULT" "$PYTHON_RESULT" "$COMPOSE_RESULT" "$SLIDES_RESULT"
-          for result in "$WORKFLOW_LINT_RESULT" "$PYTHON_RESULT" "$COMPOSE_RESULT" "$SLIDES_RESULT"; do
+          printf 'Workflow lint: %s\nPython: %s\nAvalonia: %s\nCompose: %s\nPresentation: %s\n' \
+            "$WORKFLOW_LINT_RESULT" "$PYTHON_RESULT" "$AVALONIA_RESULT" "$COMPOSE_RESULT" "$SLIDES_RESULT"
+          for result in "$WORKFLOW_LINT_RESULT" "$PYTHON_RESULT" "$AVALONIA_RESULT" "$COMPOSE_RESULT" "$SLIDES_RESULT"; do
             if [ "$result" != success ]; then
               echo "::error::All validation jobs must succeed."
               exit 1

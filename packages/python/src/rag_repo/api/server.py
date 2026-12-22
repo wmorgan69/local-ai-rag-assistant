@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -14,7 +15,7 @@ from typing import Any
 
 from fastapi import FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from rag_repo.api.answer_worker import AnswerWorkerBusyError
@@ -25,6 +26,7 @@ from rag_repo.api.lifecycle import (
     SessionManager,
     client_identifier,
 )
+from rag_repo.api.mermaid import MAX_SOURCE_BYTES, render_mermaid_png
 from rag_repo.api.services import (
     MODEL_LOAD_TIMEOUT_SECONDS,
     APIServiceError,
@@ -100,6 +102,11 @@ class AnswerRequest(BaseModel):
 class ModelLoadRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     model: str = Field(min_length=1, max_length=512)
+
+
+class MermaidRenderRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    source: str = Field(min_length=1, max_length=MAX_SOURCE_BYTES)
 
 
 class IndexBuildStatusResponse(BaseModel):
@@ -472,6 +479,38 @@ def create_app(
         status = app.state.service.list_repositories()
         status["index_build_active"] = app.state.jobs.index_build_active()
         return status
+
+    @app.post("/v1/mermaid-renders", responses={200: {"content": {"image/png": {}}}})
+    async def mermaid_render(request: Request, payload: MermaidRenderRequest):
+        require_session(request)
+        try:
+            source_bytes = payload.source.encode("utf-8", errors="strict")
+        except UnicodeEncodeError as exc:
+            raise LifecycleError(422, "invalid_input", "Invalid Mermaid source encoding.") from exc
+        if len(source_bytes) > MAX_SOURCE_BYTES:
+            raise LifecycleError(422, "invalid_input", "Mermaid source exceeds 4096 bytes.")
+
+        task = asyncio.create_task(render_mermaid_png(payload.source))
+        try:
+            while not task.done():
+                await asyncio.wait({task}, timeout=0.1)
+                if not task.done() and await request.is_disconnected():
+                    task.cancel()
+                    raise LifecycleError(499, "request_cancelled", "Mermaid request cancelled.")
+            try:
+                png = await task
+            except OSError as exc:
+                raise LifecycleError(
+                    503, "renderer_unavailable", "The Mermaid preview is unavailable."
+                ) from exc
+            return Response(content=png, media_type="image/png")
+        finally:
+            if not task.done():
+                task.cancel()
+            try:
+                await task
+            except (asyncio.CancelledError, OSError):
+                pass
 
     @app.get("/v1/index-build-status", response_model=IndexBuildStatusResponse)
     def index_build_status(request: Request) -> dict:

@@ -94,9 +94,9 @@ Managed index metadata is also bound to that opaque repository identity, so an
 index created for a prior configured URL cannot be returned under a changed
 identity. Such an index must be rebuilt by the Streamlit adapter.
 
-The MCP image uses `deploy/docker/Dockerfile.mcp` and
+The MCP image uses `deploy/docker/mcp/Dockerfile` and
 `requirements-mcp.txt`, with pinned shared core dependencies from
-`requirements-core.txt`. The Streamlit image uses `deploy/docker/Dockerfile`
+`requirements-core.txt`. The Streamlit image uses `deploy/docker/streamlit/Dockerfile`
 and `requirements-streamlit.txt`. The MCP Compose profile mounts the configured repository, published index and
 embedding-cache volume read-only. The process has a read-only container root
 and an isolated writable `/tmp` for runtime state. Embedding construction uses

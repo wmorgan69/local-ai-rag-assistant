@@ -9,21 +9,38 @@ embeddings and Ollama requests.
 
 ## Base topology
 
-![Shared Docker and Podman gateway topology, with private API, Ollama, credential initializer, persistent volumes and isolated read-only MCP service](../diagrams/docker-compose.svg)
+![Combined shared gateway and frontend topology with private API, Ollama, credential initializers, persistent volumes and isolated read-only MCP service](../diagrams/docker-compose.svg)
+
+For separate views of the implemented topology, see the
+[shared localhost frontend ingress](../diagrams/compose-frontend-ingress.svg)
+and [shared backend infrastructure](../diagrams/compose-backend-infrastructure.svg).
+The Avalonia overlay is optional; proposed future UIs are absent.
+These diagrams describe configuration, not completed runtime verification. A
+[local Podman smoke check](../deployment.md#optional-avalonia-desktop) covered
+the gateway and frontend entry points; authenticated Mermaid rendering was
+checked separately.
 
 The base Compose configuration routes both Docker and Podman browser traffic
 through the existing `ui-gateway`. The gateway runs read-only and non-root,
 connects to the internal `ui` and separate `ui-ingress` networks, and is the
 only service with a published UI port:
-`127.0.0.1:${APP_PORT:-8501}:8080`. It forwards HTTP and WebSocket traffic
-to `app:8501`, with no credential, repository or data mounts. Streamlit
+`127.0.0.1:${APP_PORT:-8501}:8080`. It serves the landing page at `/` and
+forwards HTTP and WebSocket traffic under `/streamlit/` to `streamlit:8501`.
+It dynamically resolves upstreams and returns 503 if one is unavailable. It
+has no credential, repository or data mounts. Streamlit
 remains attached only to internal `ui`, with no published host port or direct
 ingress/egress; its API connection remains on `ui`.
 
-The `ui` network connects Streamlit, the gateway and API. The API is also
-attached to the separate `backend` network, which connects it to Ollama and is
-not declared `internal`. Neither the API nor Ollama publishes a host port in
-the base Compose file. The Podman override contains volume and initializer
+The optional [Avalonia overlay](../../deploy/docker/compose.avalonia.yaml)
+adds the desktop and an internal `desktop-backplane`, shared by the desktop and
+existing gateway. The gateway routes `/avalonia/` to `desktop-display:6080`;
+the desktop calls the API over `ui`. The overlay adds no published port and
+uses separate desktop credentials and a combined API verifier.
+
+The `ui` network connects Streamlit, the gateway, API and optional desktop.
+The API is also attached to the separate `backend` network, which connects it
+to Ollama and is not declared `internal`. Neither the API nor Ollama
+publishes a host port in the base Compose file. The Podman override contains volume and initializer
 settings; it does not add or replace the gateway. This topology addresses the
 fact that Docker does not actually publish the Streamlit host port when that
 service is attached only to an internal network. Docker Engine 28.0.0 or newer
@@ -45,14 +62,12 @@ on the Windows host.
 ## Streamlit image
 
 The UI image is defined by
-[deploy/docker/Dockerfile](../../deploy/docker/Dockerfile).
+[deploy/docker/streamlit/Dockerfile](../../deploy/docker/streamlit/Dockerfile).
 It is based on `python:3.11.11-slim-bookworm` and installs:
 
 - Git.
 - HTTP and Streamlit dependencies from `requirements-streamlit.txt`.
 - API authentication and HTTP client helpers only.
-- The pinned Mermaid browser renderer, built in a separate Node stage and served
-  only from the app's local static directory.
 - The `apps/streamlit/src/rag_ui` presentation package.
 - Streamlit configuration.
 
@@ -75,7 +90,7 @@ indexes or embedding cache and does not perform RAG operations itself.
 ## API image
 
 The API image is defined by
-[deploy/docker/Dockerfile.api](../../deploy/docker/Dockerfile.api). It installs
+[deploy/docker/api/Dockerfile](../../deploy/docker/api/Dockerfile). It installs
 the shared core requirements plus `requirements-api.txt`, copies
 `rag_repo.core` and `rag_repo.api`, and starts Uvicorn on the private Compose
 networks (`ui` and `backend`).
@@ -88,7 +103,7 @@ separate read-only adapter.
 ## MCP image
 
 The optional MCP service uses the separate
-[deploy/docker/Dockerfile.mcp](../../deploy/docker/Dockerfile.mcp) and
+[deploy/docker/mcp/Dockerfile](../../deploy/docker/mcp/Dockerfile) and
 `requirements-mcp.txt`. The Streamlit image installs only
 `requirements-streamlit.txt`. The MCP image copies only `packages/python/src/rag_repo/core` and
 `packages/python/src/rag_repo/mcp`; it does not install Streamlit or Mermaid assets.
@@ -103,9 +118,9 @@ lifecycle remain unverified. See
 
 ## Base Compose services
 
-### `app`
+### `streamlit`
 
-The `app` service builds the Streamlit image and sets:
+The `streamlit` service builds the Streamlit image and sets:
 
 - `RAG_API_URL=http://api:8000`
 - `RAG_API_TOKEN_FILE=/run/secrets/streamlit_api_token`
@@ -134,6 +149,15 @@ The API listens on port `8000` only on Compose networks and depends on the
 Ollama service. It is attached to both `ui` and `backend` so Streamlit can call
 it while it can reach Ollama.
 
+### `mermaidx-renderer`
+
+The non-root, network-isolated renderer shares only the `mermaid-socket`
+volume with the API, which mounts it read-only. A separate restricted
+initializer provisions the socket directory. The checked-in Unix-only seccomp
+profile and resource limits are required; see the
+[deployment guide](../deployment.md#mermaid-renderer) for runtime evidence,
+startup behavior and recovery limits.
+
 ### `ollama`
 
 The `ollama` service uses `ollama/ollama:0.40.21` and stores downloaded models in
@@ -155,6 +179,7 @@ host-published in the base configuration.
 | `index-data` | `/data` | FAISS generations and index metadata |
 | `embedding-models` | `/models` | Hugging Face cache |
 | `ollama-models` | `/root/.ollama` | Downloaded Ollama models |
+| `mermaid-socket` | `/run/mermaid` | Private renderer socket |
 
 The volumes persist across `docker compose down` and container restarts.
 `docker compose down --volumes` deletes all volumes declared by the project,
@@ -166,8 +191,11 @@ downloads. Treat them as sensitive and restrict access to the Docker host.
 Before API startup, `volume-init` checks `/data` and `/models`. If a directory
 is empty, it may set only the top-level directory ownership to UID/GID 1000;
 if it contains data, it does not recursively change ownership or permissions.
-Both cases must pass a read-only permission inspection under UID/GID 1000,
-including existing files and directories. Failure or an inspection timeout
+Both cases must pass a non-mutating permission inspection under UID/GID 1000.
+Index files must be readable and writable with no symlinks. The model cache
+allows readable, read-only files and file links to readable regular files
+within that cache; it rejects directory links and links outside the cache.
+Failure or an inspection timeout
 blocks startup and requires an explicit operator-controlled migration or a
 fresh volume. The initializer receives only CHOWN, DAC_OVERRIDE, FOWNER,
 SETUID and SETGID: FOWNER permits setting private modes on mounted credential
@@ -176,6 +204,11 @@ API/app capabilities remain dropped.
 The initializer generates the token and verifier inside separate persistent
 credential volumes, owned by UID/GID 1000 with private directory and file
 permissions. The API and Streamlit mount their respective volumes read-only.
+With the optional Avalonia overlay, the network-isolated
+`avalonia-credentials-init` reads those base credential volumes and prepares
+`desktop-secrets` for the desktop token and `avalonia-api-secrets` for the
+combined API verifier. The desktop and API mount these overlay volumes
+read-only; the API is configured to use the combined verifier.
 Existing inconsistent or insecure pairs block startup without replacement.
 No host secret bind or image-embedded credentials are used. Host-source
 credential validation remains fail-closed for direct provisioning paths.
@@ -202,7 +235,7 @@ This keeps the local-mount index separate from the managed-clone index.
 The sync service:
 
 - Uses the dedicated
-  [deploy/docker/Dockerfile.sync](../../deploy/docker/Dockerfile.sync).
+  [deploy/docker/repository-sync/Dockerfile](../../deploy/docker/repository-sync/Dockerfile).
 - Runs `python -m rag_repo.core.repository`.
 - Targets `/repository`.
 - Writes the `repository-data` volume.
@@ -243,14 +276,16 @@ and must not be combined with the Docker NVIDIA override.
 
 - The gateway is the only UI service with a loopback-published host
   port; Streamlit itself has no published port and remains on internal `ui`.
-- The read-only, non-root gateway joins `ui` and `ui-ingress`, forwards HTTP and
-  WebSockets to `app:8501`, and has no credential, repository or data mounts.
+- The read-only, non-root gateway joins `ui` and `ui-ingress`, serves `/`,
+  forwards `/streamlit/` to `streamlit:8501`, and has no credential,
+  repository or data mounts. The optional overlay also joins it to internal
+  `desktop-backplane` for `/avalonia/` traffic to `desktop-display:6080`.
 - `ui-ingress` is not internal, so a compromised gateway can egress despite
   having no mounted credentials or repository/data.
-- The gateway returns HTTP 403 unless the `Host` header is `localhost`
-  or `127.0.0.1`, optionally followed by a port; custom hostnames are rejected.
-  Use `localhost` or `127.0.0.1` in the browser. Streamlit remains responsible
-  for Origin protection; the gateway Host check does not replace it.
+- The gateway returns HTTP 403 unless the `Host` header is `localhost` or
+  `127.0.0.1` with the configured `APP_PORT`; custom hostnames are rejected.
+  WebSocket upgrades also require a matching HTTP Origin. Streamlit remains
+  responsible for its own Origin protection.
 - Streamlit has no direct ingress/egress beyond the internal UI network; it
   reaches the API there, while the gateway supplies browser ingress.
 - Streamlit calls the API on internal `ui`; the API reaches Ollama on private

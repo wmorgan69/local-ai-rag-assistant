@@ -11,8 +11,8 @@ The default [`compose.yaml`](../../../deploy/docker/compose.yaml) describes:
 
 | Item | Purpose |
 |---|---|
-| `app` | Streamlit UI and authenticated API client; attached only to internal `ui` |
-| `ui-gateway` | Non-root, read-only browser ingress, forwarding HTTP/WebSockets to `app:8501` |
+| `streamlit` | Streamlit UI and authenticated API client; attached only to internal `ui` |
+| `ui-gateway` | Non-root, read-only browser ingress: chooser at `/`, Streamlit at `/streamlit/` |
 | `api` | Repository/index operations, retrieval and Ollama requests |
 | `ollama` | Local answer-model service, contacted by the API |
 | `mcp` profile | Optional stdio retrieval adapter, isolated from the network |
@@ -24,7 +24,18 @@ The Compose configuration publishes only the gateway, at
 no host-published port and remains on the internal `ui` network, without direct
 ingress/egress. The gateway joins `ui` and `ui-ingress` and has no credential,
 repository or data mounts. The Podman override contains volume and initializer
-settings. Docker Engine 28.0.0 or
+settings. The optional [Avalonia overlay](../../../deploy/docker/compose.avalonia.yaml)
+adds a desktop behind `/avalonia/` via noVNC on a private `desktop-backplane`;
+it does not add a separate port or gateway service. Without the desktop, the
+route is expected to redirect to a noVNC page request that returns HTTP 503;
+optional-service downtime was not tested. Future frontend routes are not implemented.
+Both frontends share one browser origin, not isolation. The desktop is one
+unauthenticated shared session, and loopback is not user authentication.
+A local Podman deployment passed a limited landing-page, Streamlit and noVNC
+smoke check, but not full end-to-end or real-model answer testing. Older
+deployments need rebuilding and recreation. See the
+[evidence and overlay commands](../../deployment.md#optional-avalonia-desktop).
+Docker Engine 28.0.0 or
 newer remains required for loopback publication. The UI has no authentication
 and must not be exposed to untrusted networks. Ollama has no host port in the
 base file. An
@@ -40,12 +51,16 @@ retrieved repository content trustworthy.
 ```mermaid
 flowchart TD
 accTitle: Docker and Podman UI, API and Ollama boundaries
-accDescr: The host browser reaches the non-root, read-only loopback-published UI gateway in both Docker and Podman. The gateway forwards HTTP and WebSocket traffic to Streamlit, which has no host-published port and remains only on internal ui. Streamlit calls the authenticated API, which reads the repository through a read-only mount and contacts Ollama on the backend Compose network.
+accDescr: The host browser reaches the loopback-published UI gateway. It routes Streamlit traffic over internal ui and, when the optional overlay is enabled, noVNC traffic to the desktop over a private backplane. Both clients use the authenticated API, which reads the repository through a read-only mount and contacts Ollama.
     Browser[Host browser] -->|127.0.0.1:APP_PORT to :8080| Gateway[UI gateway]
-    Gateway -->|HTTP and WebSocket to app:8501| App[Streamlit app]
-    App -->|Authenticated HTTP| API[FastAPI service]
+    Gateway -->|/streamlit/ HTTP and WebSocket| Streamlit[Streamlit app]
+    Gateway -.->|/avalonia/ private desktop-backplane| Desktop[Optional noVNC desktop]
+    Streamlit -->|Authenticated HTTP| API[FastAPI service]
+    Desktop -.->|Authenticated HTTP| API
     Repository[Repository bind mount] -->|Read-only| API
     API -->|Backend Compose network| Ollama[Ollama service]
+    classDef default fill:#1e293b,stroke:#60a5fa,stroke-width:2px,color:#f8fafc;
+    linkStyle default stroke:#64748b,stroke-width:2px;
 ```
 
 ```mermaid
@@ -54,6 +69,8 @@ accTitle: MCP service boundaries
 accDescr: An MCP client communicates over stdio with the optional adapter, which has read-only repository and index access and no network connection.
     Client[MCP client] -->|stdio| MCP
     Data[Repository and index data] -->|Read-only mounts| MCP[Optional MCP adapter]
+    classDef default fill:#1e293b,stroke:#60a5fa,stroke-width:2px,color:#f8fafc;
+    linkStyle default stroke:#64748b,stroke-width:2px;
 ```
 
 These conceptual views omit some mounts and volumes. The MCP connection shown
@@ -87,83 +104,67 @@ connected client uses a local model.
 
 ## Review questions
 
-Select a chevron to reveal the answer.
+<details><summary>What does Compose describe?</summary>
 
-<div>
-<strong>1. What does Compose describe?</strong>
-<details><summary aria-label="Show answer to question 1: What does Compose describe?" title="Show answer to question 1: What does Compose describe?">&#8203;</summary>
-
-Services and how their configuration, networks and storage fit together.
+> Compose describes services and how their configuration, networks and storage
+> fit together. It defines the desired arrangement; it does not by itself prove
+> that a particular deployment is working.
 
 </details>
-</div>
 
-<div>
-<strong>2. What does the repository bind mount provide?</strong>
-<details><summary aria-label="Show answer to question 2: What does the repository bind mount provide?" title="Show answer to question 2: What does the repository bind mount provide?">&#8203;</summary>
+<details><summary>What does the repository bind mount provide?</summary>
 
-It makes the configured host repository available read-only to the application.
-
-</details>
-</div>
-
-<div>
-<strong>3. Where is the base UI port bound?</strong>
-<details><summary aria-label="Show answer to question 3: Where is the base UI port bound?" title="Show answer to question 3: Where is the base UI port bound?">&#8203;</summary>
-
-To `127.0.0.1`; the unauthenticated UI should not be exposed to untrusted
-networks.
+> It makes the configured host repository available read-only to the application.
+> The API can read eligible files for indexing without being given write access
+> to the mounted repository.
 
 </details>
-</div>
 
-<div>
-<strong>4. Does <code>http://ollama:11434</code> mean the port is published on the host?</strong>
-<details><summary aria-label="Show answer to question 4: Does http://ollama:11434 mean the port is published on the host?" title="Show answer to question 4: Does http://ollama:11434 mean the port is published on the host?">&#8203;</summary>
+<details><summary>Where is the base UI port bound?</summary>
 
-No. `ollama` is the Compose service name used by the API on its network.
-
-</details>
-</div>
-
-<div>
-<strong>5. What does the optional Ollama host-access override change?</strong>
-<details><summary aria-label="Show answer to question 5: What does the optional Ollama host-access override change?" title="Show answer to question 5: What does the optional Ollama host-access override change?">&#8203;</summary>
-
-It enables host-loopback access; platform and virtualization behavior must
-still be verified.
+> To `127.0.0.1`; the unauthenticated UI should not be exposed to untrusted
+> networks. Loopback restricts the listening interface but does not authenticate
+> local users.
 
 </details>
-</div>
 
-<div>
-<strong>6. How is MCP&#x27;s network access configured?</strong>
-<details><summary aria-label="Show answer to question 6: How is MCP&#x27;s network access configured?" title="Show answer to question 6: How is MCP&#x27;s network access configured?">&#8203;</summary>
+<details><summary>Does <code>http://ollama:11434</code> mean the port is published on the host?</summary>
 
-The optional service uses `network_mode: none`; its client communicates over
-stdio.
+> No. `ollama` is the Compose service name used by the API on its network.
+> An internal service address does not itself create a host port mapping.
 
 </details>
-</div>
 
-<div>
-<strong>7. What do the named volumes persist?</strong>
-<details><summary aria-label="Show answer to question 7: What do the named volumes persist?" title="Show answer to question 7: What do the named volumes persist?">&#8203;</summary>
+<details><summary>What does the optional Ollama host-access override change?</summary>
 
-Index data, embedding assets and Ollama model data are persisted separately.
-
-</details>
-</div>
-
-<div>
-<strong>8. Why should volume removal be deliberate?</strong>
-<details><summary aria-label="Show answer to question 8: Why should volume removal be deliberate?" title="Show answer to question 8: Why should volume removal be deliberate?">&#8203;</summary>
-
-Removing a volume can destroy its stored data; do not remove another user's
-resources.
+> It enables host-loopback access; platform and virtualization behavior must
+> still be verified. Treat this as a separate opt-in rather than assuming the
+> base configuration exposes Ollama.
 
 </details>
-</div>
+
+<details><summary>How is MCP&#x27;s network access configured?</summary>
+
+> The optional service uses `network_mode: none`; its client communicates over
+> stdio. The client can still decide how to use returned excerpts, including
+> whether to send them to a model.
+
+</details>
+
+<details><summary>What do the named volumes persist?</summary>
+
+> Index data, embedding assets and Ollama model data are persisted separately.
+> They can outlive a container restart and should be handled according to the
+> sensitivity and recovery needs of their contents.
+
+</details>
+
+<details><summary>Why should volume removal be deliberate?</summary>
+
+> Removing a volume can destroy its stored data; do not remove another user's
+> resources. Inspect the specific volume and its owner before any cleanup.
+
+</details>
 
 <br>
 

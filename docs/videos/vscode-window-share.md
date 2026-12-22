@@ -75,7 +75,7 @@ returned source excerpts and line ranges alongside the answer. Use the running
 app's approved public repository and current index through read-only mounts;
 do not copy, rebuild, modify or stop the running app. Do not sync or re-index
 during capture. MCP reads the shared data directly, not the Streamlit HTTP
-endpoint at `http://localhost:8501/`.
+endpoint at `http://localhost:8501/streamlit/` (or the configured `APP_PORT`).
 
 For example, review this prompt with the configured server's actual name, then
 enter it visibly during capture:
