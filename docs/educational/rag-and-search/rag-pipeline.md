@@ -128,11 +128,13 @@ accDescr: A refresh scans and hashes eligible files, reuses chunks for unchanged
   Refresh explicitly after changes. See the
   [indexing and persistence details](../../technical/how-rag-works.md#3-create-and-store-embeddings).
 
-The project currently supports Semantic, Keyword, Hybrid and Iterative search.
+The project supports Semantic, Keyword, Hybrid and Iterative search.
 Semantic retrieval uses vector similarity; Keyword matches literal terms;
 Hybrid combines rankings; Iterative can plan follow-up searches and assess
 evidence. The search mode changes retrieval behavior, not the trustworthiness
-of the model's answer.
+of the model's answer. The unified Agent chooses bounded Hybrid searches when
+repository context is selected; with no repository it uses display-only tools.
+See [context-driven Agent](../../technical/how-agent-model-harness-work.md).
 
 ## Explore the implementation
 

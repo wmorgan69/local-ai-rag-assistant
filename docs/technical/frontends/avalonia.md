@@ -86,10 +86,14 @@ periodically refreshes repository, model and global index-build status. The
 global status does not identify a build's owner or repository.
 
 The interface presents repository and index readiness, model availability,
-search method, question, answer and source excerpts. It retains a previous
+search method, question, answer and source excerpts. It offers Semantic,
+Keyword, Hybrid, Iterative and experimental repository Agent; repository-free
+context and richer Agent display parity are not currently offered. It retains a previous
 answer when a later attempt fails and warns when the displayed answer is stale.
 While answering, the main panel shows the polled phase and elapsed time and,
 for Iterative searches, available model-call and literal-search counts and stage.
+For Agent, it shows bounded decision and tool counts and the action trace,
+including an incomplete-trace notice on failure.
 Completed answers show attribution, timings and expandable search details.
 Answer text supports limited native formatting (headings, bold, emphasis,
 inline and fenced code, and unordered list markers). Unsupported Markdown may
@@ -98,7 +102,7 @@ images. An isolated noVNC fixture detected the progress label, Retrieval phase,
 answer text and source using OCR; rendered formatting, real-model behavior and
 screen-reader access remain unverified. Mermaid previews appear within their
 source, whose collapsed header marks diagrams, including those beyond the preview
-limit. Previews use the shared
+limit. Diagrams in model answers are not previewed in Avalonia. Previews use the shared
 API and default Compose includes an isolated renderer; original
 source text is retained on failure. See the
 [deployment guide](../../deployment.md#mermaid-renderer) for validation limits.

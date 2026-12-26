@@ -17,7 +17,7 @@ The default [`compose.yaml`](../../../deploy/docker/compose.yaml) describes:
 | `ollama` | Local answer-model service, contacted by the API |
 | `mcp` profile | Optional stdio retrieval adapter, isolated from the network |
 | Repository bind mount | Makes the configured repository available read-only |
-| Named volumes | Persist indexes, embedding assets and Ollama model data separately |
+| Named volumes | Persist indexes, embedding assets, Ollama models and saved chat history separately |
 
 The Compose configuration publishes only the gateway, at
 `127.0.0.1:${APP_PORT:-8501}:8080`, for both Docker and Podman. Streamlit has

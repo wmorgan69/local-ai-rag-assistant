@@ -36,10 +36,12 @@ from rag_repo.api.services import (
     RepositoryConfigurationError,
 )
 from rag_repo.core import indexing as indexing_module
+from rag_repo.core.agent_harness import AgentHarnessError
 from rag_repo.core.retrieval import IterativeDeadlineError, IterativeLimitError
 
 MAX_REQUEST_BYTES = 64 * 1024
 MAX_RESULT_BYTES = 1024 * 1024
+MAX_LOGICAL_PROGRESS_BYTES = 256 * 1024
 ANSWER_STARTUP_CLEANUP_SECONDS = 120.0
 LOGGER = logging.getLogger(__name__)
 
@@ -84,6 +86,7 @@ def api_error_message(error: Exception, fallback: str) -> str:
             AnswerWorkerBusyError,
             IterativeDeadlineError,
             IterativeLimitError,
+            AgentHarnessError,
             indexing_module.IndexBuildInputError,
         ),
     ):
@@ -96,7 +99,7 @@ class AnswerRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2_000)
     repository_scope: str = Field(min_length=1, max_length=2_048)
     model: str = Field(min_length=1, max_length=512)
-    method: str = Field(pattern=r"^(Semantic|Keyword|Hybrid|Iterative)$")
+    method: str = Field(pattern=r"^(Semantic|Keyword|Hybrid|Iterative|Agent)$")
 
 
 class ModelLoadRequest(BaseModel):
@@ -109,9 +112,20 @@ class MermaidRenderRequest(BaseModel):
     source: str = Field(min_length=1, max_length=MAX_SOURCE_BYTES)
 
 
+class IndexBuildProgressResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    state: str = Field(pattern=r"^(running|cancelling)$")
+    repository_label: str | None = Field(default=None, min_length=1, max_length=512)
+    phase: str = Field(min_length=1, max_length=64)
+    completed: int = Field(ge=0)
+    total: int = Field(ge=0)
+    elapsed: float = Field(ge=0)
+
+
 class IndexBuildStatusResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     index_build_active: bool
+    progress: IndexBuildProgressResponse | None = None
 
 
 class IndexSnapshotStatusResponse(BaseModel):
@@ -399,6 +413,63 @@ def create_app(
             "state": state,
             "progress": progress,
         }
+
+        def reduce_progress_details() -> bool:
+            logical = progress.get("logical_progress")
+            if (
+                not isinstance(logical, dict)
+                or logical.get("completeness") != "complete"
+                or not isinstance(logical.get("activity"), list)
+            ):
+                return False
+            reduced_activity = [
+                {
+                    "sequence": event["sequence"],
+                    "action": event["action"],
+                    "status": event["status"],
+                    "request": {},
+                    "result": {},
+                }
+                for event in logical["activity"]
+            ]
+            logical = {"completeness": "reduced", "activity": reduced_activity}
+            progress["logical_progress"] = logical
+            progress["completeness"] = "reduced"
+            details = progress.get("details")
+            if isinstance(details, dict):
+                details = dict(details)
+                activity = details.get("activity")
+                if isinstance(activity, list):
+                    details["activity"] = [
+                        {
+                            "sequence": event["sequence"],
+                            "action": event["action"],
+                            "status": event["status"],
+                            "request": {},
+                            "result": {},
+                        }
+                        for event in activity
+                        if isinstance(event, dict)
+                        and {"sequence", "action", "status"} <= event.keys()
+                    ]
+                progress["details"] = details
+            response["progress"] = progress
+            return True
+
+        def unavailable_progress() -> dict:
+            reduced = {
+                "phase": progress.get("phase", "Unknown"),
+                "completed": progress.get("completed", 0),
+                "total": progress.get("total", 1),
+            }
+            if "logical_progress" in progress:
+                reduced.update(
+                    completeness="unavailable",
+                    logical_progress={"completeness": "unavailable", "activity": []},
+                    publication=progress.get("publication", "not_published"),
+                )
+            return reduced
+
         if job.error is not None:
             response["error"] = dict(job.error)
         if job.result is not None:
@@ -416,18 +487,33 @@ def create_app(
                 0,
                 900 - int(monotonic() - job.completed_at),
             )
+        if "logical_progress" in response["progress"]:
+            response["progress"]["publication"] = (
+                "published"
+                if response["state"] == "success" and "result" in response
+                else "pending"
+                if response["state"] in {"queued", "running", "cancelling"}
+                else "not_published"
+            )
         if len(json.dumps(response, ensure_ascii=False).encode("utf-8")) > MAX_RESULT_BYTES:
-            response.pop("result", None)
-            response["progress"] = {
-                "phase": progress.get("phase", "Unknown"),
-                "completed": progress.get("completed", 0),
-                "total": progress.get("total", 1),
-            }
-            response["state"] = "failure"
-            response["error"] = {
-                "code": "result_too_large",
-                "message": "The serialized job response exceeds 1 MiB.",
-            }
+            reduce_progress_details()
+            if len(json.dumps(response, ensure_ascii=False).encode("utf-8")) > MAX_RESULT_BYTES:
+                response["progress"] = unavailable_progress()
+            if len(json.dumps(response, ensure_ascii=False).encode("utf-8")) > MAX_RESULT_BYTES:
+                response.pop("result", None)
+                response["state"] = "failure"
+                response["error"] = {
+                    "code": "result_too_large",
+                    "message": "The serialized job response exceeds 1 MiB.",
+                }
+        if "logical_progress" in response["progress"]:
+            response["progress"]["publication"] = (
+                "published"
+                if response["state"] == "success" and "result" in response
+                else "pending"
+                if response["state"] in {"queued", "running", "cancelling"}
+                else "not_published"
+            )
         return response
 
     def client_hash(token: str) -> str:
@@ -441,22 +527,78 @@ def create_app(
         )
         return JSONResponse(status_code=202, content=serialize_job(app.state.jobs.get(job_id)))
 
-    def update_answer_progress(job_id: str, worker, generations=None) -> None:
+    def update_answer_progress(job_id: str, worker, generations=None) -> bool:
+        try:
+            _update_answer_progress(job_id, worker, generations)
+            return True
+        except Exception:
+            LOGGER.exception("Answer progress processing failed.")
+            try:
+                worker.cancel()
+            except Exception:
+                LOGGER.exception("Answer worker cancellation failed.")
+            app.state.jobs.complete(
+                job_id,
+                state="failure",
+                error={
+                    "code": "answer_failed",
+                    "message": (
+                        "Answer progress could not be published. "
+                        "Cancellation was requested; backend termination is unconfirmed."
+                    ),
+                },
+                allow_failure_after_cancellation=True,
+                progress={
+                    "phase": "Unavailable",
+                    "completeness": "unavailable",
+                    "logical_progress": {"completeness": "unavailable", "activity": []},
+                    "publication": "not_published",
+                },
+            )
+            return False
+
+    def _update_answer_progress(job_id: str, worker, generations=None) -> None:
         snapshot = worker.snapshot()
         if snapshot is None:
             return
+        details = dict(snapshot.details)
         elapsed = 0.0
         if snapshot.started:
             elapsed = max(0.0, perf_counter() - snapshot.started)
         progress = {
             "phase": snapshot.phase or "Finishing",
             "elapsed": elapsed,
-            "details": dict(snapshot.details),
+            "details": details,
             "timings": dict(snapshot.timings),
         }
+        if snapshot.phase == "Loading model":
+            progress["phase_elapsed"] = max(0.0, perf_counter() - snapshot.phase_started)
+        logical = getattr(snapshot, "logical_progress", None)
+        if logical is not None:
+            logical = logical.bounded(max_bytes=MAX_LOGICAL_PROGRESS_BYTES)
+            logical_wire = logical.to_dict()
+            progress["logical_progress"] = logical_wire
+            progress["completeness"] = logical.completeness
+            progress["publication"] = "pending"
+            if logical.completeness != "complete":
+                sequences = {event["sequence"] for event in logical_wire["activity"]}
+                activity = details.get("activity")
+                if isinstance(activity, list):
+                    progress["details"]["activity"] = [
+                        {
+                            "sequence": event["sequence"],
+                            "action": event["action"],
+                            "status": event["status"],
+                            "request": {},
+                            "result": {},
+                        }
+                        for event in activity
+                        if isinstance(event, dict) and event.get("sequence") in sequences
+                    ]
         if generations is not None:
             progress["generations"] = [list(generation) for generation in generations]
-        app.state.jobs.set_progress(job_id, progress)
+        json.dumps(progress, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        app.state.jobs.set_progress(job_id, progress, revision=getattr(snapshot, "revision", None))
 
     @app.post("/v1/sessions", status_code=201)
     def create_session(request: Request):
@@ -515,7 +657,10 @@ def create_app(
     @app.get("/v1/index-build-status", response_model=IndexBuildStatusResponse)
     def index_build_status(request: Request) -> dict:
         require_session(request)
-        return {"index_build_active": app.state.jobs.index_build_active()}
+        return {
+            "index_build_active": app.state.jobs.index_build_active(),
+            "progress": app.state.jobs.index_build_progress(),
+        }
 
     @app.get("/v1/index-snapshot-status", response_model=IndexSnapshotStatusResponse)
     def index_snapshot_status(request: Request) -> dict:
@@ -706,10 +851,14 @@ def create_app(
             return JSONResponse(status_code=200, content=serialize_job(job))
         job = app.state.jobs.get(job_id)
         try:
+            repository_label = None
             if app.state.service is None:
                 raise APIServiceError("API repository service is unavailable.")
             if hasattr(app.state.service, "repository_by_id"):
-                app.state.service.repository_by_id(repository_id)
+                repository = app.state.service.repository_by_id(repository_id)
+                repository_label = getattr(repository, "label", None)
+                if not isinstance(repository_label, str):
+                    repository_label = None
         except Exception as exc:
             LOGGER.exception("Index job preflight failed.")
             code = (
@@ -736,6 +885,7 @@ def create_app(
             return JSONResponse(status_code=202, content=serialize_job(job))
         index_started = perf_counter()
         progress: dict[str, Any] = {
+            "repository_label": repository_label,
             "phase": "Starting",
             "completed": 0,
             "total": 1,
@@ -932,7 +1082,11 @@ def create_app(
         try:
             if app.state.service is None:
                 raise APIServiceError("API answer service is unavailable.")
-            if payload.repository_scope != "all" and hasattr(app.state.service, "repository_by_id"):
+            if (
+                (payload.method != "Agent" or payload.repository_scope != "none")
+                and payload.repository_scope != "all"
+                and hasattr(app.state.service, "repository_by_id")
+            ):
                 app.state.service.repository_by_id(payload.repository_scope)
             prepared = app.state.service.prepare_answer(
                 question=payload.question,
@@ -957,6 +1111,12 @@ def create_app(
                 "elapsed": 0.0,
                 "generations": [list(generation) for generation in prepared_ref.generations],
             }
+            if getattr(prepared_ref, "context", None) is not None:
+                job.progress.update(
+                    completeness="complete",
+                    logical_progress={"completeness": "complete", "activity": []},
+                    publication="pending",
+                )
             app.state.jobs.set_progress(job_id, job.progress)
             prepared.worker.start()
         except Exception as exc:
@@ -1032,7 +1192,8 @@ def create_app(
             return JSONResponse(status_code=202, content=serialize_job(job))
 
         def observe():
-            update_answer_progress(job_id, prepared_ref.worker, prepared_ref.generations)
+            if not update_answer_progress(job_id, prepared_ref.worker, prepared_ref.generations):
+                return
             done, answer_result, error = prepared_ref.worker.outcome()
             if not done:
                 return
@@ -1154,11 +1315,16 @@ def _environment_service() -> RAGServices:
             "sentence-transformers/all-MiniLM-L6-v2",
         ),
         ollama_url=os.environ.get("OLLAMA_URL", "http://ollama:11434"),
-        ollama_model=os.environ.get("OLLAMA_MODEL") or "mimo-v2.6:9b",
+        ollama_model=os.environ.get("OLLAMA_MODEL") or "mimo-v2.6:9b-q4_K_M",
         ollama_models=os.environ.get("OLLAMA_MODELS", ""),
         repository_label=os.environ.get("REPOSITORY_LABEL", ""),
         single_url=os.environ.get("REPOSITORY_URL", ""),
         urls=os.environ.get("REPOSITORY_URLS", ""),
+        local_repository_root=(
+            Path(os.environ["LOCAL_REPOSITORY_ROOT"])
+            if os.environ.get("LOCAL_REPOSITORY_ROOT")
+            else None
+        ),
     )
 
 

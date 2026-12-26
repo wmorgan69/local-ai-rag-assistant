@@ -3,10 +3,10 @@
 The implemented FastAPI service in
 [`rag_repo.api.server`](../../packages/python/src/rag_repo/api/server.py)
 provides the repository, index, model and answer operations used by the
-Streamlit adapter. It is an application-local API, not a public or
+Streamlit and Avalonia adapters. It is an application-local API, not a public or
 multi-tenant service.
 
-![Current implementation architecture: Streamlit calls the authenticated API; the API uses shared core and Ollama; independent MCP uses shared core.](../diagrams/rag-flow.svg)
+![Current implementation architecture: Streamlit calls the authenticated API; the API uses shared core and Ollama; independent MCP uses shared core.](../diagrams/architecture/rag-flow.svg)
 
 This is the actual code architecture. The separate
 [UI/API separation proposal](../plans/ui-api-separation-spec.md) and its PNG
@@ -76,13 +76,13 @@ host/origin policy still applies.
 |---|---|---|
 | `POST /sessions` | Client token only | `201`; creates an in-memory session |
 | `GET /repositories` | — | Configured repository identities, labels, availability and index state; also reports whether an index build is active |
-| `GET /index-build-status` | — | Global `index_build_active` flag; does not rescan indexes |
+| `GET /index-build-status` | — | Global `index_build_active` flag and a safe summary of the active build's state, repository label, phase, counts and elapsed time; does not rescan indexes |
 | `GET /index-snapshot-status` | — | `repository_generations` map of opaque repository IDs to generation IDs or `null` |
 | `GET /models` | — | Configured and installed model names, Ollama status and allocation observations |
 | `POST /model-checks` | — | Rechecks the model status by querying Ollama |
 | `POST /model-load-jobs` | `{"model":"..."}` | Starts a model-load job for a configured, installed model |
 | `POST /repositories/{repository_id}/index-jobs` | — | Starts an index-build job for a configured repository |
-| `POST /answer-jobs` | `{"question":"…","repository_scope":"…","model":"…","method":"Semantic"}` | Starts an answer job; method is `Semantic`, `Keyword`, `Hybrid` or `Iterative`; scope is an opaque repository ID or `all` (the latter requires multiple configured repositories) |
+| `POST /answer-jobs` | `{"question":"…","repository_scope":"…","model":"…","method":"Semantic"}` | Starts an answer job; method is `Semantic`, `Keyword`, `Hybrid`, `Iterative` or `Agent`. Agent accepts `none` (no repository), a discovered opaque repository ID, or `all` (multiple configured repositories). Scoped requests require current indexes for every selected repository. General and the old `general` scope are removed without aliases. |
 | `POST /mermaid-renders` | `{"source":"flowchart LR\n A --> B"}` | Returns a bounded `image/png`, or `503 renderer_unavailable` when the renderer cannot be reached |
 | `GET /jobs/{job_id}` | — | Returns this session's job state, progress, result/error and expiry information |
 | `POST /jobs/{job_id}/cancel` | — | Requests cancellation of this session's job |
@@ -108,6 +108,11 @@ most 256 characters. Reusing the key for the same client, session, operation
 and canonical request returns the original job. Reusing it with different
 input returns `409 idempotency_conflict`.
 
+The global index-build status summary is available to authenticated sessions so
+the UI can show progress when another session owns the build. It omits job IDs,
+file paths and skipped-file details. Full job progress remains available only
+through the owning session's `GET /jobs/{job_id}` endpoint.
+
 Errors use an object shaped like
 `{"error":{"code":"...","message":"..."}}`. Validation and capacity errors
 are explicit; common statuses include `401`, `403`, `404`, `409`, `410`,
@@ -116,14 +121,78 @@ are explicit; common statuses include `401`, `403`, `404`, `409`, `410`,
 client-facing message; API service logs may contain diagnostic details and
 should be protected accordingly.
 
+## Agent answer-job progress
+
+For `Agent`, answer-job polling exposes the latest available
+activity snapshot in `progress.details`. A successful answer also includes
+`result.details` alongside its answer, attribution and sources. Relevant
+details include `model_calls`, `tool_steps`, `stop_reason` and the ordered
+`activity` list. Each event has a one-based `sequence`, `action`, `status`,
+`request` and `result`. A repository-free Agent display event can look like:
+
+```json
+{
+  "sequence": 1,
+  "action": "Show code",
+  "status": "ready to display",
+  "request": {},
+  "result": {"content": "<h1>Hello</h1>", "language": "html", "evidence_ids": []}
+}
+```
+
+Agent events can also be `Show Mermaid`, with source in `result.content`,
+or `Finish`. In repository-scoped Agent, validated `Show code` and
+`Show Mermaid` results additionally include `evidence_ids` for the selected
+job-local sources. Agent events describe `Search`, `Inspect` and `Finish`
+actions and their bounded request and result data. Polling returns a
+snapshot, not only new events; clients should use `sequence` to identify
+previously displayed entries. Agent display content is unverified and must
+not be executed. Mermaid previews require the separate renderer endpoint.
+
+Repository-free Agent uses explicit `repository_scope: "none"`.
+Scoped Agent accepts one discovered repository or `all` with current indexes
+for the complete scope. Its single loop uses bounded Hybrid search, inspection
+and validated display actions. Context selection does not imply index readiness.
+After a display action, an insufficient-evidence finish is rejected as a
+failure with partial activity rather than completing without the evidence
+needed to preserve provenance.
+
+Agent progress adds `logical_progress` with normalized activity
+and `completeness` (`complete`, `reduced`, or `unavailable`), plus the same
+top-level progress `completeness` and a `publication` state (`pending`,
+`published`, or `not_published`). A successful published result adds
+`logical_result`, with versioned captured context, outcome, sources and
+activity. Existing fields remain available; clients can ignore these additive
+fields. `complete` describes the snapshot, not job completion. A reduced
+snapshot retains event sequence and status but may omit request and result
+details; unavailable has no activity. Deduplicate by sequence.
+
+On failure or cancellation, `progress.details` can retain partial activity;
+it is not a successful answer. Use the job `state` and any `error` as the
+authoritative terminal outcome: `stop_reason` may be absent or null. Progress
+may also be reduced if the serialized response exceeds its size limit.
+Activity and results are visible only to the owning session and follow the
+job retention limits below.
+
 ## Session, job and retention lifecycle
 
 Lifecycle state is process-local:
 
 - Up to 128 active sessions are admitted. A session expires after 30 minutes
   idle; expiration requests cancellation of its running jobs.
-- At most four answer jobs, one index build and one model-load operation can
+- At most four answer jobs, one index build and one explicit model-load job can
   run concurrently per API process.
+- Answer jobs check current model allocation and preload an installed, unloaded
+  model before retrieval/generation. This preload runs inside the same answer
+  worker and its cancellation/heartbeat lifecycle, reports a `Loading model`
+  phase with `phase_elapsed` separate from total answer elapsed, and uses the
+  existing 120-second model-load deadline. Running models skip preload;
+  allocation-check and load failures fail the answer job. No model
+  downloads occur. Concurrent answer preloads are bounded by the answer-worker
+  limit, not by the separate explicit model-load-job slot.
+  As with explicit loading, cancellation cannot interrupt a request still
+  awaiting HTTP response headers; stopping can remain pending, and the deadline
+  is not a strict total bound for trickling headers.
 - Up to 100 completed-job results are retained. Results expire 15 minutes
   after completion; an expired job returns `410 result_expired`.
 - Up to 1,000 idempotency records are kept for up to 24 hours, subject to
@@ -154,6 +223,13 @@ make API job state durable.
 - The API reads configured repository data, builds/publishes indexes and
   coordinates embeddings, retrieval and Ollama calls. It is not a general
   Ollama or filesystem proxy.
+- Agent answer jobs use the same authenticated session ownership,
+  cancellation and bounded model transport. With `repository_scope:
+  "none"`, Agent remains display-only and repository-free. With one
+  discovered repository ID or `all`, it adds bounded search/inspection and validates
+  display actions against selected evidence. Repository-free
+  output is unverified and not repository-grounded; scoped output remains
+  unverified. Missing/stale retrieval never falls back to a repository-free answer.
 - The independent MCP adapter uses `rag_repo.core` for read-only discovery
   and retrieval. It does not call the HTTP API, build indexes or generate
   answers.

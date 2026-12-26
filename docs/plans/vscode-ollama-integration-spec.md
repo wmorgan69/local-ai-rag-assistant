@@ -48,7 +48,7 @@ Allow a local VS Code client to use an installed model served by the project's
 Ollama service, while keeping host access private by default and preserving
 the app's existing RAG workflow, repository mounts, indexes and model volumes.
 
-![Local VS Code access to the project Ollama service](../diagrams/vscode-ollama-integration.svg)
+![Local VS Code access to the project Ollama service](../diagrams/integrations/vscode-ollama-integration.svg)
 
 ## Requirements
 

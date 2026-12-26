@@ -115,10 +115,12 @@
             <StackPanel x:Name="SearchSection" Spacing="10" Margin="0,10,0,0">
               <TextBlock Text="Search" FontSize="16" FontWeight="SemiBold"/>
               <TextBlock Text="Search method"/>
-              <ComboBox ItemsSource="{Binding SearchMethods}" SelectedItem="{Binding SearchMethod}"
+              <ComboBox ItemsSource="{Binding SearchMethods}" SelectedItem="{Binding SearchMethodSelection}"
                         HorizontalAlignment="Stretch" AutomationProperties.Name="Search method"/>
+              <TextBlock Text="Experimental read-only harness: up to 5 model decisions and 4 tool steps."
+                         TextWrapping="Wrap" Foreground="#CBD5E1" IsVisible="{Binding IsAgentSelected}"/>
               <Expander x:Name="SearchGuidance" Header="Search method guidance" IsExpanded="False">
-                <TextBlock Text="Semantic searches by meaning; Keyword uses terms; Hybrid combines both. Iterative uses bounded planning and evidence evaluation, not independent verification."
+                <TextBlock Text="Semantic searches by meaning; Keyword uses terms; Hybrid combines both. Iterative uses bounded planning and evidence evaluation, not independent verification. Agent (experimental) chooses read-only search actions within five model decisions and four tool steps; its trace is not independent verification."
                            TextWrapping="Wrap" Foreground="#CBD5E1"/>
               </Expander>
             </StackPanel>
@@ -188,6 +190,16 @@
                 <SelectableTextBlock x:Name="AnswerProgressText" Text="{Binding AnswerProgress}" TextWrapping="Wrap"
                                      AutomationProperties.LiveSetting="Polite"/>
               </Border>
+              <StackPanel Spacing="6" IsVisible="{Binding ShowAgentActivity}">
+                <TextBlock Text="{Binding AgentActivityNotice}" TextWrapping="Wrap"
+                           IsVisible="{Binding HasAgentActivityNotice}" Foreground="#FCA5A5"/>
+                <Expander Header="Agent activity" IsVisible="{Binding HasAgentActivity}">
+                  <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto"
+                                HorizontalScrollBarVisibility="Disabled">
+                    <SelectableTextBlock Text="{Binding AgentActivity}" TextWrapping="Wrap"/>
+                  </ScrollViewer>
+                </Expander>
+              </StackPanel>
             </StackPanel>
 
             <SelectableTextBlock Text="{Binding AnswerWarning}" Foreground="#FCA5A5" TextWrapping="Wrap"/>

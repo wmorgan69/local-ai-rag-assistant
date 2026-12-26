@@ -11,6 +11,12 @@ that a result is relevant or that a model's answer is correct.
 | Hybrid | Both meaning and literal matches may help | Combining rankings does not prove relevance. |
 | Iterative | Evidence suggests follow-up terms are needed | Additional model calls take time and their assessments can be wrong. |
 
+**Agent (experimental)** is a separate context-driven answer mode, not another
+ranking algorithm. With one or All repositories it can choose bounded Hybrid
+searches and inspect returned sources; without a repository it uses
+display-only actions and does not retrieve evidence. See the
+[Agent harness guide](../architecture/agent-harness.md).
+
 Keyword ranking considers term coverage and frequency within indexed text.
 Hybrid uses **reciprocal rank fusion** (RRF): it combines positions in ranked
 lists rather than treating keyword and vector scores as comparable.

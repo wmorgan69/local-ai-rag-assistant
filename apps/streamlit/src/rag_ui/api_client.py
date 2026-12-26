@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import struct
 import uuid
@@ -381,6 +382,9 @@ class RAGAPIClient:
         return body
 
     def index_build_active(self) -> bool:
+        return self.index_build_status()["index_build_active"]
+
+    def index_build_status(self) -> dict[str, Any]:
         response, body = self._request(
             "GET",
             "/v1/index-build-status",
@@ -388,10 +392,52 @@ class RAGAPIClient:
         )
         if response.status_code != 200:
             self._raise(body)
+        if set(body) != {"index_build_active", "progress"}:
+            raise APIClientError("The API returned an invalid index-build status.")
         active = body.get("index_build_active")
         if not isinstance(active, bool):
             raise APIClientError("The API returned an invalid index-build status.")
-        return active
+        progress = body.get("progress")
+        if progress is not None:
+            expected_fields = {
+                "state",
+                "repository_label",
+                "phase",
+                "completed",
+                "total",
+                "elapsed",
+            }
+            if not isinstance(progress, dict) or set(progress) != expected_fields:
+                raise APIClientError("The API returned invalid index-build progress.")
+            elapsed = progress["elapsed"]
+            if (
+                not isinstance(progress["state"], str)
+                or progress["state"] not in {"running", "cancelling"}
+                or (
+                    progress["repository_label"] is not None
+                    and (
+                        not isinstance(progress["repository_label"], str)
+                        or not progress["repository_label"]
+                        or len(progress["repository_label"]) > 512
+                    )
+                )
+                or not isinstance(progress["phase"], str)
+                or not progress["phase"]
+                or len(progress["phase"]) > 64
+                or type(progress["completed"]) is not int
+                or progress["completed"] < 0
+                or type(progress["total"]) is not int
+                or progress["total"] < 0
+                or progress["completed"] > progress["total"]
+                or type(elapsed) not in {int, float}
+                or not math.isfinite(elapsed)
+                or elapsed < 0
+                or not active
+            ):
+                raise APIClientError("The API returned invalid index-build progress.")
+        elif active is False:
+            progress = None
+        return {"index_build_active": active, "progress": progress}
 
     def index_snapshot_status(self) -> dict[str, str | None]:
         response, body = self._request(

@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="800" viewBox="0 0 1120 800" role="img" aria-labelledby="title description">
+  <title id="title">Repository-scoped Agent harness answer and tool flow</title>
+  <desc id="description">A frontend submits a repository question through the authenticated API to the unified Agent harness with a captured scope and current index snapshots, five model decisions, four search, inspect or display tools and a 300-second cooperative deadline. Search returns up to six current matches with 300-character previews; follow-up searches retain new evidence with stable job-local IDs, up to 24 sources per job. Inspect returns a bounded excerpt. The model receives source previews, tool history and inspected excerpts. When no tool steps or later decisions remain, the response schema permits only finish and the server still validates the action. A premature insufficient-evidence finish is rejected and can be corrected within the remaining decision budget; at least one search is required. Finish selects up to six sources for answer generation with citation-reference validation, or reports insufficient evidence. Citation validity does not establish claim support. The frontend shows collapsed activity steps, stop reason and counts. Invalid actions, limits, timeouts and cancellation preserve partial activity. Animation illustrates one possible route: search, loop back, and finish with selected evidence.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#60A5FA"/>
+    </marker>
+    <style>
+      .node { fill:#1E293B; stroke:#60A5FA; stroke-width:2; }
+      .decision { fill:#172554; stroke:#F59E0B; stroke-width:2; }
+      .label { fill:#F8FAFC; font-family:Arial,sans-serif; font-size:17px; text-anchor:middle; }
+      .small { font-size:13px; }
+      .edge { fill:none; stroke:#60A5FA; stroke-width:2; marker-end:url(#arrow); }
+      .retry { fill:none; stroke:#F59E0B; stroke-width:2; stroke-dasharray:6 4; marker-end:url(#arrow); }
+      .branch { fill:none; stroke:#60A5FA; stroke-width:2; }
+      .step { fill:none; stroke:#FBBF24; stroke-width:5; stroke-linecap:round; stroke-linejoin:round; opacity:0; animation:highlight .5s linear; }
+      .step2 { animation-delay:.5s; }
+      .step3 { animation-delay:1s; }
+      .step4 { animation-delay:1.5s; }
+      .step5 { animation-delay:2s; }
+      .step6 { animation-delay:2.5s; }
+      .step7 { animation-delay:3s; }
+      .step8 { animation-delay:3.5s; }
+      .step9 { animation-delay:4s; }
+      @keyframes highlight {
+        0%, 100% { opacity:0; }
+        16%, 80% { opacity:1; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .step { animation:none; }
+      }
+    </style>
+  </defs>
+  <rect width="1120" height="800" rx="16" fill="#0F172A"/>
+
+  <path class="edge" d="M 235 85 H 285 M 485 85 H 535 M 735 85 H 785 M 885 120 V 185"/>
+  <path class="branch" d="M 885 255 V 285 H 155 M 885 285 H 965"/>
+  <path class="edge" d="M 155 285 V 340 M 425 285 V 340 M 695 285 V 340 M 965 285 V 340"/>
+  <path class="edge" d="M 155 410 V 470 H 260 V 500 M 425 410 V 500"/>
+  <path class="edge" d="M 150 535 H 25 V 155 H 635 V 120"/>
+  <path class="edge" d="M 695 410 V 500"/>
+  <path class="branch" d="M 695 570 V 610 H 565 M 695 610 H 830"/>
+  <path class="edge" d="M 565 610 V 650 M 830 610 V 650 M 965 410 V 500"/>
+  <path class="retry" d="M 765 220 H 705 M 495 185 V 165 H 635 V 120"/>
+  <path class="edge" d="M 350 570 V 615"/>
+
+  <g aria-hidden="true">
+    <path class="step" d="M 235 85 H 285 M 485 85 H 535 M 735 85 H 785"/>
+    <path class="step step2" d="M 885 120 V 185"/>
+    <path class="step step3" d="M 885 255 V 285 H 155 V 340"/>
+    <path class="step step4" d="M 155 410 V 470 H 260 V 500"/>
+    <path class="step step5" d="M 150 535 H 25 V 155 H 635 V 120"/>
+    <path class="step step6" d="M 735 85 H 785 M 885 120 V 185"/>
+    <path class="step step7" d="M 885 255 V 285 H 695 V 340"/>
+    <path class="step step8" d="M 695 410 V 500"/>
+    <path class="step step9" d="M 695 570 V 610 H 565 V 650"/>
+  </g>
+
+  <g>
+    <rect class="node" x="35" y="50" width="200" height="70" rx="12"/>
+    <text class="label" x="135" y="80">Frontend</text>
+    <text class="label small" x="135" y="102">Question and scope</text>
+    <rect class="node" x="285" y="50" width="200" height="70" rx="12"/>
+    <text class="label" x="385" y="80">Authenticated API</text>
+    <text class="label small" x="385" y="102">Session-owned job</text>
+    <rect class="node" x="535" y="50" width="200" height="70" rx="12"/>
+    <text class="label" x="635" y="80">Agent harness</text>
+    <text class="label small" x="635" y="102">Captured scope and index</text>
+    <rect class="node" x="785" y="50" width="200" height="70" rx="12"/>
+    <text class="label" x="885" y="80">Local model</text>
+    <text class="label small" x="885" y="102">Structured decision</text>
+    <rect class="decision" x="765" y="185" width="240" height="70" rx="12"/>
+    <text class="label" x="885" y="214">Validate decision</text>
+    <text class="label small" x="885" y="236">Action, arguments and limits</text>
+    <rect class="decision" x="285" y="185" width="420" height="70" rx="12"/>
+    <text class="label" x="495" y="214">Reject insufficient evidence before search</text>
+    <text class="label small" x="495" y="236">Request correction within remaining decisions</text>
+
+    <rect class="node" x="55" y="340" width="200" height="70" rx="12"/>
+    <text class="label" x="155" y="369">Search</text>
+    <text class="label small" x="155" y="391">Hybrid + source previews</text>
+    <rect class="node" x="325" y="340" width="200" height="70" rx="12"/>
+    <text class="label" x="425" y="369">Inspect</text>
+    <text class="label small" x="425" y="391">Prior job-local source ID</text>
+    <rect class="node" x="595" y="340" width="200" height="70" rx="12"/>
+    <text class="label" x="695" y="369">Finish</text>
+    <text class="label small" x="695" y="391">Up to 6 IDs; or insufficient</text>
+    <rect class="decision" x="865" y="340" width="200" height="70" rx="12"/>
+    <text class="label" x="965" y="369">Stop / failure</text>
+    <text class="label small" x="965" y="391">Invalid, limit or timeout</text>
+
+    <rect class="node" x="150" y="500" width="400" height="70" rx="12"/>
+    <text class="label" x="350" y="529">Record activity and evidence</text>
+    <text class="label small" x="350" y="551">6/search; 24/job; stable IDs; 300-char previews</text>
+    <rect class="decision" x="595" y="500" width="200" height="70" rx="12"/>
+    <text class="label" x="695" y="529">Evidence available?</text>
+    <text class="label small" x="695" y="551">Validate selected IDs</text>
+    <rect class="decision" x="865" y="500" width="200" height="70" rx="12"/>
+    <text class="label" x="965" y="529">Partial activity</text>
+    <text class="label small" x="965" y="551">Explicit terminal outcome</text>
+    <rect class="node" x="465" y="650" width="200" height="70" rx="12"/>
+    <text class="label" x="565" y="679">Grounded answer</text>
+    <text class="label small" x="565" y="701">Validate citations</text>
+    <rect class="node" x="730" y="650" width="200" height="70" rx="12"/>
+    <text class="label" x="830" y="679">Insufficient evidence</text>
+    <text class="label small" x="830" y="701">No generated answer</text>
+    <rect class="node" x="150" y="615" width="260" height="105" rx="12"/>
+    <text class="label" x="280" y="644">Frontend: Agent activity</text>
+    <text class="label small" x="280" y="667">Collapsed steps, stop reason, counts</text>
+    <text class="label small" x="280" y="690">Current matches; partial activity retained</text>
+  </g>
+  <text class="label small" x="515" y="633">Selected</text>
+  <text class="label small" x="860" y="633">None</text>
+  <text class="label small" x="560" y="745">5 decisions | 4 tools | 300-second cooperative deadline | At most 1 final answer call</text>
+  <text class="label small" x="560" y="765">Finish-only schema when no tool steps or later decisions remain</text>
+  <text class="label small" x="560" y="787">No shell, arbitrary file access or code execution; model output remains unverified</text>
+  <a href="./agent-harness-overview.svg" aria-label="Back to Agent harness overview">
+    <text class="label small" x="560" y="795">Open the Agent harness overview</text>
+  </a>
+</svg>

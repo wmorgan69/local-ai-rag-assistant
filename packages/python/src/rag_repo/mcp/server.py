@@ -40,6 +40,7 @@ class MCPSettings:
     repository_label: str
     repository_url: str = ""
     repository_urls: str = ""
+    local_repository_root: Path | None = None
 
     @classmethod
     def from_environment(cls) -> MCPSettings:
@@ -52,6 +53,11 @@ class MCPSettings:
             repository_label=os.environ.get("REPOSITORY_LABEL", "Configured repository"),
             repository_url=os.environ.get("REPOSITORY_URL", ""),
             repository_urls=os.environ.get("REPOSITORY_URLS", ""),
+            local_repository_root=(
+                Path(os.environ["LOCAL_REPOSITORY_ROOT"])
+                if os.environ.get("LOCAL_REPOSITORY_ROOT")
+                else None
+            ),
         )
 
 
@@ -97,6 +103,7 @@ class MCPService:
                 self.settings.repository_root,
                 single_url=self.settings.repository_url,
                 urls=self.settings.repository_urls,
+                local_root=self.settings.local_repository_root,
                 configured_label=self.settings.repository_label,
             )
         except (OSError, ValueError) as exc:

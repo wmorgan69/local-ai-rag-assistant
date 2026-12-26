@@ -2,8 +2,8 @@
 
 These guides use this repository assistant as a hands-on example for learning
 Python, C#, frontend frameworks, retrieval-augmented generation (RAG), MCP
-retrieval, local model deployment and application architecture. They explain concepts and
-point to the implementation;
+retrieval, agent harnesses, local model deployment and application architecture.
+They explain concepts and point to the implementation;
 the [technical documentation](../technical/README.md) remains the detailed
 implementation reference. Check the linked code and specifications for current
 behavior because implementation details can change.
@@ -16,6 +16,11 @@ Follow each path in order, or select a topic that interests you.
 
 1. [Application architecture and data flow](architecture/application-architecture.md)
 2. [Infrastructure architecture](architecture/infrastructure-architecture.md)
+3. [Agent harnesses: bounded model decisions](architecture/agent-harness.md)
+
+### Modern AI development
+
+1. [Modern AI development types](modern-ai-development/modern-ai-development-types.md)
 
 ### Python and Streamlit
 

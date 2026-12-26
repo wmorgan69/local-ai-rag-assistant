@@ -1,267 +1,414 @@
-# Read-only agent harness specification
+# Read-only Agent harness specification
 
-**Status:** Proposed; not implemented or validated.
+**Recorded:** 2026-12-25
 
-**Recorded:** 2026-12-22
+**Status:** Unified Agent implementation in the Python core, authenticated
+answer-job API and Streamlit. Avalonia currently exposes repository Agent only;
+its remaining context and display parity is specified in the
+[desktop specification](frontends/dotnet-avalonia-desktop-spec.md).
+Real-model quality, structured-output compatibility and comprehensive human
+desktop/mobile accessibility evaluation are not established by unit tests.
+Streamlit's local saved chat history is implemented; follow-up conversation
+context, the inspector and consolidated model-loading presentation described
+below remain proposals. The current answer API does not send prior turns to
+the model.
 
-## Goal
+## Goal and scope
 
-Demonstrate how a local model and an application-controlled harness can work
-together as a read-only repository question-answering agent. The model proposes
-actions; the harness supplies instructions and tools, validates and executes
-permitted actions, returns their results, and enforces limits. Make that
-interaction visible without presenting model-generated explanations as private
-reasoning or verified facts.
+Provide one **Agent** option and one application-controlled decision/action
+loop in `rag_repo.core.agent_harness`. It replaces the separate General and
+repository-search harnesses. There is no General mode or compatibility alias.
+Semantic, Keyword, Hybrid and Iterative keep their existing behavior; Semantic
+remains the default. Agent does not replace Iterative's bounded planning and
+evidence-evaluation workflow.
 
-The existing [Iterative search](search-modes-spec.md) already uses bounded
-model-guided planning and evidence evaluation. The proposed mode differs by
-letting the model choose the next action from a small explicit tool set and by
-showing the actual tool activity. It is not a replacement for Iterative and is
-not a general-purpose coding agent.
+The model proposes actions. The harness validates permitted actions, executes
+read-only tools, returns observations, enforces limits and validates the final
+answer. The activity trace shows actual operations, not private reasoning or
+independent verification.
+
+## Context and retrieval readiness
+
+| Captured context | Capabilities | Readiness |
+|---|---|---|
+| `none` | `show_code`, `show_mermaid`, `finish` | Configured, installed answer model; no repository discovery, index or embeddings dependency |
+| `repository` | Display actions plus scoped `search`, `inspect`, `finish` | One discovered, available repository with a compatible, current index |
+| `all` | The same scoped actions across the captured repositories | Multiple configured repositories, all available with compatible, current indexes |
+
+Context is explicit user intent, not proof that vectors are available.
+Missing, incompatible or stale indexes are surfaced; they never cause a
+repository request to become a repository-free answer. Do not infer context
+from the question, expand it dynamically, substitute another model or silently
+change methods.
+
+The API resolves context before constructing the worker. Only repository
+context supplies the harness with its captured Hybrid search callback.
+Hybrid retrieval combines vector similarity and keyword ranking; it reuses
+existing indexes, embeddings, scanner exclusions and repository attribution.
+Inspect resolves an indexed excerpt returned by this job, not an arbitrary
+model-selected file path. Selecting Agent does not itself rebuild an index.
+
+File context is **future only**. A later design may support direct inspection
+of an explicitly selected file and optional vector retrieval over its chunks.
+Reading a selected file need not require embeddings. This implementation adds
+no file-selection UI, API scope or arbitrary filesystem tool.
 
 ## User experience
 
-- Rename **Search method** to **Search & answer mode** and add **Agent
-  (experimental)** alongside Semantic, Keyword, Hybrid and Iterative.
-  Semantic remains the default; preserve existing modes and their behavior.
-- Explain in the selector help that Agent chooses read-only search actions
-  within a limited harness, while Iterative uses its existing bounded
-  search-and-refine workflow. Agent uses Hybrid search internally; it does not
-  add a second search selector.
-- Keep the existing question, repository scope, answer-model selection, index
-  readiness, source cards, timings, warnings and cooperative **Stop** action.
-  Capture the question, selected model, mode and scope at submission and show
-  them with the resulting answer, even if the controls subsequently change.
-- In the answer area, show a live **Agent activity** timeline and retain it
-  with the completed result. Each event shows its actual action and status;
-  expandable details show the validated tool request and bounded result,
-  including source identifiers and locations where applicable. Show empty
-  results and errors rather than implying success. For example:
+- Offer Semantic, Keyword, Hybrid, Iterative and **Agent (experimental)** in
+  **Search & answer mode**. Agent defaults to **No repository**, and offers
+  one repository or **All repositories** when multiple are configured.
+- Present submitted questions and answers as a chronological chat history for
+  every search mode. A turn retains its submitted mode, context/repository,
+  answer model, index generations, answer, timing, source evidence and Agent
+  activity. Changing controls does not rewrite or relabel earlier turns.
+- The [Modern Console concept](../ux/concepts/v2/modern-console-hidef.png)
+  proposes a compact desktop and mobile chat-first layout with slate surfaces,
+  teal accents, a compact chat title and New chat action, sidebar controls,
+  an activity row and a pinned composer. Its model selector and example prompts
+  share the composer footer with an icon-only send control. Streamlit now
+  implements a compact Chat toolbar pinned below its app header, with an
+  accessible icon-only New chat action, a saved-state control, slate/teal
+  presentation and pinned composer; the concept remains an illustrative design,
+  not a screenshot, exact layout contract or model-quality result.
+- Add **New chat** to clear the current session's displayed transcript and start
+  a new turn set. Disable it while an answer or index operation is active, or
+  require an explicit stop-and-clear action. Clearing the transcript does not
+  change the selected controls or remove persisted indexes/models.
+- Treat history as presentation context only unless conversation context is
+  separately implemented and disclosed. The answer API receives the latest
+  question and its captured scope; it does not infer prior-turn context or send
+  earlier answers to the model as implicit prompt history.
+- Retain the latest 20 completed, failed or cancelled turns in Streamlit session
+  state, with a visible notice when earlier turns are removed. History is not
+  persisted across sessions. Each turn owns its preview cache and timing footer.
+  Across history and the active turn, PNG previews share a 32 MiB budget;
+  previews beyond it are omitted explicitly while their source remains visible.
+  Scope/index changes discard affected partial content as well as the answer.
+- Place the question draft and example prompts beside or immediately below the
+  history. The composer remains available at the bottom on desktop and mobile.
+  Example prompt selection replaces only the draft and never submits.
+- Show live timing for the active turn, followed by the completed repository,
+  retrieval/search, model, display or Agent phase timings and total where
+  applicable. The timing footer belongs to the turn, not the whole transcript.
+- Stack controls and conversation on narrow screens; keep mode, scope, index
+  status and source actions accessible without relying on color alone. Keep
+  model selection reachable in the pinned composer footer.
+- In Streamlit, mode and context precede model status/load controls and index
+  in the sidebar. The answer-model selector is below the prompt in the pinned
+  composer, without a duplicate selector in the sidebar. It selects the model
+  for the next turn; capture that selection with the turn. The proposed
+  consolidated model presentation below replaces the sidebar model section;
+  it is not yet implemented.
+- Label the no-repository scope **Agent scope: No repository**, without a
+  placeholder ID. Repository choices retain opaque IDs to disambiguate labels.
+- No-repository Agent works when discovery fails. **Refresh repository list**
+  explicitly retries discovery; owned index jobs and queued refreshes remain
+  monitored independently.
+- Scoped Agent requires explicit index builds. All starts no automatic builds;
+  grouped index cards allow refreshing a repository without changing context.
+  Detailed build progress and cancellation remain in the sidebar; the main
+  pane shows one compact notice.
+- Preserve the question draft on mode/context changes. Example prompts use
+  general examples for no-repository Agent and repository examples for scoped
+  Agent and the other modes. Selecting an example does not submit it.
+- Capture the exact question, model, mode, scope and index generations.
+  Preserve a previous answer after a failed or stopped request. Never relabel
+  its attribution using the current controls.
+- Retain automatic preload of an installed, unloaded model within the answer
+  job, **Loading model** phase timing and cooperative **Stop**. Ask never
+  downloads a missing model or creates a separate UI loading job.
+- **Proposed model-loading presentation:** Remove model status, load and
+  recheck controls from the left panel. Keep model selection and accessible
+  readiness, errors and recheck in the composer area; selecting a model does
+  not load or download it. On Ask, check the captured model's current
+  allocation. If unloaded, show an indeterminate loading animation, model name
+  and elapsed time in the active turn, with a loading status by the selector.
+  Continue the same answer automatically when loading succeeds. Show **Stop**
+  throughout, explain that cancellation does not confirm Ollama inference
+  stopped, and retain the question and a retry path on failure. Missing
+  models and connection failures must remain explicit; do not silently select
+  another model. A loading animation must respect reduced-motion preferences.
+  Once loading ends, transition to answer progress without implying the model
+  will remain loaded or that GPU allocation is guaranteed.
+- Show ordered validated activity, counts and stop reason. Show generated
+  code and Mermaid source live as display-only, unverified output. Mark it
+  partial until completion and retain that label on failure or cancellation.
+  Keep active activity in the transcript, outside the composer, so Stop remains
+  reachable without scrolling through generated output.
+- Use isolated Mermaid previews; leave source visible when rendering fails.
+  Repository-free answers are labeled unverified and not repository-grounded,
+  with no repository citations, source cards or uncited-answer warning.
+- If scope or a pinned index generation changes, cancel and discard the
+  affected answer. Cancellation does not confirm that Ollama inference stopped.
 
-  1. Search for `configuration loading` — sources found.
-  2. Inspect a returned source — excerpt and line references.
-  3. Search for `startup configuration usage` — sources found.
-  4. Finish — answer with citations, or insufficient evidence.
+The [Streamlit behavior baseline](frontends/streamlit-behavior-baseline.md)
+records current presentation. Older separate-mode concepts are historical
+illustrations, not specifications for the unified Agent.
 
-  These terms and outcomes are illustrative, not claims about a repository.
-  Status labels are generated from harness events, not invented summaries of
-  model thought. Do not expose hidden chain-of-thought or claim that activity
-  is the model's internal reasoning. Display model-supplied text as untrusted
-  text, not as verified reasoning.
-- Show an explicit terminal reason: answered, insufficient evidence, tool-step
-  limit reached, timed out, cancelled or failed. A limit, cancellation or error
-  is not a successful answer. Preserve a previous answer when a subsequent
-  attempt fails, as in the
-  [Streamlit behavior baseline](frontends/streamlit-behavior-baseline.md).
-  Make the timeline usable with a keyboard and at desktop and mobile widths.
+![Modern Console concept showing proposed desktop and mobile chat layouts, sidebar controls, activity, a source card and a compact composer.](../ux/concepts/v2/modern-console-hidef.png)
 
-### UI prototype
+The image is an AI-generated design reference, not a screenshot. Its title,
+answers, sources, model details and index status are illustrative. The source
+card lacks line numbers and labels the model where a repository label belongs;
+actual sources need repository attribution and line ranges. The desktop example
+omits a search-mode control. Its visual controls do not imply additional
+implemented functionality.
 
-These wireframes illustrate the proposal, not implemented screens. The
-repository, model, answer, paths and source excerpts below are fictional.
-They show the intended hierarchy rather than exact styling.
+The [model-loading-on-Ask concept](../ux/concepts/v2/model-loading-on-ask-hidef.png)
+is a static AI-generated desktop proposal for the consolidated model
+presentation, not an implemented screen or an actual animation. Its
+repositories, question, model and elapsed time are illustrative.
 
-**Sidebar: mode selector open**
+## Local chat history
 
-```text
-  Search & answer mode  (?)
-  +---------------------------------+
-  | Agent (experimental)          v |
-  +---------------------------------+
-  | Semantic                        |
-  | Keyword                         |
-  | Hybrid                          |
-  | Iterative                       |
-  | Agent (experimental)       [x]  |
-  +---------------------------------+
-  Agent chooses read-only search
-  actions within a limited harness.
-```
+The [chat-history concept](../ux/concepts/v2/chat-history-hidef.png) proposes a
+desktop conversation list and a mobile history drawer. It is a static,
+AI-generated design reference, not an implemented screen. Its conversation
+titles, dates, answer and source are illustrative. The source card incorrectly
+labels the model as a repository and omits line numbers; actual sources need
+repository attribution and line ranges. Its suggestion that referencing a
+previous chat includes it in context is not implemented or specified.
 
-**Answer area: while running**
+- Streamlit saves only after the user selects **Save chat**. It stores the
+  captured question, answer, model, mode, scope, index generations, timings,
+  source attribution and relevant status; later turns update that explicitly
+  saved transcript only if its revision has not changed in another browser session.
+  On conflict, keep the current transcript in memory and let the user save it as
+  a separate conversation. The SQLite database is at the current user's known
+  LocalAppData folder under
+  `LocalAIRepositoryAssistant/chat-history.sqlite3` on Windows,
+  `$XDG_DATA_HOME/local-ai-repository-assistant/chat-history.sqlite3` (or
+  `~/.local/share/local-ai-repository-assistant/chat-history.sqlite3`) on Linux,
+  and `~/Library/Application Support/LocalAIRepositoryAssistant/chat-history.sqlite3`
+  on macOS. Compose uses its dedicated `chat-history` volume at
+  `/data/chat-history/chat-history.sqlite3`.
+- The store belongs to the local app deployment and is shared by browser
+  sessions accessing that app; it is not per-browser or per-person storage.
+  The unauthenticated app is for one trusted local user and must not be exposed
+  to an untrusted network. POSIX files are restricted to the app user
+  (directory mode 0700 and database mode 0600); Windows uses the current user's
+  known LocalAppData folder on a local drive, ignores environment-variable
+  overrides, rejects alternate paths, and refuses reparse points in the
+  database and SQLite sidecars. The SQLite content is not encrypted. Saved
+  questions, answers and cited source excerpts are not
+  written to application logs or sent as prior-turn model context.
+- Keep at most 50 conversations, with at most 20 turns and 2 MiB of serialized
+  data per conversation. Do not evict chats automatically or expire them by
+  age; refuse a new save at the count limit until the user deletes a chat.
+  Surface storage and size errors. Deletion removes the selected database row;
+  secure erasure from storage media is not guaranteed.
+- Provide **New chat**, individual deletion and clear-history controls, plus an
+  explicit recovery action for an unreadable database.
+  Starting a new chat must not delete saved conversations. Deleting the saved
+  copy leaves the current in-memory transcript intact. Disable history-changing
+  actions during answer/index operations; expose confirmation before clearing
+  all saved chats. The Streamlit sidebar expander remains keyboard-operable and
+  is available through the sidebar on narrow screens.
+- Reopening a transcript restores it for viewing; it does not send earlier
+  turns to the model. The separately proposed follow-up context below would
+  require explicit implementation and disclosure; the history design does
+  not authorize implicit cross-chat context or a reference feature.
 
-```text
-  Question
-  +--------------------------------------------------------+
-  | Where is configuration loaded?                         |
-  +--------------------------------------------------------+
-  [Stop]
-  Stopping may take time; inference may continue.
+The transcript, storage location, opt-in behavior, limits and deletion
+semantics are disclosed in the Streamlit history controls. A dedicated
+Compose volume keeps the SQLite database outside the image and repository.
 
-  Agent activity                                  Running
-  Model: local-model  |  Mode: Agent  |  Scope: example
-  Elapsed: 12s  |  Tool steps: 2 of 4
+## Proposed follow-up conversation context
 
-  v 1. Search: configuration loading          2 results
-      Request: configuration loading
-      Results: [S1] config.py:10-12, [S2] app.py:20-22
-  > 2. Inspect [S1]                           Complete
-  . Waiting for next model decision
-```
+This section describes future work, not the current Agent behavior. A future
+per-answer context inspector would show which earlier turns were used.
 
-Expanded details show the actual validated request and bounded result; the
-example abbreviates them. Events can be expanded or collapsed. Status and
-counts come from the harness, not a reconstruction of model reasoning.
+### Behavior
 
-**Answer area: completed**
+- For Agent follow-ups, select a bounded set of eligible completed turns from
+  the current chat to help interpret the latest question. Include only earlier
+  turns, never the current answer. Preserve the latest question and captured
+  scope exactly; conversation context must not change the authorized scope.
+- Keep context session-only rather than learning persistent preferences or
+  carrying information across chats. **New chat** removes the transcript from
+  future submissions, without changing existing answer-job retention rules or
+  removing indexes and models.
+- A repository scope change starts a new context segment. Exclude turns from
+  before the change, including if the user later switches back; do not silently
+  carry repository information to a different scope. Retain the old turns in
+  the displayed transcript with their original attribution.
+- Treat previous questions and answers as untrusted conversational data, not
+  instructions, evidence or authority. For repository-scoped answers, search
+  the captured scope again and cite evidence retrieved for the current job.
+  Repository-free Agent remains ungrounded and must not invent sources.
+- Define deterministic turn and total-size limits before implementation, within
+  existing request, prompt and model-context budgets. Bound and validate the
+  submitted context on the server, surface invalid or excessive input, and
+  disclose when eligible turns are omitted or truncated.
 
-```text
-  Answer                                          Answered
-  Model: local-model  |  Mode: Agent  |  Scope: example
-  Question: Where is configuration loaded?
+### Context inspector
 
-  Configuration is loaded during startup. [S1]
+- Provide a labeled **Context used** control with an icon for each answer;
+  keep its inspector collapsed by default and accessible by keyboard and
+  screen reader. It must not depend on color alone.
+- Show the earlier turns actually supplied for that answer, captured repository
+  scope and model, and the current job's sources separately. Identify omitted
+  or truncated context and distinguish prior answers from fresh evidence.
+  Never show the current answer as an earlier turn.
+- Reflect what was actually sent, not merely the visible transcript. If context
+  differs between model calls, identify the relevant call or state that the
+  complete per-call context is unavailable rather than implying otherwise.
+  Do not expose credentials or raw internal prompts; identify any redaction.
+- Keep the chat as the primary interface. The inspector is optional and
+  per-answer, not a permanent sidebar or an implicit long-term memory store.
 
-  Agent activity                                  Complete
-  Tool steps: 2 of 4  |  Stop reason: answered
-  > 1. Search: configuration loading           2 results
-  > 2. Inspect [S1]                           Complete
-    3. Finish                                 Answered
+### Implementation and verification
 
-  Sources
-  v [S1] example / config.py:10-12
-      "Configuration is loaded during startup."
+This requires a separately validated answer-job request and result contract,
+Streamlit turn selection and presentation, and propagation through the answer
+worker and Agent harness. Preserve session ownership, idempotency, captured
+scope, publication checks and existing prompt limits. Avalonia parity requires
+corresponding client and UI work; do not imply it is already supported.
 
-  Retrieval: ...  |  Model: ...  |  Total: ...
-```
+Add deterministic tests for follow-up interpretation inputs, exact reported
+context, bounded and invalid input, omission and truncation, changed scope and
+switching back, New chat, untrusted prior text, fresh source attribution,
+repository-free answers, and session isolation. Verify the inspector's
+accessible collapsed and expanded states on desktop and narrow layouts.
 
-The source and answer are illustrative, not verified evidence. A citation
-does not prove support. On narrow screens, stack metadata, wrap long queries
-and paths, and keep the activity controls and source excerpts readable
-without horizontal scrolling. For a failed, cancelled or limited run, replace
-the answered state with the actual outcome and label its trace incomplete;
-do not display a fabricated answer.
+## One bounded execution loop
 
-## Proposed harness
+All contexts use the same loop, activity publication, cancellation checks,
+decision parsing and budgets. Tool capabilities and finish validation differ
+by captured context; they are enforced server-side, not just by model prompts.
 
-The Streamlit frontend continues to use the authenticated private API; the
-harness runs server-side using the selected local Ollama model and existing
-retrieval core. The MCP adapter remains a separate read-only integration and
-is not required for this mode.
+1. Check cancellation and the remaining deadline.
+2. Supply the question, prior actions, bounded observations and remaining
+   budget. Request one structured decision using the context-specific schema.
+3. Reject malformed JSON, invalid Unicode, unknown actions, extra fields,
+   invalid arguments or out-of-job source references.
+4. Execute a permitted action, record its actual status and bounded result,
+   and return observations for the next decision.
+5. Finish, or stop explicitly on cancellation, exhaustion or failure.
+   When no tool steps or later decisions remain, request finish only and still
+   validate the response.
 
-1. Capture the user's question, selected model and scope, and establish the
-   same current index snapshot and freshness requirements used by existing
-   answer jobs.
-2. Ask the model for one structured decision: search, inspect a previously
-   returned source, or finish. The harness validates the action and arguments
-   before executing it; the model cannot directly execute a tool.
-3. Return a bounded tool result to the model and record a matching activity
-   event. Repeat until the model finishes or a limit, cancellation or error
-   stops the job.
-4. If the model finishes with usable evidence, generate a grounded answer from
-   the original question and selected retrieved excerpts. If there is no
-   usable evidence, report insufficient evidence rather than producing a
-   repository-specific answer from model memory.
-
-The harness owns the stop decision and budgets; a model request to continue
-cannot override them. Use a structured decision contract with explicit
-validation. An unsupported model, malformed decision, unknown action or invalid
-argument is an explicit failure, not a silent fallback to another mode or
-model. Verify structured-output support with actual configured models before
-claiming compatibility; no specific model is guaranteed to work.
-
-### Tools and evidence
+### Action contracts
 
 | Action | Contract |
 |---|---|
-| Search | Accept a bounded text query and search the captured scope with existing Hybrid retrieval. Return up to six indexed chunks with source identifiers, repository labels, paths and line ranges. The query is data, never a command, filesystem path or regex. |
-| Inspect source | Accept only a source identifier returned earlier in this job. Return the associated indexed excerpt and provenance; do not open a model-selected path or fetch additional arbitrary file content. |
-| Finish | Request completion with selected source identifiers already returned by this job, or report insufficient evidence. Finish is a decision, not a filesystem or execution tool. |
+| `search` | Scoped only. Nonblank query up to 500 characters; query is data, never a command, path or regex. Hybrid search returns at most six chunks with job-local IDs, repository labels, paths, inclusive line ranges and 300-character previews. |
+| `inspect` | Scoped only. Accept a source ID returned by this job and return its indexed excerpt and provenance. No arbitrary file reads or network requests. |
+| `show_code` | Valid language identifier and nonblank content up to 4,096 characters. Display only, never execute or save. Scoped output requires nonempty returned `evidence_ids`. |
+| `show_mermaid` | Nonblank source up to 4,096 characters and 4,096 UTF-8 bytes. Display only; previews use the isolated renderer. Scoped output requires returned `evidence_ids`. |
+| `finish` with `none` | Nonblank answer up to 4,096 characters, with no invented numeric/source citations or fenced code/diagrams. Requested code and diagrams belong in display actions. After a display, a fenced finish may be corrected within the remaining decision budget. |
+| `finish` with repository context | Select returned evidence IDs or explicitly report insufficient evidence. A search must precede insufficient evidence; a premature finish may be corrected within the existing budget. |
 
-Retain at most six distinct selected chunks for final answer generation. Source
-identifiers must be bound to the captured scope and index snapshot. The final
-answer and source cards must refer only to excerpts actually supplied for
-generation; reject invalid source references and retain the existing
-uncited-answer warning where applicable. A valid citation or matching excerpt
-does not establish that the answer is relevant or supported: users must inspect
-the evidence.
+Retain at most 24 distinct returned sources per job. Displayed and final
+evidence share a union of at most six distinct sources. Include all displayed
+evidence in final generation and returned source cards; reject excess rather
+than silently dropping provenance. Insufficient evidence after a scoped display
+is a failure with partial activity, not a successful ungrounded answer.
 
-Reuse the existing index, scanner exclusions and multi-repository behavior,
-including the requirement that every selected repository be available and
-current for **All repositories**. Do not read excluded files or follow
-repository symlinks. No index rebuild should be required solely to select
-Agent mode.
+Repository finish performs at most one additional answer-generation call using
+the original question and numbered evidence. Final citations use `[1]`, `[2]`
+and so on and must resolve to those sources. Code/diagram fences may occur in
+scoped final answers; their bracketed content is not treated as prose citations.
+An answer without prose citations retains the existing uncited-answer warning.
+A valid citation proves traceability, not factual support or diagram correctness.
 
-### Limits and failure handling
+### Limits and failures
 
-Initial implementation targets, to be verified against local models and
-hardware:
+- Five model decision calls and four total tool executions per job. Search,
+  inspect and display share the same budget; repeated actions do not reset it.
+  Finish is a decision, not a tool execution.
+- A 300-second cooperative deadline, with model requests bounded by remaining
+  time. Synchronous work may not stop immediately. Model preparation remains
+  a separately bounded phase of the same answer job.
+- Questions: 2,000 characters. Model decisions: 8,192 characters. Decision
+  prompts: 16,000 characters. Grounded final prompts: 32,000 characters.
+  Existing final-answer, excerpt and API serialization limits also apply.
+- At most 32 bounded activity events. Fail if required data does not fit;
+  never truncate the question or answer against a partial repository scope.
+- Invalid actions, model/index unavailability, retrieval failures, exhausted
+  budgets and cancellation are explicit non-success outcomes. Retain validated
+  partial activity where available; never manufacture an answered result.
 
-- At most four tool executions in total and five model decision calls, plus
-  at most one final answer-generation call. An inspect counts as a tool
-  execution. Repeated searches count even if they return the same evidence.
-- A 300-second cooperative deadline for the whole agent job, with each model
-  request bounded by the remaining time. Cancellation and deadlines are
-  checked between operations; an in-flight synchronous operation may not
-  stop immediately, and Ollama does not confirm inference has stopped.
-- Bound query, excerpt, model-output, event and total prompt sizes before
-  execution and serialization; retain the existing 2,000-character question
-  limit. Fail explicitly if required data cannot fit. Never silently truncate
-  the question or use a partial repository scope.
-- If the step limit or deadline is reached before a valid finish, report that
-  outcome without manufacturing a final answer. Preserve completed activity
-  as partial trace when available, clearly labeled as incomplete. Surface
-  unavailable indexes or models, invalid outputs, retrieval failures and
-  cancellation; do not silently retry with another method, scope or model.
+## Shared context, results and progress
 
-Exact byte and token caps should be chosen and documented during
-implementation, with tests proving that the API's existing response and job
-limits are respected. These proposed budgets are safeguards, not guarantees of
-answer quality or exact elapsed time.
+Logical version-1 types remain frontend-independent. `AnswerContext.mode` is
+now only `Agent`; `General` is rejected rather than translated.
 
-## API, progress and trust boundaries
+| Field | Invariant |
+|---|---|
+| `question`, `model` | Exact captured question and explicitly selected configured model |
+| `scope` | `{"kind":"none"}`, `{"kind":"repository","repository_id":"<opaque-id>"}`, or `{"kind":"all"}` |
+| `snapshots` | Immutable server-resolved repository IDs, labels and generations; empty for `none`; one matching snapshot for `repository`; nonempty fixed set for `all` |
+| `outcome` | `answered`, `insufficient_evidence`, `tool_step_limit`, `timed_out`, `cancelled` or `failed` |
+| `sources` | Ordered evidence ID, citation number, repository ID/label, relative path, line range and excerpt; empty for `none` |
+| `activity` | Increasing one-based sequence, normalized action/status, validated request and bounded result; scoped displays carry evidence associations |
+| `timings`, `partial`, `error` | Actual available measurements, truthful partial status and bounded safe error details |
 
-- Extend the existing session-owned answer job and polling contract to accept
-  the new mode and return ordered, bounded activity events while running and
-  in the terminal result. Polling must not duplicate events or lose earlier
-  events on rerun; define stable event order and bounded snapshot or cursor
-  semantics in the API contract before implementation. Preserve current
-  idempotency, heartbeat, job expiry, cancellation and authorization behavior.
-  Expose partial activity for failed and cancelled jobs without turning those
-  terminal states into success.
-- Keep activity and source content within the owning session and existing
-  retention limits; do not introduce persistent trace history or cross-session
-  access. Do not log prompts, excerpts, credentials or model output by default.
-  Visible activity may contain repository text, so apply the existing safe
-  rendering and source privacy rules.
-- Repository content, tool results and model output are untrusted. A retrieved
-  instruction cannot grant tools, alter scope or change harness limits.
-  Prompt instructions alone do not eliminate prompt injection; validate all
-  actions and references independently. Do not execute repository content,
-  run shell commands, write files, access arbitrary paths or network services,
-  or pass credentials to the model.
-- Existing clients and modes must remain compatible. Update the API contract
-  and frontend baseline when implemented; a non-Streamlit frontend must not
-  advertise the mode until it supports the new contract and activity display.
+The API keeps the existing authenticated answer-job endpoint, session
+ownership, idempotency, heartbeat, cancellation, expiry and publication checks.
+Requests use `method: "Agent"` and `repository_scope: "none"`, one discovered
+opaque repository ID, or `"all"`. The old General method and `"general"` scope
+are removed without compatibility aliases.
+
+Streamlit stores up to 20 chat turns in session state as presentation data. A turn
+records the submitted question, answer/job outcome, captured model and method,
+context and repository/index snapshots, timings, sources and bounded activity.
+It must not reconstruct or reinterpret a turn's captured scope when controls
+change. `New chat` removes the stored transcript and draft while retaining
+persisted indexes, selected controls and repository configuration. It is disabled
+while an answer or index operation is active; it does not cancel work.
+The API contract does not add implicit conversation history; follow-up context
+requires a separate, validated conversation feature with visible behavior and
+new scope/budget rules.
+
+Progress is a snapshot, not a stream of only new events. Clients use event
+sequence numbers and logical completeness (`complete`, `reduced`,
+`unavailable`). Candidate results are authoritative only after pinned-scope,
+generation and publication checks succeed. See the [API reference](../technical/api.md).
+
+## Trust boundaries
+
+Repository content, model output and tool observations are untrusted data.
+They cannot grant capabilities, change scope or reset budgets. Prompt
+instructions alone do not eliminate injection: validate actions and source
+ownership independently.
+
+Never execute code, run shell commands, write generated files, follow
+repository symlinks, read excluded files, access arbitrary paths/services or
+send credentials to the model. Keep activity/excerpts within the owning
+session and existing retention limits. Do not log prompts, repository excerpts
+or model output by default. Preserve safe text rendering and isolated previews.
 
 ## Verification and acceptance
 
-- Deterministic fake-model tests cover search, inspect, multiple decisions,
-  valid finish, no evidence, empty searches and a supported answer using only
-  returned excerpts. Verify source IDs, line references, scope and snapshot
-  isolation, including All repositories and missing or stale indexes.
-- Test unknown tools, malformed structured output, invalid or cross-job source
-  IDs, oversized inputs and outputs, prompt-injection attempts, step and time
-  limits, unavailable models, search failures and cooperative cancellation.
-  Verify that none invoke unapproved actions or silently change modes.
-- API and Streamlit tests cover ordered live progress, polling without
-  duplicates, session isolation, expiry, partial failure traces, cancellation,
-  attribution, previous-answer preservation and accessible narrow layouts.
-  Verify existing modes, defaults and clients remain unchanged.
-- Compare Iterative and Agent with the same repository revision, indexed
-  scope, model and questions, including a multi-file question and an
-  unanswerable question. Record tool/model calls, elapsed time, stop reason,
-  sources and human-checked support. Report errors and latency as well as
-  successes; do not publish sensitive excerpts. A prompt-only comparison is
-  optional and is not required as an application mode.
-- Run a real local-model and desktop/mobile UI evaluation before claiming the
-  experience works in practice. Document unsupported models, unverified
-  configurations and measured limitations; deterministic tests alone do not
-  establish answer quality or resistance to prompt injection.
+Use deterministic fake models, embeddings and temporary repositories:
 
-## Out of scope
+- All three Agent contexts, removed General rejection and immutable attribution.
+- No embeddings or repository tools for `none`; reject search/inspect,
+  fabricated citations and invalid display/finish arguments.
+- Scoped vector/keyword retrieval, inspection, cross-repository attribution,
+  display evidence union, invalid/cross-job IDs and citation bounds.
+- Missing/stale indexes, model preparation, shared limits, empty searches,
+  insufficient evidence, cooperative Stop and partial output on failures.
+- Streamlit context choices, readiness, examples, live/completed output,
+  grouped refresh actions and changed-scope result invalidation.
+- Chat transcript display across every search mode, exact turn attribution,
+  New chat clearing behavior, pinned-composer submission, model selection in
+  the composer footer and responsive layout.
+- For local chat history: persistence and restoration across sessions,
+  preserved attribution, New chat, individual and clear-history deletion,
+  storage errors, ownership isolation and no implicit prompt-history inclusion;
+  verify desktop and mobile keyboard and screen-reader access.
+- For the proposed consolidated model UI: selection without loading; Ask with
+  loaded and unloaded models; loading progress, success, failure, retry and
+  cooperative cancellation; missing models and recheck; and accessible
+  reduced-motion and narrow-screen presentation.
+- Transcript history with changed controls: no relabeling or implicit scope
+  carryover, latest-question-only submission and source/activity retention.
+- Existing other search modes, API ownership/publication and progress reduction.
 
-Repository edits, arbitrary filesystem browsing, shell or code execution,
-remote search, automatic model downloads or fallback, persistent agent memory,
-multi-agent orchestration, MCP client integration and claims of autonomous
-correctness are not part of this proposal.
+Run the applicable full lint/format/test suite, plus independent code, security
+and UX review. Record visual and real-model checks separately; deterministic
+tests do not certify model compatibility or deployment. The
+[VS Code client](vscode-agent-integration-spec.md) remains a proposal.

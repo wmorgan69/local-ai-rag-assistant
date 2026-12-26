@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1450" viewBox="0 0 1440 1450" role="img" aria-labelledby="title description">
+  <title id="title">Multiple repositories: grouped index details</title>
+  <desc id="description">A proposed dark sidebar in wide and narrow layouts shows search mode, All repositories selected, and model selection, loading, allocation and recheck controls above the index. Each repository has its own bordered group containing its name, index readiness, skipped-file count, index date and refresh summary. The first group's skipped-file details are expanded; the second is collapsed. Building or refreshing requires selecting one repository. All content is fictional and the image is not a screenshot.</desc>
+  <rect width="1440" height="1450" fill="#081426"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="36" y="46" fill="#f2f6ff" font-size="27" font-weight="700">Multiple repositories: grouped index details</text>
+    <text x="36" y="78" fill="#b9c9de" font-size="17">V2 · PROPOSED CONCEPT · Fictional examples · Not a screenshot</text>
+
+    <text x="36" y="123" fill="#a9d8ff" font-size="18" font-weight="600">WIDE SIDEBAR · ALL REPOSITORIES</text>
+    <rect x="36" y="142" width="750" height="1230" rx="14" fill="#0d1b2f" stroke="#41607e" stroke-width="2"/>
+    <text x="62" y="178" fill="#f2f6ff" font-size="17">Search &amp; answer mode</text>
+    <rect x="62" y="190" width="698" height="42" rx="7" fill="#142b44" stroke="#52718e"/>
+    <text x="80" y="217" fill="#f2f6ff" font-size="17">Semantic</text>
+    <path d="M731 204l8 8 8-8" fill="none" stroke="#b9c9de" stroke-width="2"/>
+    <text x="62" y="267" fill="#f2f6ff" font-size="22" font-weight="700">Context / repository</text>
+    <text x="62" y="296" fill="#dbeafe" font-size="16">Repository</text>
+    <rect x="62" y="306" width="698" height="44" rx="7" fill="#142b44" stroke="#52718e"/>
+    <text x="80" y="334" fill="#f2f6ff" font-size="17">All repositories</text>
+    <path d="M731 321l8 8 8-8" fill="none" stroke="#b9c9de" stroke-width="2"/>
+    <text x="62" y="389" fill="#f2f6ff" font-size="22" font-weight="700">Model</text>
+    <text x="62" y="417" fill="#dbeafe" font-size="16">Answer model</text>
+    <rect x="62" y="430" width="526" height="50" rx="7" fill="#142b44" stroke="#52718e"/>
+    <text x="80" y="461" fill="#f2f6ff" font-size="17">local-model</text>
+    <path d="M559 448l8 8 8-8" fill="none" stroke="#b9c9de" stroke-width="2"/>
+    <rect x="600" y="430" width="160" height="50" rx="7" fill="#142b44" stroke="#69bcff"/>
+    <text x="624" y="461" fill="#a9d8ff" font-size="16" font-weight="600">Load model</text>
+    <text x="62" y="509" fill="#b9c9de" font-size="15">Model load completed: local-model.</text>
+    <text x="62" y="534" fill="#b9c9de" font-size="15">Model allocation (last checked): GPU</text>
+    <rect x="62" y="551" width="698" height="45" rx="7" fill="#112239" stroke="#69bcff"/>
+    <text x="80" y="579" fill="#a9d8ff" font-size="16" font-weight="600">↻  Recheck model</text>
+    <g transform="translate(0 350)">
+    <text x="62" y="288" fill="#f2f6ff" font-size="22" font-weight="700">Index</text>
+    <text x="62" y="316" fill="#b9c9de" font-size="16">2 repositories · All indexes must be current to ask.</text>
+
+    <rect x="62" y="337" width="698" height="309" rx="9" fill="#112239" stroke="#41607e"/>
+    <text x="82" y="370" fill="#f2f6ff" font-size="19" font-weight="700">Local · project-alpha</text>
+    <rect x="82" y="386" width="139" height="31" rx="6" fill="#123d36"/>
+    <text x="94" y="407" fill="#89efbd" font-size="15" font-weight="600">✓ Index ready</text>
+    <rect x="233" y="386" width="151" height="31" rx="6" fill="#49321e"/>
+    <text x="245" y="407" fill="#ffd18a" font-size="15" font-weight="600">⚠ 4 files skipped</text>
+    <text x="82" y="449" fill="#c6d5e8" font-size="16">Indexed: 24 Dec 2026, 20:55 UTC</text>
+    <text x="82" y="477" fill="#b9c9de" font-size="16">Latest refresh: 18 unchanged · 4 modified · 0 removed</text>
+    <rect x="82" y="495" width="658" height="43" rx="6" fill="#142b44" stroke="#52718e"/>
+    <text x="100" y="522" fill="#f2f6ff" font-size="16" font-weight="600">⌄  Skipped files · 4</text>
+    <text x="100" y="568" fill="#dbeafe" font-size="15">example.bin · binary file</text>
+    <text x="100" y="594" fill="#dbeafe" font-size="15">sample.lock · excluded file</text>
+    <text x="100" y="620" fill="#a9bbd4" font-size="14">Illustrative entries · 2 of 4 shown</text>
+
+    <rect x="62" y="664" width="698" height="237" rx="9" fill="#112239" stroke="#41607e"/>
+    <text x="82" y="697" fill="#f2f6ff" font-size="19" font-weight="700">Managed · sample-project</text>
+    <rect x="82" y="713" width="139" height="31" rx="6" fill="#123d36"/>
+    <text x="94" y="734" fill="#89efbd" font-size="15" font-weight="600">✓ Index ready</text>
+    <rect x="233" y="713" width="160" height="31" rx="6" fill="#49321e"/>
+    <text x="245" y="734" fill="#ffd18a" font-size="15" font-weight="600">⚠ 28 files skipped</text>
+    <text x="82" y="776" fill="#c6d5e8" font-size="16">Indexed: 24 Dec 2026, 10:21 UTC</text>
+    <text x="82" y="804" fill="#b9c9de" font-size="16">Latest refresh: 12 unchanged · 0 modified · 1 removed</text>
+    <rect x="82" y="824" width="658" height="43" rx="6" fill="#142b44" stroke="#52718e"/>
+    <text x="100" y="851" fill="#f2f6ff" font-size="16" font-weight="600">›  Skipped files · 28</text>
+    <text x="62" y="943" fill="#dbeafe" font-size="16">Select one repository to build or refresh its index.</text>
+    <text x="62" y="971" fill="#a9bbd4" font-size="15">All repositories does not build indexes.</text>
+    </g>
+
+    <text x="825" y="123" fill="#a9d8ff" font-size="18" font-weight="600">NARROW SIDEBAR · STACKED GROUPS</text>
+    <rect x="825" y="142" width="390" height="1230" rx="14" fill="#0d1b2f" stroke="#41607e" stroke-width="2"/>
+    <text x="850" y="178" fill="#f2f6ff" font-size="17">Search &amp; answer mode</text>
+    <rect x="850" y="190" width="340" height="42" rx="7" fill="#142b44" stroke="#52718e"/>
+    <text x="866" y="217" fill="#f2f6ff" font-size="17">Semantic</text>
+    <path d="M1162 204l8 8 8-8" fill="none" stroke="#b9c9de" stroke-width="2"/>
+    <text x="850" y="267" fill="#f2f6ff" font-size="22" font-weight="700">Context / repository</text>
+    <text x="850" y="296" fill="#dbeafe" font-size="16">Repository</text>
+    <rect x="850" y="306" width="340" height="44" rx="7" fill="#142b44" stroke="#52718e"/>
+    <text x="866" y="334" fill="#f2f6ff" font-size="17">All repositories</text>
+    <path d="M1162 321l8 8 8-8" fill="none" stroke="#b9c9de" stroke-width="2"/>
+    <text x="850" y="389" fill="#f2f6ff" font-size="22" font-weight="700">Model</text>
+    <text x="850" y="417" fill="#dbeafe" font-size="16">Answer model</text>
+    <rect x="850" y="430" width="244" height="50" rx="7" fill="#142b44" stroke="#52718e"/>
+    <text x="866" y="461" fill="#f2f6ff" font-size="17">local-model</text>
+    <path d="M1065 448l8 8 8-8" fill="none" stroke="#b9c9de" stroke-width="2"/>
+    <rect x="1106" y="430" width="84" height="50" rx="7" fill="#142b44" stroke="#69bcff"/>
+    <text x="1123" y="461" fill="#a9d8ff" font-size="16" font-weight="600">Load</text>
+    <text x="850" y="509" fill="#b9c9de" font-size="15">Model load completed: local-model.</text>
+    <text x="850" y="534" fill="#b9c9de" font-size="15">Model allocation (last checked): GPU</text>
+    <rect x="850" y="551" width="340" height="45" rx="7" fill="#112239" stroke="#69bcff"/>
+    <text x="866" y="579" fill="#a9d8ff" font-size="16" font-weight="600">↻  Recheck model</text>
+    <g transform="translate(0 350)">
+    <text x="850" y="288" fill="#f2f6ff" font-size="22" font-weight="700">Index</text>
+    <text x="850" y="316" fill="#b9c9de" font-size="16">2 repositories · All must be current.</text>
+
+    <rect x="850" y="337" width="340" height="309" rx="9" fill="#112239" stroke="#41607e"/>
+    <text x="868" y="370" fill="#f2f6ff" font-size="18" font-weight="700">Local · project-alpha</text>
+    <rect x="868" y="386" width="139" height="31" rx="6" fill="#123d36"/>
+    <text x="880" y="407" fill="#89efbd" font-size="15" font-weight="600">✓ Index ready</text>
+    <rect x="1019" y="386" width="151" height="31" rx="6" fill="#49321e"/>
+    <text x="1031" y="407" fill="#ffd18a" font-size="15" font-weight="600">⚠ 4 files skipped</text>
+    <text x="868" y="444" fill="#c6d5e8" font-size="15">Indexed: 24 Dec 2026, 20:55 UTC</text>
+    <text x="868" y="469" fill="#b9c9de" font-size="15">Refresh: 18 unchanged · 4 modified</text>
+    <text x="868" y="489" fill="#b9c9de" font-size="15">0 removed</text>
+    <rect x="868" y="503" width="304" height="43" rx="6" fill="#142b44" stroke="#52718e"/>
+    <text x="884" y="530" fill="#f2f6ff" font-size="16" font-weight="600">⌄  Skipped files · 4</text>
+    <text x="884" y="571" fill="#dbeafe" font-size="15">example.bin · binary file</text>
+    <text x="884" y="596" fill="#dbeafe" font-size="15">sample.lock · excluded file</text>
+    <text x="884" y="620" fill="#a9bbd4" font-size="14">Illustrative entries · 2 of 4 shown</text>
+
+    <rect x="850" y="664" width="340" height="237" rx="9" fill="#112239" stroke="#41607e"/>
+    <text x="868" y="697" fill="#f2f6ff" font-size="18" font-weight="700">Managed · sample-project</text>
+    <rect x="868" y="713" width="139" height="31" rx="6" fill="#123d36"/>
+    <text x="880" y="734" fill="#89efbd" font-size="15" font-weight="600">✓ Index ready</text>
+    <rect x="1019" y="713" width="160" height="31" rx="6" fill="#49321e"/>
+    <text x="1031" y="734" fill="#ffd18a" font-size="15" font-weight="600">⚠ 28 files skipped</text>
+    <text x="868" y="765" fill="#c6d5e8" font-size="15">Indexed: 24 Dec 2026, 10:21 UTC</text>
+    <text x="868" y="790" fill="#b9c9de" font-size="15">Refresh: 12 unchanged · 0 modified</text>
+    <text x="868" y="810" fill="#b9c9de" font-size="15">1 removed</text>
+    <rect x="868" y="824" width="304" height="43" rx="6" fill="#142b44" stroke="#52718e"/>
+    <text x="884" y="851" fill="#f2f6ff" font-size="16" font-weight="600">›  Skipped files · 28</text>
+    <text x="850" y="943" fill="#dbeafe" font-size="16">Select one repository to build or</text>
+    <text x="850" y="965" fill="#dbeafe" font-size="16">refresh. All does not build indexes.</text>
+    </g>
+    <text x="36" y="1415" fill="#a9bbd4" font-size="15">Concept only · Layout, model state, counts, dates, filenames and refresh summaries are illustrative.</text>
+  </g>
+</svg>

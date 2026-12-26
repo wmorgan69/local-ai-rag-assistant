@@ -10,8 +10,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends git \
     && addgroup --gid 1000 appgroup \
     && adduser --disabled-password --gecos "" --uid 1000 --gid 1000 app \
-    && mkdir -p /tmp/app /run/secrets \
-    && chown app:appgroup /tmp/app /run/secrets \
+    && mkdir -p /tmp/app /run/secrets /data/chat-history \
+    && chown app:appgroup /tmp/app /run/secrets /data/chat-history \
+    && chmod 700 /data/chat-history \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

@@ -13,6 +13,8 @@ from rag_ui.api_client import APIClientError
 _OPENING_FENCE = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
 _CLOSING_FENCE = re.compile(r"^ {0,3}(?P<fence>`+|~+)[ \t]*$")
 MAX_DIAGRAM_PREVIEWS = 3
+MAX_CHAT_PREVIEW_BYTES = 32 * 1024 * 1024
+MAX_PREVIEW_BYTES = 4 * 1024 * 1024
 _PREVIEW_ERRORS = {
     "invalid_input": "The Mermaid source is invalid or exceeds the preview limit.",
     "request_cancelled": "The Mermaid preview was cancelled. Retry if needed.",
@@ -24,6 +26,11 @@ _PREVIEW_ERRORS = {
 class DiagramPreview:
     label: str
     code: str
+
+
+@dataclass
+class PreviewBudget:
+    remaining: int = MAX_CHAT_PREVIEW_BYTES
 
 
 class MermaidRenderer(Protocol):
@@ -75,6 +82,8 @@ def render_mermaid_previews(
     *,
     active_sources: set[str] | None = None,
     retry_key: str = "retry_mermaid_previews",
+    repository_sources_available: bool = True,
+    budget: PreviewBudget | None = None,
 ) -> None:
     if cache is None:
         cache = st.session_state.setdefault("mermaid_preview_cache", {})
@@ -85,8 +94,22 @@ def render_mermaid_previews(
         if source not in active_sources:
             del cache[source]
     failures = set()
+    retained_message = (
+        "The answer and retrieved sources remain available."
+        if repository_sources_available
+        else "The Mermaid source remains available."
+    )
     for index, diagram in enumerate(selected, 1):
         result = cache.get(diagram.code)
+        if budget is not None and (
+            isinstance(result, bytes)
+            and len(result) > budget.remaining
+            or result is None
+            and budget.remaining < MAX_PREVIEW_BYTES
+        ):
+            cache.pop(diagram.code, None)
+            st.caption("Chat diagram preview memory limit reached; source remains visible.")
+            continue
         if result is None:
             try:
                 with st.spinner(f"Rendering Mermaid preview {index} of {len(selected)}..."):
@@ -94,18 +117,21 @@ def render_mermaid_previews(
             except APIClientError as exc:
                 result = exc.code or "api_error"
             cache[diagram.code] = result
+        if isinstance(result, bytes) and budget is not None:
+            if len(result) > budget.remaining:
+                cache.pop(diagram.code, None)
+                st.caption("Chat diagram preview memory limit reached; source remains visible.")
+                continue
+            budget.remaining -= len(result)
         if isinstance(result, str):
             failures.add(diagram.code)
             if result == "renderer_unavailable":
-                st.warning(
-                    "Mermaid renderer is unavailable. "
-                    "Retrieved source and citations remain visible above."
-                )
+                st.warning(f"Mermaid renderer is unavailable. {retained_message}")
             else:
                 message = _PREVIEW_ERRORS.get(
                     result, "Mermaid preview failed. Retry or inspect the original source."
                 )
-                st.warning(f"{message} Retrieved source and citations remain visible above.")
+                st.warning(f"{message} {retained_message}")
             continue
 
         st.subheader(f"Diagram preview: {diagram.label}")

@@ -34,9 +34,9 @@ official extension, selection of `mimo-v2.6:9b` and an HTML chat response. It
 did not demonstrate a file-reading tool or independently verify the Compose
 service identity at capture time. [Watch the demo](../videos/demo.html).
 
-![Local VS Code access to the project Ollama service](../diagrams/vscode-ollama-integration.svg)
+![Local VS Code access to the project Ollama service](../diagrams/integrations/vscode-ollama-integration.svg)
 
-[Open the diagram separately to zoom](../diagrams/vscode-ollama-integration.svg).
+[Open the diagram separately to zoom](../diagrams/integrations/vscode-ollama-integration.svg).
 
 ## Contents
 
@@ -129,7 +129,7 @@ $compose = @(
   '-p', 'repo-rag',
   '-f', 'deploy\docker\compose.yaml',
   '-f', 'deploy\docker\compose.git.yaml',
-  '-f', 'deploy\docker\compose.podman-gpu.yaml'
+  '-f', 'deploy\podman\compose.podman-gpu.yaml'
 )
 $baseCompose = $compose
 ```
@@ -143,7 +143,7 @@ compose_args=(
   -p repo-rag
   -f deploy/docker/compose.yaml
   -f deploy/docker/compose.git.yaml
-  -f deploy/docker/compose.podman-gpu.yaml
+  -f deploy/podman/compose.podman-gpu.yaml
 )
 base_compose_args=("${compose_args[@]}")
 ```

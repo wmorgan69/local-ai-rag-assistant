@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from rag_repo.core import scanner
 from rag_repo.core.scanner import index_is_current, repository_state, scan_repository
 
 
@@ -337,6 +338,7 @@ def test_scanner_uses_unbuffered_reads_and_rejects_growth_during_read(repository
     real_fdopen = os.fdopen
     real_fstat = os.fstat
     buffering_values = []
+    fstat_counts = {}
 
     def track_fdopen(descriptor, mode, buffering=-1):
         buffering_values.append(buffering)
@@ -344,9 +346,13 @@ def test_scanner_uses_unbuffered_reads_and_rejects_growth_during_read(repository
 
     def report_growth(descriptor):
         file_stat = real_fstat(descriptor)
-        values = list(file_stat)
-        values[6] += 1
-        return os.stat_result(values)
+        identity = (file_stat.st_dev, file_stat.st_ino)
+        fstat_counts[identity] = fstat_counts.get(identity, 0) + 1
+        if fstat_counts[identity] == 2:
+            values = list(file_stat)
+            values[6] += 1
+            return os.stat_result(values)
+        return file_stat
 
     monkeypatch.setattr(scanner.os, "fdopen", track_fdopen)
     monkeypatch.setattr(scanner.os, "fstat", report_growth)
@@ -443,6 +449,163 @@ def test_outside_symlink_is_not_read(repository, tmp_path):
     result = scan_repository(repository)
     assert "linked.md" not in {file.path for file in result.files}
     assert any("linked.md: symbolic link" in item for item in result.skipped)
+
+
+def test_outside_hard_link_is_not_read(repository, tmp_path):
+    outside = tmp_path / "outside.md"
+    outside.write_text("private outside content", encoding="utf-8")
+    linked = repository / "linked.md"
+    try:
+        os.link(outside, linked)
+    except OSError as exc:
+        pytest.skip(f"Hard-link creation unavailable: {exc}")
+
+    result = scan_repository(repository)
+
+    assert "linked.md" not in {file.path for file in result.files}
+    assert any("linked.md: multiple hard links" in item for item in result.skipped)
+    assert "private outside content" not in "\n".join(source.text for source in result.files)
+
+
+def test_hard_link_substitution_is_rejected_before_read(repository, tmp_path, monkeypatch):
+    outside = tmp_path / "outside.md"
+    outside.write_text("private outside content", encoding="utf-8")
+    outside_info = outside.stat()
+    target = repository / "race.md"
+    target.write_text("initial repository content", encoding="utf-8")
+    moved_target = repository / "race-original.md"
+    real_open_source_file = scanner._open_source_file
+    real_fdopen = os.fdopen
+    outside_read = False
+    replaced = False
+
+    class ReadProbe:
+        def __init__(self, stream):
+            self.stream = stream
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return self.stream.__exit__(*args)
+
+        def fileno(self):
+            return self.stream.fileno()
+
+        def read(self, size=-1):
+            nonlocal outside_read
+            outside_read = True
+            return self.stream.read(size)
+
+    def substitute_hard_link(root, relative):
+        nonlocal replaced
+        if relative == Path("race.md") and not replaced:
+            (root / relative).rename(moved_target)
+            try:
+                os.link(outside, root / relative)
+            except OSError as exc:
+                moved_target.rename(root / relative)
+                pytest.skip(f"Hard-link creation unavailable: {exc}")
+            replaced = True
+        return real_open_source_file(root, relative)
+
+    def track_outside_reads(descriptor, *args, **kwargs):
+        opened = os.fstat(descriptor)
+        stream = real_fdopen(descriptor, *args, **kwargs)
+        if (opened.st_dev, opened.st_ino) == (outside_info.st_dev, outside_info.st_ino):
+            return ReadProbe(stream)
+        return stream
+
+    monkeypatch.setattr(scanner, "_open_source_file", substitute_hard_link)
+    monkeypatch.setattr(scanner.os, "fdopen", track_outside_reads)
+    try:
+        with pytest.raises(RuntimeError, match="Repository changed while scanning"):
+            scan_repository(repository)
+    finally:
+        if replaced:
+            target.unlink()
+            moved_target.rename(target)
+
+    assert replaced
+    assert not outside_read
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX descriptor-relative traversal test")
+def test_open_source_file_stays_anchored_when_parent_is_replaced(repository, tmp_path, monkeypatch):
+    directory = repository / "nested"
+    directory.mkdir()
+    source = directory / "source.md"
+    source.write_text("repository content", encoding="utf-8")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "source.md").write_text("outside content", encoding="utf-8")
+    moved_directory = repository / "nested-original"
+    real_open = os.open
+    swapped = False
+
+    def replace_parent_before_open(path, flags, *args, **kwargs):
+        nonlocal swapped
+        if path == "source.md" and kwargs.get("dir_fd") is not None and not swapped:
+            directory.rename(moved_directory)
+            directory.symlink_to(outside, target_is_directory=True)
+            swapped = True
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(scanner.os, "open", replace_parent_before_open)
+    monkeypatch.setattr(
+        scanner.os, "supports_dir_fd", os.supports_dir_fd | {replace_parent_before_open}
+    )
+    try:
+        descriptor = scanner._open_source_file(repository, Path("nested/source.md"))
+        try:
+            content = os.read(descriptor, 100).decode("utf-8")
+        finally:
+            os.close(descriptor)
+        assert swapped
+        assert content == "repository content"
+    finally:
+        if directory.is_symlink():
+            directory.unlink()
+        moved_directory.rename(directory)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows junction race test")
+def test_open_source_file_rejects_parent_junction_race(repository, tmp_path, monkeypatch):
+    directory = repository / "nested"
+    directory.mkdir()
+    source = directory / "source.md"
+    source.write_text("repository content", encoding="utf-8")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "source.md").write_text("outside content", encoding="utf-8")
+    moved_directory = repository / "nested-original"
+    real_open = os.open
+    swapped = False
+
+    def replace_parent_before_open(path, flags, *args, **kwargs):
+        nonlocal swapped
+        if Path(path) == source and not swapped:
+            directory.rename(moved_directory)
+            result = subprocess.run(
+                ["cmd.exe", "/c", "mklink", "/J", str(directory), str(outside)],
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode:
+                detail = result.stderr or result.stdout
+                pytest.skip(f"Could not create a temporary junction: {detail}")
+            swapped = True
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(scanner.os, "open", replace_parent_before_open)
+    try:
+        with pytest.raises(OSError, match="reparse point"):
+            scanner._open_source_file(repository, Path("nested/source.md"))
+        assert swapped
+    finally:
+        if swapped:
+            directory.rmdir()
+        moved_directory.rename(directory)
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows junction test")

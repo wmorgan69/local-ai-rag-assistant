@@ -4,9 +4,9 @@ This application runs Linux containers. Choose a Docker or Podman engine with
 Compose; you do not need both. CPU inference does not require a GPU. The
 Linux and macOS instructions below have not been verified on those platforms.
 
-For the deployment topology, see the [combined diagram](../docs/diagrams/docker-compose.svg)
-and the [frontend](../docs/diagrams/compose-frontend-ingress.svg) and
-[backend](../docs/diagrams/compose-backend-infrastructure.svg) layers.
+For the deployment topology, see the [combined diagram](../docs/diagrams/architecture/docker-compose.svg)
+and the [frontend](../docs/diagrams/architecture/compose-frontend-ingress.svg) and
+[backend](../docs/diagrams/architecture/compose-backend-infrastructure.svg) layers.
 
 Run commands from the repository root. Bash examples require Git Bash on
 Windows, or Bash on Linux or macOS, with the appropriate CLI available.
@@ -52,7 +52,9 @@ internet access. Allow substantial disk space and RAM for models.
    absolute path on your machine to a Git repository root or a parent containing
    immediate Git repository children. Discovery is not recursive; the mount is
    read-only. Alternatively, configure `REPOSITORY_URL` or `REPOSITORY_URLS`
-   for managed public GitHub clones, not both.
+   for managed public GitHub clones, not both. To use local and managed
+   repositories together, keep `REPOSITORY_PATH`, configure a managed URL, and
+   start with `--hybrid`.
 
 3. If using a managed clone, explicitly sync it before startup. For a single
    `REPOSITORY_URL` with Docker and CPU mode:
@@ -75,7 +77,8 @@ internet access. Allow substantial disk space and RAM for models.
    ```
 
    Run the command for your engine and add `--git` for a previously synced
-   managed clone. The helper checks `OLLAMA_MODEL` and optional `OLLAMA_MODELS`,
+   managed-only clone or `--hybrid` to include the local checkout too. The
+   helper checks `OLLAMA_MODEL` and optional `OLLAMA_MODELS`,
    pulls missing models with progress, and starts both frontends. Add
    `--streamlit-only` to omit the desktop overlay on a lighter installation.
    The gateway starts before the desktop; a desktop startup failure is
@@ -132,7 +135,9 @@ system RAM. Run PowerShell commands from the repository root.
 3. From the project root, copy `.env.example` to `.env` if needed and configure
    `REPOSITORY_PATH` for a local Git root or parent of immediate Git repositories,
    or choose `REPOSITORY_URL` for one public GitHub clone or `REPOSITORY_URLS`
-   for a comma-separated list (not both URL settings).
+   for a comma-separated list (not both URL settings). To include a local
+   repository with managed clones, keep `REPOSITORY_PATH` configured and use
+   the `--hybrid` startup option.
 4. For Podman **CPU** inference, skip GPU setup and start the app in Git Bash:
 
    ```bash
@@ -148,9 +153,10 @@ system RAM. Run PowerShell commands from the repository root.
 
    For Docker Desktop, use `bash deploy/docker-dev-start.sh` for CPU or
    `bash deploy/docker-dev-start.sh --gpu` when GPU support is configured.
-   For a managed Git clone, explicitly sync it first as described in the
-   [deployment guide](../docs/deployment.md), then add `--git` to the startup
-   command. Startup never syncs the repository automatically.
+   For managed Git clones, explicitly sync them first as described in the
+   [deployment guide](../docs/deployment.md), then add `--git` for managed-only
+   mode or `--hybrid` to include the local repository too. Startup never syncs
+   repositories automatically.
 
 5. Start with the helper command above. It waits for Ollama and pulls the
    configured answer model and optional additional `OLLAMA_MODELS` only if
@@ -283,9 +289,10 @@ if (-not (Test-Path -LiteralPath '.env')) {
 ```
 
 Configure `REPOSITORY_PATH` for a read-only local mount, or either
-`REPOSITORY_URL` or `REPOSITORY_URLS` for managed public GitHub clones. The
-[deployment guide](../docs/deployment.md) covers per-URL explicit sync,
-all override combinations and model downloads.
+`REPOSITORY_URL` or `REPOSITORY_URLS` for managed public GitHub clones. Keep
+both configured and use `--hybrid` to include a local checkout alongside the
+managed clones. The [deployment guide](../docs/deployment.md) covers
+per-URL explicit sync, all override combinations and model downloads.
 
 The Bash startup helper supports:
 
@@ -301,6 +308,9 @@ bash deploy/docker-dev-start.sh --podman --streamlit-only
 
 # Podman, NVIDIA, managed clone (sync the clone first as documented).
 bash deploy/docker-dev-start.sh --podman --git --gpu
+
+# Podman, NVIDIA, local checkout plus managed clone (sync first).
+bash deploy/docker-dev-start.sh --podman --hybrid --gpu
 
 # Also build the MCP image without starting an MCP container.
 bash deploy/docker-dev-start.sh --podman --git --build-mcp

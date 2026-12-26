@@ -6,8 +6,750 @@ import pytest
 from rag_repo.api import answer_worker
 from rag_repo.api.answer_worker import AnswerWorker
 from rag_repo.api.ollama_transport import GenerationCancelled
+from rag_repo.core.agent_harness import run_agent_harness
 from rag_repo.core.chunking import Chunk
 from rag_repo.core.retrieval import IterativeDeadlineError, Source
+
+
+def test_agent_harness_search_inspect_finish_uses_only_returned_evidence():
+    decisions = iter(
+        [
+            '{"action":"search","query":"configuration loading"}',
+            '{"action":"inspect","source_id":"S1"}',
+            '{"action":"finish","evidence":["S1"],"insufficient_evidence":false}',
+        ]
+    )
+    chunk = Chunk(path="config.py", start_line=10, end_line=12, text="Loaded in startup.")
+    source = Source("example", chunk)
+    final_prompts = []
+
+    result = run_agent_harness(
+        question="Where is configuration loaded?",
+        model_decision=lambda _prompt: next(decisions),
+        final_answer=lambda prompt: final_prompts.append(prompt) or "Loaded during startup. [1]",
+        search=lambda _query: [source],
+        check=lambda: None,
+    )
+
+    assert result.stop_reason == "answered"
+    assert result.sources == [source]
+    assert [item["action"] for item in result.activity] == ["Search", "Inspect", "Finish"]
+    assert "Loaded in startup." in final_prompts[0]
+
+
+def test_agent_followup_search_exposes_new_sources_after_first_six():
+    first = [
+        Source("example", Chunk(path=f"doc{n}.md", start_line=1, end_line=1, text="Unrelated."))
+        for n in range(6)
+    ]
+    configuration = Source(
+        "example",
+        Chunk(path="startup.py", start_line=10, end_line=11, text="config = load_config()"),
+    )
+    decisions = iter(
+        [
+            '{"action":"search","query":"configuration"}',
+            '{"action":"search","query":"load_config"}',
+            '{"action":"inspect","source_id":"S7"}',
+            '{"action":"finish","evidence":["S7"]}',
+        ]
+    )
+    prompts = []
+
+    def decide(prompt):
+        prompts.append(prompt)
+        return next(decisions)
+
+    result = run_agent_harness(
+        question="Where is configuration loaded?",
+        model_decision=decide,
+        final_answer=lambda _prompt: "Loaded in startup.py. [1]",
+        search=lambda query: first if query == "configuration" else [configuration, first[0]],
+        check=lambda: None,
+    )
+
+    assert result.sources == [configuration]
+    assert [item["source_id"] for item in result.activity[1]["result"]] == ["S7", "S1"]
+    assert "startup.py" in prompts[2]
+    assert "config = load_config()" in prompts[3]
+    assert result.activity[0]["result"][0]["path"] == "doc0.md"
+
+
+def test_agent_empty_followup_search_does_not_report_old_sources():
+    source = Source("example", Chunk(path="doc.md", start_line=1, end_line=1, text="Unrelated."))
+    decisions = iter(
+        [
+            '{"action":"search","query":"configuration"}',
+            '{"action":"search","query":"load_config"}',
+            '{"action":"finish","insufficient_evidence":true}',
+        ]
+    )
+    result = run_agent_harness(
+        question="Where is configuration loaded?",
+        model_decision=lambda _prompt: next(decisions),
+        final_answer=lambda _prompt: pytest.fail("No grounded answer is available."),
+        search=lambda query: [source] if query == "configuration" else [],
+        check=lambda: None,
+    )
+    assert result.activity[1]["status"] == "empty"
+    assert result.activity[1]["result"] == []
+    assert result.activity[0]["result"][0]["source_id"] == "S1"
+
+
+def test_agent_search_previews_are_bounded_before_inspection():
+    text = "configuration = load_config()\n" + "x" * 1000
+    source = Source("example", Chunk(path="startup.py", start_line=1, end_line=20, text=text))
+    prompts = []
+    decisions = iter(
+        [
+            '{"action":"search","query":"configuration"}',
+            '{"action":"inspect","source_id":"S1"}',
+            '{"action":"finish","evidence":["S1"]}',
+        ]
+    )
+
+    def decide(prompt):
+        prompts.append(prompt)
+        return next(decisions)
+
+    result = run_agent_harness(
+        question="Where is configuration loaded?",
+        model_decision=decide,
+        final_answer=lambda _prompt: "In startup.py. [1]",
+        search=lambda _query: [source],
+        check=lambda: None,
+    )
+    preview = result.activity[0]["result"][0]["preview"]
+    assert preview.startswith("configuration = load_config()")
+    assert len(preview) == 300
+    assert "configuration = load_config()" in prompts[1]
+    assert "x" * 301 not in prompts[1]
+    assert "x" * 301 in prompts[2]
+
+
+def test_agent_rejects_oversized_search_before_publishing_sources():
+    from rag_repo.core.agent_harness import AgentHarnessError
+
+    events = []
+    matches = [
+        Source("example", Chunk(path=f"doc{n}.md", start_line=1, end_line=1, text="Unrelated."))
+        for n in range(7)
+    ]
+    with pytest.raises(AgentHarnessError, match="too many sources"):
+        run_agent_harness(
+            question="Where is configuration loaded?",
+            model_decision=lambda _prompt: '{"action":"search","query":"configuration"}',
+            final_answer=lambda _prompt: pytest.fail("No final answer should be generated."),
+            search=lambda _query: matches,
+            check=lambda: None,
+            event_callback=lambda activity: events.extend(activity),
+        )
+    assert events == []
+
+
+def test_agent_harness_searches_before_reporting_insufficient_evidence():
+    prompts = []
+    searches = []
+    decisions = iter(
+        [
+            '{"action":"finish","insufficient_evidence":true}',
+            '{"action":"search","query":"UI frameworks"}',
+            '{"action":"finish","insufficient_evidence":true}',
+        ]
+    )
+
+    def decide(prompt):
+        prompts.append(prompt)
+        return next(decisions)
+
+    result = run_agent_harness(
+        question="What UI frameworks are used?",
+        model_decision=decide,
+        final_answer=lambda _prompt: pytest.fail("No answer should be generated."),
+        search=lambda query: searches.append(query) or [],
+        check=lambda: None,
+    )
+
+    assert searches == ["UI frameworks"]
+    assert result.stop_reason == "insufficient_evidence"
+    assert [item["action"] for item in result.activity] == ["Search", "Finish"]
+    assert "search" in prompts[1].lower()
+    assert "before" in prompts[1].lower()
+
+
+def test_agent_harness_limits_corrections_for_premature_insufficient_evidence():
+    from rag_repo.core.agent_harness import MAX_AGENT_MODEL_DECISION_CALLS, AgentHarnessError
+
+    calls = []
+
+    def decide(prompt):
+        calls.append(prompt)
+        return '{"action":"finish","insufficient_evidence":true}'
+
+    with pytest.raises(AgentHarnessError, match="before.*search"):
+        run_agent_harness(
+            question="What UI frameworks are used?",
+            model_decision=decide,
+            final_answer=lambda _prompt: pytest.fail("No answer should be generated."),
+            search=lambda _query: pytest.fail("The model did not request a search."),
+            check=lambda: None,
+        )
+    assert len(calls) == MAX_AGENT_MODEL_DECISION_CALLS
+
+
+@pytest.mark.parametrize("query", ["   ", "\ufeff \ufeff"])
+def test_agent_harness_rejects_whitespace_only_search(query):
+    from rag_repo.core.agent_harness import AgentHarnessError
+
+    with pytest.raises(AgentHarnessError, match="search query is invalid"):
+        run_agent_harness(
+            question="What UI frameworks are used?",
+            model_decision=lambda _prompt: json.dumps({"action": "search", "query": query}),
+            final_answer=lambda _prompt: pytest.fail("No answer should be generated."),
+            search=lambda _query: pytest.fail("Blank searches must not be executed."),
+            check=lambda: None,
+        )
+
+
+def test_search_agent_decision_schema_excludes_other_actions_fields():
+    import jsonschema
+    from rag_repo.core.agent_harness import AGENT_DECISION_SCHEMA
+
+    valid = [
+        {"action": "search", "query": "UI framework"},
+        {"action": "inspect", "source_id": "S1"},
+        {"action": "finish", "evidence": ["S1"], "insufficient_evidence": False},
+        {"action": "finish", "insufficient_evidence": True},
+    ]
+    for decision in valid:
+        jsonschema.validate(decision, AGENT_DECISION_SCHEMA)
+    invalid = [
+        {"action": "finish", "source_id": "S1", "insufficient_evidence": True},
+        {"action": "search", "query": "   "},
+        {"action": "search", "query": "\ufeff \ufeff"},
+    ]
+    for decision in invalid:
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(decision, AGENT_DECISION_SCHEMA)
+
+
+def test_general_agent_publishes_display_actions_before_finishing(monkeypatch):
+    calls = []
+    events = []
+    decisions = iter(
+        [
+            '{"action":"show_code","language":"html","content":"<h1>Hello</h1>"}',
+            '{"action":"show_mermaid","content":"flowchart LR\\nA --> B"}',
+            '{"action":"finish","answer":"Here is your example."}',
+        ]
+    )
+
+    def generate(_worker, prompt, model, base_url, timeout_seconds, **mode):
+        calls.append((prompt, model, base_url, timeout_seconds, mode))
+        events.append(_worker.snapshot().details["activity"])
+        return next(decisions)
+
+    monkeypatch.setattr(AnswerWorker, "generate", generate)
+    worker = AnswerWorker(lambda _: None)
+    result = answer_worker.answer(
+        worker,
+        question="Show me hello world in HTML",
+        method="Agent",
+        model="local-model",
+        base_url="http://ollama:11434",
+        loaded=[],
+        all_repositories=False,
+        get_embeddings=lambda: pytest.fail("Agent mode must not load embeddings."),
+    )
+
+    assert result.answer == "Here is your example."
+    assert result.sources == []
+    assert len(calls) == 3
+    prompt, model, base_url, timeout_seconds, mode = calls[0]
+    assert "Show me hello world in HTML" in prompt
+    assert "no repository" in prompt.casefold()
+    assert (model, base_url) == ("local-model", "http://ollama:11434")
+    assert timeout_seconds > 0
+    assert mode["agent_decision"] and mode["repository_free_decision"]
+    assert events[0] == []
+    assert events[1][0]["result"]["content"] == "<h1>Hello</h1>"
+    assert events[2][1]["result"]["content"] == "flowchart LR\nA --> B"
+    assert [event["action"] for event in result.details["activity"]] == [
+        "Show code",
+        "Show Mermaid",
+        "Finish",
+    ]
+
+
+@pytest.mark.parametrize(
+    "display, repeated_answer",
+    [
+        (
+            {"action": "show_code", "language": "html", "content": "<h1>Hello</h1>"},
+            "Here is the code:\n```html\n<h1>Hello</h1>\n```",
+        ),
+        (
+            {"action": "show_mermaid", "content": "flowchart LR\nA --> B"},
+            "Here is the diagram:\n```mermaid\nflowchart LR\nA --> B\n```",
+        ),
+    ],
+)
+def test_general_agent_corrects_fenced_finish_after_display(display, repeated_answer):
+    from rag_repo.core.agent_harness import run_agent_harness
+
+    prompts = []
+    events = []
+    decisions = iter(
+        [
+            json.dumps(display),
+            json.dumps({"action": "finish", "answer": repeated_answer}),
+            json.dumps({"action": "finish", "answer": "The example is shown above."}),
+        ]
+    )
+
+    def decide(prompt):
+        prompts.append(prompt)
+        return next(decisions)
+
+    result = run_agent_harness(
+        question="Show an example.",
+        model_decision=decide,
+        check=lambda: None,
+        event_callback=lambda current: events.append(current),
+    )
+
+    assert result.answer == "The example is shown above."
+    assert len(prompts) == 3
+    assert "previous" in prompts[-1].lower()
+    assert "fenced" in prompts[-1].lower()
+    assert len(events) == 2
+    assert [event["action"] for event in result.activity] == [
+        "Show code" if display["action"] == "show_code" else "Show Mermaid",
+        "Finish",
+    ]
+
+
+def test_general_agent_fenced_finish_retries_are_bounded_and_keep_partial_output():
+    from rag_repo.core.agent_harness import (
+        MAX_AGENT_MODEL_DECISION_CALLS,
+        AgentHarnessError,
+        run_agent_harness,
+    )
+
+    events = []
+    calls = []
+
+    def decide(prompt):
+        calls.append(prompt)
+        if len(calls) == 1:
+            return '{"action":"show_code","language":"html","content":"<h1>Hello</h1>"}'
+        return json.dumps({"action": "finish", "answer": "```html\n<h1>Hello</h1>\n```"})
+
+    with pytest.raises(AgentHarnessError, match="final answer is invalid"):
+        run_agent_harness(
+            question="Show HTML.",
+            model_decision=decide,
+            check=lambda: None,
+            event_callback=lambda current: events.append(current),
+        )
+    assert len(calls) == MAX_AGENT_MODEL_DECISION_CALLS
+    assert len(events) == 1
+    assert events[0][0]["result"]["content"] == "<h1>Hello</h1>"
+
+
+@pytest.mark.parametrize(
+    "decision",
+    [
+        '{"action":"execute","content":"print(1)"}',
+        '{"action":"search","query":"implementation"}',
+        '{"action":"inspect","source_id":"S1"}',
+        '{"action":"show_code","language":"html","content":""}',
+        '{"action":"show_code","language":"<script>","content":"hello"}',
+        '{"action":"finish","answer":"```python\\nprint(1)\\n```"}',
+        '{"action":"finish","answer":"> ```html\\n> <h1>Hello</h1>\\n> ```"}',
+        '{"action":"finish","answer":"- ```html\\n  <h1>Hello</h1>\\n  ```"}',
+        '{"action":"finish","answer":"  - Example:\\n    ```html\\n    <h1>Hello</h1>\\n    ```"}',
+        '{"action":"finish","answer":"According to the source [1]."}',
+        '{"action":[]}',
+    ],
+)
+def test_general_agent_rejects_invalid_actions_without_publishing_them(decision):
+    from rag_repo.core.agent_harness import AgentHarnessError, run_agent_harness
+
+    events = []
+    with pytest.raises(AgentHarnessError):
+        run_agent_harness(
+            question="Show code",
+            model_decision=lambda _prompt: decision,
+            check=lambda: None,
+            event_callback=lambda activity: events.extend(activity),
+        )
+    assert events == []
+
+
+def test_general_agent_preserves_partial_events_when_tool_limit_is_reached():
+    from rag_repo.core.agent_harness import AgentHarnessError, run_agent_harness
+
+    events = []
+    with pytest.raises(AgentHarnessError) as error:
+        run_agent_harness(
+            question="Show code",
+            model_decision=lambda _prompt: '{"action":"show_code","language":"text","content":"x"}',
+            check=lambda: None,
+            event_callback=lambda activity: events.append(activity),
+        )
+    assert error.value.stop_reason == "tool_step_limit"
+    assert len(events[-1]) == 4
+
+
+def test_agent_harness_allows_display_only_code_and_ignores_fenced_brackets():
+    source = Source("example", Chunk(path="app.py", start_line=1, end_line=1, text="items = []"))
+    decisions = iter(
+        ['{"action":"search","query":"items"}', '{"action":"finish","evidence":["S1"]}']
+    )
+    prompts = []
+    answer = "Example [1]:\n```python\nprint(items[0])\n```\n```mermaid\nA[2] --> B\n```"
+    result = run_agent_harness(
+        question="Show sample code and a Mermaid diagram.",
+        model_decision=lambda _prompt: next(decisions),
+        final_answer=lambda prompt: prompts.append(prompt) or answer,
+        search=lambda _query: [source],
+        check=lambda: None,
+    )
+
+    assert result.answer == answer
+    assert "code" in prompts[0].lower()
+    assert "mermaid" in prompts[0].lower()
+    assert "fenced" in prompts[0].lower()
+
+
+def test_agent_harness_code_brackets_do_not_count_as_citations():
+    from rag_repo.core.retrieval import NO_CITATION_WARNING
+
+    source = Source("example", Chunk(path="app.py", start_line=1, end_line=1, text="items = []"))
+    decisions = iter(
+        ['{"action":"search","query":"items"}', '{"action":"finish","evidence":["S1"]}']
+    )
+    result = run_agent_harness(
+        question="Show sample code.",
+        model_decision=lambda _prompt: next(decisions),
+        final_answer=lambda _prompt: "```python\nprint(items[1])\n```",
+        search=lambda _query: [source],
+        check=lambda: None,
+    )
+
+    assert result.answer.endswith(NO_CITATION_WARNING)
+
+
+@pytest.mark.parametrize("answer", ["Use `items[1]`.", "Use ``items[`1`][1]``."])
+def test_agent_harness_inline_code_brackets_do_not_count_as_citations(answer):
+    from rag_repo.core.retrieval import NO_CITATION_WARNING
+
+    source = Source("example", Chunk(path="app.py", start_line=1, end_line=1, text="items = []"))
+    decisions = iter(
+        ['{"action":"search","query":"items"}', '{"action":"finish","evidence":["S1"]}']
+    )
+    result = run_agent_harness(
+        question="Show sample code.",
+        model_decision=lambda _prompt: next(decisions),
+        final_answer=lambda _prompt: answer,
+        search=lambda _query: [source],
+        check=lambda: None,
+    )
+    assert result.answer.endswith(NO_CITATION_WARNING)
+
+
+@pytest.mark.parametrize("decision", ['{"action":[]}', None])
+def test_search_agent_rejects_malformed_decision_types(decision):
+    from rag_repo.core.agent_harness import AgentHarnessError
+
+    with pytest.raises(AgentHarnessError):
+        run_agent_harness(
+            question="Find configuration.",
+            model_decision=lambda _prompt: decision,
+            final_answer=lambda _prompt: "",
+            search=lambda _query: [],
+            check=lambda: None,
+        )
+
+
+def test_agent_inspect_activity_bounds_excerpt():
+    from rag_repo.core.retrieval import MAX_EXCERPT_CHARS
+
+    source = Source("example", Chunk(path="app.py", start_line=1, end_line=1, text="x" * 10_000))
+    decisions = iter(
+        [
+            '{"action":"search","query":"example"}',
+            '{"action":"inspect","source_id":"S1"}',
+            '{"action":"finish","insufficient_evidence":true}',
+        ]
+    )
+    result = run_agent_harness(
+        question="Find an example.",
+        model_decision=lambda _prompt: next(decisions),
+        final_answer=lambda _prompt: "",
+        search=lambda _query: [source],
+        check=lambda: None,
+    )
+    assert result.activity[1]["result"]["excerpt"] == "x" * MAX_EXCERPT_CHARS
+
+
+def test_agent_harness_still_rejects_invalid_citations_outside_code():
+    from rag_repo.core.agent_harness import AgentHarnessError
+
+    source = Source("example", Chunk(path="app.py", start_line=1, end_line=1, text="items = []"))
+    decisions = iter(
+        ['{"action":"search","query":"items"}', '{"action":"finish","evidence":["S1"]}']
+    )
+    with pytest.raises(AgentHarnessError, match="invalid source citation"):
+        run_agent_harness(
+            question="Show sample code.",
+            model_decision=lambda _prompt: next(decisions),
+            final_answer=lambda _prompt: "Example [2]:\n~~~python\nitems[0]\n~~~",
+            search=lambda _query: [source],
+            check=lambda: None,
+        )
+
+
+def test_agent_harness_decisions_receive_inspection_results_and_remaining_budget():
+    source = Source("example", Chunk(path="ui.md", start_line=1, end_line=1, text="Uses React."))
+    prompts = []
+    decisions = iter(
+        [
+            '{"action":"search","query":"UI frameworks"}',
+            '{"action":"inspect","source_id":"S1"}',
+            '{"action":"finish","evidence":["S1"]}',
+        ]
+    )
+
+    def decide(prompt):
+        prompts.append(prompt)
+        return next(decisions)
+
+    result = run_agent_harness(
+        question="What frameworks are used in the UI?",
+        model_decision=decide,
+        final_answer=lambda _prompt: "React. [1]",
+        search=lambda _query: [source],
+        check=lambda: None,
+    )
+
+    assert result.stop_reason == "answered"
+    assert "Uses React." in prompts[1]
+    assert "Uses React." in prompts[2]
+    assert '"source_id": "S1"' in prompts[2]
+    assert "Remaining tool executions: 2" in prompts[2]
+    assert '"query": "UI frameworks"' in prompts[2]
+
+
+def test_agent_harness_tells_model_to_finish_after_tool_budget_is_exhausted():
+    source = Source("example", Chunk(path="ui.md", start_line=1, end_line=1, text="Uses React."))
+    prompts = []
+    decisions = iter(
+        [
+            '{"action":"search","query":"UI"}',
+            '{"action":"inspect","source_id":"S1"}',
+            '{"action":"inspect","source_id":"S1"}',
+            '{"action":"inspect","source_id":"S1"}',
+            '{"action":"finish","evidence":["S1"]}',
+        ]
+    )
+
+    def decide(prompt):
+        prompts.append(prompt)
+        return next(decisions)
+
+    result = run_agent_harness(
+        question="What UI framework?",
+        model_decision=decide,
+        final_answer=lambda _prompt: "React. [1]",
+        search=lambda _query: [source],
+        check=lambda: None,
+    )
+
+    assert result.stop_reason == "answered"
+    assert "Remaining tool executions: 0" in prompts[-1]
+    assert "choose finish" in prompts[-1]
+
+
+def test_agent_harness_uses_finish_only_decision_on_last_call():
+    source = Source("example", Chunk(path="ui.md", start_line=1, end_line=1, text="Uses React."))
+    decisions = iter(
+        [
+            '{"action":"search","query":"UI"}',
+            '{"action":"inspect","source_id":"S1"}',
+            '{"action":"inspect","source_id":"S1"}',
+            '{"action":"search","query":"framework"}',
+        ]
+    )
+    finish_prompts = []
+
+    def finish_decision(prompt):
+        finish_prompts.append(prompt)
+        return '{"action":"finish","evidence":["S1"]}'
+
+    result = run_agent_harness(
+        question="What UI framework?",
+        model_decision=lambda _prompt: next(decisions),
+        finish_decision=finish_decision,
+        final_answer=lambda _prompt: "React. [1]",
+        search=lambda _query: [source],
+        check=lambda: None,
+    )
+
+    assert result.answer == "React. [1]"
+    assert len(finish_prompts) == 1
+    assert [item["action"] for item in result.activity] == [
+        "Search",
+        "Inspect",
+        "Inspect",
+        "Search",
+        "Finish",
+    ]
+
+
+def test_agent_worker_requests_finish_only_schema_at_decision_limit(monkeypatch):
+    chunk = Chunk(path="ui.md", start_line=1, end_line=1, text="Uses React.")
+    repository = SimpleNamespace(path="repo", label="example", identity="example")
+    decisions = iter(
+        [
+            '{"action":"search","query":"UI"}',
+            '{"action":"inspect","source_id":"S1"}',
+            '{"action":"inspect","source_id":"S1"}',
+            '{"action":"search","query":"framework"}',
+            '{"action":"finish","evidence":["S1"]}',
+        ]
+    )
+    modes = []
+
+    def generate(_worker, _prompt, _model, _base_url, _timeout, **mode):
+        modes.append(mode)
+        if mode.get("agent_decision"):
+            return next(decisions)
+        return "React. [1]"
+
+    monkeypatch.setattr(AnswerWorker, "generate", generate)
+    monkeypatch.setattr(answer_worker, "index_is_current", lambda _path, _metadata: True)
+    monkeypatch.setattr(answer_worker, "hybrid_search", lambda *_args, **_kwargs: [chunk])
+    result = answer_worker.answer(
+        AnswerWorker(lambda _: None),
+        question="What UI framework?",
+        method="Agent",
+        model="local-model",
+        base_url="http://ollama:11434",
+        loaded=[(repository, object(), [chunk], {})],
+        all_repositories=False,
+        get_embeddings=lambda: object(),
+    )
+
+    assert result.answer == "React. [1]"
+    assert [mode.get("agent_finish_only", False) for mode in modes] == [
+        False,
+        False,
+        False,
+        False,
+        True,
+        False,
+    ]
+
+
+def test_agent_harness_rejects_tool_on_finish_only_decision():
+    from rag_repo.core.agent_harness import AgentHarnessError
+
+    calls = []
+
+    def decide(_prompt):
+        calls.append("decision")
+        return '{"action":"finish","insufficient_evidence":true}'
+
+    with pytest.raises(AgentHarnessError, match="decision limit") as error:
+        run_agent_harness(
+            question="What UI framework?",
+            model_decision=decide,
+            finish_decision=lambda _prompt: '{"action":"search","query":"UI"}',
+            final_answer=lambda _prompt: pytest.fail("No answer should be generated."),
+            search=lambda _query: pytest.fail("No tools should run on the last decision."),
+            check=lambda: None,
+        )
+    assert len(calls) == 4
+    assert error.value.stop_reason == "tool_step_limit"
+
+
+@pytest.mark.parametrize(
+    "last_action",
+    ['{"action":"search","query":"UI"}', '{"action":"inspect","source_id":"S1"}'],
+)
+def test_agent_harness_rejects_tools_after_budget_is_exhausted(last_action):
+    from rag_repo.core.agent_harness import AgentHarnessError
+
+    source = Source("example", Chunk(path="ui.md", start_line=1, end_line=1, text="Uses React."))
+    decisions = iter(
+        [
+            '{"action":"search","query":"UI"}',
+            '{"action":"inspect","source_id":"S1"}',
+            '{"action":"inspect","source_id":"S1"}',
+            '{"action":"inspect","source_id":"S1"}',
+            last_action,
+        ]
+    )
+    searches = []
+    activity = []
+    with pytest.raises(AgentHarnessError) as error:
+        run_agent_harness(
+            question="What UI framework?",
+            model_decision=lambda _prompt: next(decisions),
+            final_answer=lambda _prompt: pytest.fail("No answer should be generated."),
+            search=lambda query: searches.append(query) or [source],
+            check=lambda: None,
+            event_callback=lambda events: activity.extend(events[len(activity) :]),
+        )
+    assert error.value.stop_reason == "tool_step_limit"
+    assert searches == ["UI"]
+    assert [item["action"] for item in activity] == ["Search", "Inspect", "Inspect", "Inspect"]
+
+
+def test_agent_harness_bounds_inspected_excerpt_in_decision_prompt():
+    source = Source("example", Chunk(path="ui.md", start_line=1, end_line=1, text="x" * 1001))
+    decisions = iter(
+        [
+            '{"action":"search","query":"UI"}',
+            '{"action":"inspect","source_id":"S1"}',
+            '{"action":"finish","evidence":["S1"]}',
+        ]
+    )
+    prompts = []
+
+    def decide(prompt):
+        prompts.append(prompt)
+        return next(decisions)
+
+    run_agent_harness(
+        question="What UI framework?",
+        model_decision=decide,
+        final_answer=lambda _prompt: "Answer. [1]",
+        search=lambda _query: [source],
+        check=lambda: None,
+    )
+    assert "x" * 1000 in prompts[-1]
+    assert "x" * 1001 not in prompts[-1]
+
+
+def test_agent_harness_rejects_cross_job_source_and_limits_tools():
+    from rag_repo.core.agent_harness import AgentHarnessError
+
+    decisions = iter(
+        [
+            '{"action":"inspect","source_id":"S9"}',
+        ]
+    )
+    with pytest.raises(AgentHarnessError, match="unknown or cross-job"):
+        run_agent_harness(
+            question="question",
+            model_decision=lambda _prompt: next(decisions),
+            final_answer=lambda _prompt: "unused",
+            search=lambda _query: [],
+            check=lambda: None,
+        )
 
 
 def test_stop_cancels_active_request_and_blocks_next_call(monkeypatch):

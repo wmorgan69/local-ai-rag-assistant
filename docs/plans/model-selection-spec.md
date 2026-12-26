@@ -12,12 +12,12 @@ verified.
 ## Goal
 
 Let users choose an installed local Ollama model for generating answers
-without rebuilding repository indexes. Set `OLLAMA_MODEL=mimo-v2.6:9b` as the
+without rebuilding repository indexes. Set `OLLAMA_MODEL=mimo-v2.6:9b-q4_K_M` as the
 default and preserve the existing grounded-answer and citation workflow.
 Actual speed and answer quality depend on the hardware and workload; benchmark
 them rather than assuming a speedup.
 
-Possible candidates include Phi-4, `mimo-v2.6:9b` and Qwen2.5-Coder
+Possible candidates include Phi-4, `mimo-v2.6:9b-q4_K_M` and Qwen2.5-Coder
 (`qwen2.5-coder`), but these examples have not been verified against a live
 Ollama service. Check exact tags, compatibility and resource requirements
 before recommending or documenting additional model-specific commands. The
@@ -30,7 +30,7 @@ selector is not restricted to these examples.
   configured Ollama service to report whether each choice is installed. Do not
   download or pull models automatically.
 - Initially select the model configured by `OLLAMA_MODEL`, defaulting to
-  `mimo-v2.6:9b` when unset. Treat an untagged name and its `:latest` form as
+  `mimo-v2.6:9b-q4_K_M` when unset. Treat an untagged name and its `:latest` form as
   equivalent when matching the configured default to an installed model.
 - If the configured or selected model is missing, show it as unavailable,
   explain how to install it or select another installed model, and disable
@@ -45,6 +45,12 @@ selector is not restricted to these examples.
   allocation. Selecting or rechecking a model does not load it. Loading may
   unload another model and does not guarantee GPU allocation; Ollama may later
   unload it. After a timeout, the request may still complete.
+- **Ask** checks the selected model's current allocation on the backend. If an
+  installed model is not loaded, the same answer job loads it before answering
+  the captured question. Streamlit shows **Loading model** with elapsed time
+  and an indeterminate spinner; **Stop** cancels that answer job. A running
+  model skips this preload. Allocation-check or load failures are reported and
+  leave the question available for retry. This never downloads a missing model.
 - Capture the selection when a question is submitted and show that model with
   the resulting answer, even if the dropdown changes later. Keep the existing
   repository scope, question, timing breakdown and source cards. Use clear
@@ -90,7 +96,7 @@ memory. Do not expose Ollama publicly or execute repository content.
 For example, the project's configuration file is named `.env` (not `env.ini`):
 
 ```dotenv
-OLLAMA_MODEL=mimo-v2.6:9b
+OLLAMA_MODEL=mimo-v2.6:9b-q4_K_M
 OLLAMA_MODELS=phi4,llama3.2:3b
 ```
 

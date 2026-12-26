@@ -234,6 +234,92 @@ def _is_reparse_point(path: Path) -> bool:
     return False
 
 
+def _windows_final_path(descriptor: int) -> str:
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    get_final_path = kernel32.GetFinalPathNameByHandleW
+    get_final_path.argtypes = (
+        wintypes.HANDLE,
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+    )
+    get_final_path.restype = wintypes.DWORD
+    handle = wintypes.HANDLE(msvcrt.get_osfhandle(descriptor))
+    buffer = ctypes.create_unicode_buffer(260)
+    length = get_final_path(handle, buffer, len(buffer), 0)
+    if not length:
+        raise ctypes.WinError(ctypes.get_last_error())
+    if length >= len(buffer):
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        length = get_final_path(handle, buffer, len(buffer), 0)
+        if not length:
+            raise ctypes.WinError(ctypes.get_last_error())
+    return buffer.value
+
+
+def _normalize_windows_path(path: str | Path) -> str:
+    value = os.fspath(path)
+    if value.startswith("\\\\?\\UNC\\"):
+        value = "\\\\" + value[8:]
+    elif value.startswith("\\\\?\\"):
+        value = value[4:]
+    return os.path.normcase(os.path.abspath(value))
+
+
+def _open_source_file(root: Path, relative: Path) -> int:
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_BINARY", 0)
+        | getattr(os, "O_CLOEXEC", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
+    if os.name == "nt":
+        descriptor = os.open(root / relative, flags)
+        try:
+            expected = _normalize_windows_path(root / relative)
+            actual = _normalize_windows_path(_windows_final_path(descriptor))
+            if actual != expected:
+                raise OSError(
+                    "Repository file changed while opening or resolved through a reparse point."
+                )
+            return descriptor
+        except BaseException:
+            os.close(descriptor)
+            raise
+
+    directory_flags = (
+        os.O_RDONLY
+        | getattr(os, "O_CLOEXEC", 0)
+        | getattr(os, "O_DIRECTORY", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+    )
+    if (
+        os.open not in os.supports_dir_fd
+        or not getattr(os, "O_DIRECTORY", 0)
+        or not getattr(os, "O_NOFOLLOW", 0)
+    ):
+        raise OSError("Safe no-follow repository traversal is not supported on this platform.")
+
+    absolute_root = Path(os.path.abspath(root))
+    descriptor = os.open(absolute_root.anchor, directory_flags)
+    try:
+        for component in absolute_root.parts[1:]:
+            next_descriptor = os.open(component, directory_flags, dir_fd=descriptor)
+            os.close(descriptor)
+            descriptor = next_descriptor
+        for component in relative.parts[:-1]:
+            next_descriptor = os.open(component, directory_flags, dir_fd=descriptor)
+            os.close(descriptor)
+            descriptor = next_descriptor
+        return os.open(relative.parts[-1], flags | os.O_NOFOLLOW, dir_fd=descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def _looks_like_unquoted_secret(value: str) -> bool:
     """Catch long mixed-character credentials while leaving short placeholders alone."""
     character_classes = (
@@ -426,6 +512,9 @@ def scan_repository(repository: Path) -> ScanResult:
             if not stat.S_ISREG(before.st_mode):
                 skipped.append(f"{name}: missing or not a regular file")
                 continue
+            if before.st_nlink > 1:
+                skipped.append(f"{name}: multiple hard links")
+                continue
             if before.st_size > MAX_FILE_BYTES:
                 skipped.append(f"{name}: exceeds {MAX_FILE_BYTES} bytes")
                 continue
@@ -433,9 +522,18 @@ def scan_repository(repository: Path) -> ScanResult:
             if before.st_size > remaining_scan_bytes:
                 raise ValueError(f"Repository exceeds {MAX_SCANNED_BYTES} scanned bytes.")
             read_limit = min(MAX_FILE_BYTES, remaining_scan_bytes)
-            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-            descriptor = os.open(path, flags)
+            descriptor = _open_source_file(root, relative)
             with os.fdopen(descriptor, "rb", buffering=0) as source:
+                opened_before = os.fstat(source.fileno())
+                if (
+                    not stat.S_ISREG(opened_before.st_mode)
+                    or (opened_before.st_dev, opened_before.st_ino)
+                    != (before.st_dev, before.st_ino)
+                    or opened_before.st_nlink > 1
+                    or opened_before.st_size != before.st_size
+                ):
+                    skipped.append(f"{name}: file changed while opening")
+                    continue
                 data_buffer = bytearray()
                 while len(data_buffer) < read_limit:
                     block = source.read(read_limit - len(data_buffer))
@@ -444,12 +542,13 @@ def scan_repository(repository: Path) -> ScanResult:
                     total_scanned_bytes += len(block)
                     data_buffer.extend(block)
                 data = bytes(data_buffer)
-                opened = os.fstat(source.fileno())
+                opened_after = os.fstat(source.fileno())
             if (
-                not stat.S_ISREG(opened.st_mode)
-                or (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino)
-                or opened.st_size != before.st_size
-                or len(data) != opened.st_size
+                not stat.S_ISREG(opened_after.st_mode)
+                or (opened_after.st_dev, opened_after.st_ino) != (before.st_dev, before.st_ino)
+                or opened_after.st_nlink > 1
+                or opened_after.st_size != before.st_size
+                or len(data) != opened_after.st_size
             ):
                 skipped.append(f"{name}: file changed while reading")
                 continue

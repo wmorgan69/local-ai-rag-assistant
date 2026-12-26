@@ -253,8 +253,11 @@ def test_private_permissions_and_insecure_existing_state(volumes):
 
 def test_compose_initializer_has_no_host_secret_bind():
     root = volume_init.Path(__file__).resolve().parents[3]
-    for name in ("compose.yaml", "compose.podman-volumes.yaml"):
-        text = (root / "deploy" / "docker" / name).read_text(encoding="utf-8")
+    for path in (
+        root / "deploy" / "docker" / "compose.yaml",
+        root / "deploy" / "podman" / "compose.podman-volumes.yaml",
+    ):
+        text = path.read_text(encoding="utf-8")
         initializer = text.split("  volume-init:", 1)[1].split("  api:", 1)[0]
         assert "/host-secrets" not in initializer
         assert ".secrets" not in initializer

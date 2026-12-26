@@ -51,10 +51,10 @@ test('composition slides publish separate frontend and backend diagrams', async 
   assert.deepEqual(await readFile('site/compose-flow.html'), await readFile('compose-flow.html'))
   assert.doesNotMatch(description, /(?:src|href)="https?:\/\//)
   for (const asset of ['compose-frontend-ingress.svg', 'compose-backend-infrastructure.svg']) {
-    assert.deepEqual(await readFile(`site/${asset}`), await readFile(`../../docs/diagrams/${asset}`))
+    assert.deepEqual(await readFile(`site/${asset}`), await readFile(`../../docs/diagrams/architecture/${asset}`))
   }
   for (const asset of ['compose-backend-infrastructure.svg', 'docker-compose.svg']) {
-    const diagram = await readFile(`../../docs/diagrams/${asset}`, 'utf8')
+    const diagram = await readFile(`../../docs/diagrams/architecture/${asset}`, 'utf8')
     for (const component of ['mermaid-volume-init', 'mermaidx-renderer', 'mermaid-socket']) {
       assert.match(diagram, new RegExp(component))
     }
@@ -63,20 +63,37 @@ test('composition slides publish separate frontend and backend diagrams', async 
 
 test('built site loads local assets and initializes slide navigation', async () => {
   const html = await readFile('site/index.html', 'utf8')
-  assert.match(html, /Git Repository local AI and RAG Assistant/)
+  assert.match(html, /Git Repository local AI and RAG Assistant with MCP and Agent Harness/)
   assert.match(html, /## Learning RAG through a repository explorer/)
   assert.match(html, /I built this project to understand RAG by applying it to Git repository\s+exploration\./)
   assert.match(html, /I'm sharing it as a practical example for others exploring local AI and RAG\./)
   assert.match(html, /\*\*Example repository:\*\* `light-controller-simulator`/)
+  assert.match(html, /### Context-driven Agent\s+One bounded harness adapts to the selected context/)
+  assert.match(html, /### Multiple UI examples\s+The project demonstrates multiple UIs: Python with Streamlit and C# with Avalonia\./)
   assert.match(html, /## How RAG works/)
+  assert.match(html, /## Repository-scoped Agent/)
+  assert.match(html, /## Repository-free Agent/)
+  assert.match(html, /validates them against the captured\s+repository scope and index snapshot/)
+  assert.match(html, /Four tool steps, five decisions and a\s+300-second deadline/)
+  assert.match(html, /!\[Agent model harness flow:[^\]]+\]\(agent-model-harness-flow\.svg\)/)
+  assert.match(html, /!\[Repository-free Agent harness flow:[^\]]+\]\(agent-harness-repository-free-answer-flow\.svg\)/)
+  assert.match(html, /The same Agent harness needs no repository or index in this context/)
+  assert.match(html, /Output is model-generated, unverified and not\s+repository-grounded; it remains\s+partial on failure or cancellation/)
+  assert.match(html, /Synthetic fixture: the repository, answer and source excerpt are illustrative/)
   assert.match(html, /## Docker composition: frontend and ingress/)
   assert.match(html, /## Read-only MCP retrieval/)
   assert.match(html, /## Optional VS Code Ollama integration/)
   assert.doesNotMatch(html, /MCP limits and privacy|Synchronous filesystem, FAISS and embedding calls/)
+  const sectionOrder = [
+    html.search(/^## How RAG works\r?$/m),
+    html.search(/^## Repository-scoped Agent\r?$/m),
+    html.search(/^## Repository-free Agent\r?$/m),
+    html.search(/^## Read-only MCP retrieval\r?$/m),
+    html.search(/^## Optional VS Code Ollama integration\r?$/m),
+  ]
   assert.ok(
-    html.indexOf('## How RAG works') < html.indexOf('## Read-only MCP retrieval')
-      && html.indexOf('## Read-only MCP retrieval') < html.indexOf('## Optional VS Code Ollama integration'),
-    'RAG, MCP, and VS Code Ollama flows should be presented in that order',
+    sectionOrder.every((position, index) => position >= 0 && (!index || sectionOrder[index - 1] < position)),
+    'RAG, repository-scoped and repository-free Agent flows, MCP, and VS Code Ollama should stay ordered',
   )
   assert.ok(
     html.indexOf('## Configure `.env`') < html.indexOf('## Start the app')
@@ -95,7 +112,7 @@ test('built site loads local assets and initializes slide navigation', async () 
   assert.doesNotMatch(html, /Streamlit UI: asking a question|Search and repository scope|Querying multiple repositories|Status and timing/)
   assert.doesNotMatch(html, /Actual local capture of the example repository's ready state/)
   assert.match(html, /## Limitations and safe use/)
-  assert.match(html, /!\[Streamlit screenshot: Sample repository is marked index ready[\s\S]*?\]\(ui-desktop\.png\)/)
+  assert.match(html, /!\[Streamlit Chat screenshot showing a locally saved synthetic conversation,[^\]]+\]\(ui-desktop\.png\)/)
   assert.match(html, /## Configure `\.env`/)
   assert.match(html, /REPOSITORY_URL=https:\/\/github\.com\/wmorgan69\/light-controller-simulator\.git/)
   assert.match(html, /OLLAMA_MODEL=mimo-v2\.6:9b/)
@@ -159,9 +176,20 @@ test('built site loads local assets and initializes slide navigation', async () 
   assert.match(vscodeOllama, /Docker Engine 28\.0\.0\+/)
   assert.match(vscodeOllama, /Verify Podman\/VM forwarding/)
   assert.ok((await readFile('site/ui-desktop.png')).length > 0)
-  for (const asset of ['rag-flow.svg', 'docker-compose.svg', 'mcp-flow.svg', 'vscode-ollama-integration.svg']) {
-    assert.deepEqual(await readFile(`site/${asset}`), await readFile(`../../docs/diagrams/${asset}`))
+  for (const [asset, category] of [
+    ['rag-flow.svg', 'architecture'], ['docker-compose.svg', 'architecture'],
+    ['mcp-flow.svg', 'integrations'], ['vscode-ollama-integration.svg', 'integrations'],
+  ]) {
+    assert.deepEqual(await readFile(`site/${asset}`), await readFile(`../../docs/diagrams/${category}/${asset}`))
   }
+  assert.deepEqual(
+    await readFile('site/agent-model-harness-flow.svg'),
+    await readFile('../../docs/diagrams/agents/application/agent-harness-repository-search-answer-flow.svg'),
+  )
+  assert.deepEqual(
+    await readFile('site/agent-harness-repository-free-answer-flow.svg'),
+    await readFile('../../docs/diagrams/agents/application/agent-harness-repository-free-answer-flow.svg'),
+  )
   const mcpFlowPage = await readFile('site/mcp-flow.html', 'utf8')
   assert.match(mcpFlowPage, /rag_repo\.core/)
   assert.match(mcpFlowPage, /without partial results/)
@@ -332,7 +360,7 @@ test('slide content fits desktop and mobile viewports and images remain zoomable
         ['Docker composition: frontend and ingress', /Zoom image: Declared frontend and ingress topology/],
         ['Docker composition: backend and infrastructure', /Zoom image: Declared backend topology/],
         ['Choose a frontend', /Zoom image: Landing page offering Streamlit/],
-        ['Streamlit UI', /Zoom image: Streamlit screenshot/],
+        ['Streamlit UI', /Zoom image: Streamlit Chat screenshot/],
         ['Avalonia desktop', /Zoom image: Avalonia desktop showing a ready repository/],
       ]) {
         await page.evaluate((title) => {

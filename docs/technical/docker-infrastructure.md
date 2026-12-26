@@ -9,11 +9,11 @@ embeddings and Ollama requests.
 
 ## Base topology
 
-![Combined shared gateway and frontend topology with private API, Ollama, credential initializers, persistent volumes and isolated read-only MCP service](../diagrams/docker-compose.svg)
+![Combined shared gateway and frontend topology with private API, Ollama, credential initializers, persistent volumes and isolated read-only MCP service](../diagrams/architecture/docker-compose.svg)
 
 For separate views of the implemented topology, see the
-[shared localhost frontend ingress](../diagrams/compose-frontend-ingress.svg)
-and [shared backend infrastructure](../diagrams/compose-backend-infrastructure.svg).
+[shared localhost frontend ingress](../diagrams/architecture/compose-frontend-ingress.svg)
+and [shared backend infrastructure](../diagrams/architecture/compose-backend-infrastructure.svg).
 The Avalonia overlay is optional; proposed future UIs are absent.
 These diagrams describe configuration, not completed runtime verification. A
 [local Podman smoke check](../deployment.md#optional-avalonia-desktop) covered
@@ -161,7 +161,7 @@ startup behavior and recovery limits.
 
 ### `ollama`
 
-The `ollama` service uses `ollama/ollama:0.40.21` and stores downloaded models in
+The `ollama` service uses `ollama/ollama:0.40.25` and stores downloaded models in
 the `ollama-models` named volume at `/root/.ollama`. The API receives
 `OLLAMA_MODEL` and the optional comma-separated `OLLAMA_MODELS` list. The
 Ollama service receives `OLLAMA_MODEL` plus the additional-model list under
@@ -180,14 +180,16 @@ host-published in the base configuration.
 | `index-data` | `/data` | FAISS generations and index metadata |
 | `embedding-models` | `/models` | Hugging Face cache |
 | `ollama-models` | `/root/.ollama` | Downloaded Ollama models |
+| `chat-history` | `/data/chat-history` | Explicitly saved Streamlit conversations |
 | `mermaid-socket` | `/run/mermaid` | Private renderer socket |
 
 The volumes persist across `docker compose down` and container restarts.
 `docker compose down --volumes` deletes all volumes declared by the project,
-including index and model data.
+including saved chat history, index and model data.
 
-These volumes and the local index can contain repository source text or model
-downloads. Treat them as sensitive and restrict access to the Docker host.
+These volumes and the local index can contain repository source text, saved
+chat questions, answers and cited excerpts, or model downloads. Treat them as
+sensitive and restrict access to the Docker host.
 
 Before API startup, `volume-init` checks `/data` and `/models`. If a directory
 is empty, it may set only the top-level directory ownership to UID/GID 1000;
@@ -248,6 +250,18 @@ The sync service:
 The app mount remains read-only. A managed clone is not fetched or updated
 during app startup or while answering a question.
 
+## Hybrid repository mode
+
+[deploy/docker/compose.hybrid.yaml](../../deploy/docker/compose.hybrid.yaml)
+is applied after the managed-Git overlay. It mounts the configured
+`REPOSITORY_PATH` at `/local-repository` and the managed `repository-data`
+volume at `/managed-repositories`, both read-only, then gives the API and
+optional MCP service both roots. The sync service continues to write only the
+managed volume at `/repository`. Hybrid mode uses `/data/git-index` so each
+repository has its own persistent index; it does not sync or modify the local
+checkout. Discovery requires at least one managed URL, and repository labels
+identify each source as `Local -` or `Managed -`.
+
 ## GPU overrides
 
 ### Docker Desktop or Docker Engine
@@ -269,7 +283,7 @@ override.
 
 ### Podman
 
-[deploy/docker/compose.podman-gpu.yaml](../../deploy/docker/compose.podman-gpu.yaml)
+[deploy/podman/compose.podman-gpu.yaml](../../deploy/podman/compose.podman-gpu.yaml)
 requests `nvidia.com/gpu=all` through CDI. It is intended for the Podman setup
 and must not be combined with the Docker NVIDIA override.
 
@@ -316,13 +330,13 @@ Typical local/CPU startup:
 ```powershell
 docker compose --env-file .env -f deploy\docker\compose.yaml up -d --build
 # Replace this with OLLAMA_MODEL from .env for direct Compose use.
-docker compose --env-file .env -f deploy\docker\compose.yaml exec ollama ollama pull mimo-v2.6:9b
+docker compose --env-file .env -f deploy\docker\compose.yaml exec ollama ollama pull mimo-v2.6:9b-q4_K_M
 ```
 
 The startup helper starts Ollama, waits up to 30 seconds for its API, checks
 `OLLAMA_MODEL` and optional comma-separated `OLLAMA_MODELS`, and pulls missing
 models before starting the app. Pull progress and errors are shown in the
-terminal. `OLLAMA_MODEL` defaults to `mimo-v2.6:9b`; `OLLAMA_MODELS` is an
+terminal. `OLLAMA_MODEL` defaults to `mimo-v2.6:9b-q4_K_M`; `OLLAMA_MODELS` is an
 optional comma-separated list of additional models to ensure. The application
 lists only models configured through `OLLAMA_MODEL` and `OLLAMA_MODELS`, and
 checks those names against installed Ollama models; direct Compose startup does

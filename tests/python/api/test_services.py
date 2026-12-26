@@ -1,13 +1,164 @@
 import json
+import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Event, Thread
 from types import SimpleNamespace
 
 import pytest
-from rag_repo.api.services import ModelLoadTimeout, PreparedAnswer, RAGServices
-from rag_repo.core.indexing import CHUNK_OVERLAP, CHUNK_SIZE
-from rag_repo.core.scanner import SCAN_POLICY_VERSION
+from rag_repo.api.services import APIServiceError, ModelLoadTimeout, PreparedAnswer, RAGServices
+from rag_repo.core.agent_harness import AgentResult
+from rag_repo.core.indexing import (
+    CHUNK_OVERLAP,
+    CHUNK_SIZE,
+    build_index,
+    index_directory,
+    load_index,
+)
+from rag_repo.core.scanner import SCAN_POLICY_VERSION, ScanResult, SourceFile
+
+
+@pytest.fixture
+def answer_model_service(tmp_path, monkeypatch):
+    service = RAGServices(
+        repository_root=tmp_path,
+        index_dir=tmp_path / "index",
+        embedding_model="embedding",
+        ollama_url="http://ollama",
+        ollama_model="model",
+    )
+    monkeypatch.setattr(service, "validate_model", lambda _model: None)
+    monkeypatch.setattr(service, "model_allocation", lambda _model: ("Not loaded", None))
+    return service
+
+
+def test_answer_loads_cold_model_before_answering_original_question(
+    answer_model_service, monkeypatch
+):
+    service = answer_model_service
+    started, release = Event(), Event()
+    calls = []
+
+    def load(model, cancelled=None):
+        calls.append(("load", model))
+        started.set()
+        assert release.wait(5)
+        return {"model": model, "state": "load_request_completed"}
+
+    def respond(**kwargs):
+        calls.append(("answer", kwargs["question"]))
+        return AgentResult("Original answer.", [], [], "answered")
+
+    monkeypatch.setattr(service, "load_model", load)
+    monkeypatch.setattr("rag_repo.api.answer_worker.run_agent_harness", respond)
+    prepared = service.prepare_answer(
+        question="Original question", repository_scope="none", model="model", method="Agent"
+    )
+    prepared.worker.start()
+    try:
+        assert started.wait(2)
+        assert prepared.worker.snapshot().phase == "Loading model"
+        assert calls == [("load", "model")]
+        release.set()
+        assert prepared.worker._done.wait(5)
+        done, result, error = prepared.worker.outcome()
+        assert done and error is None
+        assert result.answer == "Original answer."
+        assert "Loading model" in result.timings
+        assert calls == [("load", "model"), ("answer", "Original question")]
+    finally:
+        release.set()
+        prepared.worker._done.wait(5)
+
+
+def test_answer_skips_preload_for_a_running_model(answer_model_service, monkeypatch):
+    service = answer_model_service
+    monkeypatch.setattr(service, "model_allocation", lambda _model: ("GPU", None))
+    monkeypatch.setattr(
+        service, "load_model", lambda *_args, **_kwargs: pytest.fail("Already loaded")
+    )
+    monkeypatch.setattr(
+        "rag_repo.api.answer_worker.run_agent_harness",
+        lambda **_kwargs: AgentResult("Warm answer.", [], [], "answered"),
+    )
+    prepared = service.prepare_answer(
+        question="Question", repository_scope="none", model="model", method="Agent"
+    )
+    prepared.worker.start()
+    assert prepared.worker._done.wait(5)
+    _, result, error = prepared.worker.outcome()
+    assert error is None
+    assert result.answer == "Warm answer."
+    assert "Loading model" not in result.timings
+
+
+def test_stop_during_answer_model_load_does_not_generate(answer_model_service, monkeypatch):
+    service = answer_model_service
+    started = Event()
+
+    def load(_model, cancelled=None):
+        started.set()
+        assert cancelled.wait(5)
+        raise APIServiceError("Model load cancelled.")
+
+    monkeypatch.setattr(service, "load_model", load)
+    monkeypatch.setattr(
+        "rag_repo.api.answer_worker.run_agent_harness",
+        lambda **_kwargs: pytest.fail("Cancelled load must not generate"),
+    )
+    prepared = service.prepare_answer(
+        question="Question", repository_scope="none", model="model", method="Agent"
+    )
+    prepared.worker.start()
+    try:
+        assert started.wait(2)
+        assert prepared.worker.cancel()
+        assert prepared.worker._done.wait(5)
+        assert prepared.worker.outcome() == (True, None, None)
+    finally:
+        prepared.worker.cancel()
+        prepared.worker._done.wait(5)
+
+
+@pytest.mark.parametrize("allocation_error", [None, "Ollama unavailable"])
+def test_answer_model_preparation_failure_does_not_generate(
+    answer_model_service, monkeypatch, allocation_error
+):
+    service = answer_model_service
+    if allocation_error:
+        monkeypatch.setattr(
+            service, "model_allocation", lambda _model: ("Unknown", allocation_error)
+        )
+
+    def fail_load(*_args, **_kwargs):
+        raise ModelLoadTimeout("Ollama model load exceeded its 120-second deadline.")
+
+    monkeypatch.setattr(service, "load_model", fail_load)
+    monkeypatch.setattr(
+        "rag_repo.api.answer_worker.run_agent_harness",
+        lambda **_kwargs: pytest.fail("Failed model preparation must not generate"),
+    )
+    prepared = service.prepare_answer(
+        question="Question", repository_scope="none", model="model", method="Agent"
+    )
+    prepared.worker.start()
+    assert prepared.worker._done.wait(5)
+    done, result, error = prepared.worker.outcome()
+    assert done and result is None
+    assert isinstance(error, APIServiceError)
+    assert ("Could not check" if allocation_error else "120-second deadline") in str(error)
+
+
+def test_environment_service_defaults_to_quantized_answer_model(tmp_path, monkeypatch):
+    monkeypatch.setenv("REPOSITORY_ROOT", str(tmp_path))
+    monkeypatch.setenv("INDEX_DIR", str(tmp_path / "indexes"))
+    monkeypatch.delenv("OLLAMA_MODEL", raising=False)
+
+    from rag_repo.api.server import _environment_service
+
+    service = _environment_service()
+
+    assert service.ollama_model == "mimo-v2.6:9b-q4_K_M"
 
 
 def test_published_generations_reads_only_current_pointers(tmp_path, monkeypatch):
@@ -48,6 +199,99 @@ def test_published_generations_reads_only_current_pointers(tmp_path, monkeypatch
         "repository-one": "generation-one",
         "repository-two": None,
     }
+
+
+def test_discover_includes_local_checkout_with_managed_repository(tmp_path, monkeypatch):
+    local = tmp_path / "local"
+    managed = tmp_path / "managed"
+    local.mkdir()
+    (local / ".git").mkdir()
+    managed.mkdir()
+    monkeypatch.setenv("REPOSITORY_ROOT", str(managed))
+    monkeypatch.setenv("LOCAL_REPOSITORY_ROOT", str(local))
+    monkeypatch.setenv("REPOSITORY_URL", "https://github.com/example/project.git")
+    monkeypatch.setenv("INDEX_DIR", str(tmp_path / "indexes"))
+    from rag_repo.api.server import _environment_service
+
+    service = _environment_service()
+
+    repositories, legacy, labels = service.discover()
+
+    assert [repository.label for repository in repositories] == [
+        "Local - local",
+        "Managed - example/project",
+    ]
+    assert not legacy
+    assert labels[repositories[0].identity] == "Local - local"
+    assert labels[repositories[1].identity] == "Managed - example/project"
+
+
+def test_hybrid_indexes_are_separate_and_legacy_single_url_path_is_preserved(
+    repository, tmp_path, fake_embeddings
+):
+    url = "https://github.com/example/project.git"
+    managed_root = tmp_path / "managed"
+    managed_root.mkdir()
+    subprocess.run(["git", "init", "-q", str(managed_root)], check=True)
+    subprocess.run(
+        ["git", "-C", str(managed_root), "remote", "add", "origin", url],
+        check=True,
+    )
+    service = RAGServices(
+        repository_root=managed_root,
+        local_repository_root=repository,
+        index_dir=tmp_path / "indexes",
+        embedding_model="embedding",
+        ollama_url="http://ollama",
+        ollama_model="model",
+        single_url=url,
+    )
+    repositories, legacy, _ = service.discover()
+    assert len(repositories) == 2
+    assert not legacy
+
+    scan = ScanResult(
+        files=[SourceFile("README.md", "Synthetic repository evidence.")],
+        skipped=[],
+        revision=None,
+        fingerprint="a" * 64,
+    )
+    destinations = []
+    for item in repositories:
+        identity = item.identity if item.url is not None else None
+        destination = index_directory(tmp_path / "indexes", item, legacy=legacy)
+        destinations.append(destination)
+        build_index(
+            scan,
+            item.path,
+            destination,
+            "embedding",
+            fake_embeddings,
+            repository_identity=identity,
+        )
+        _, chunks, metadata = load_index(
+            destination,
+            item.path,
+            "embedding",
+            repository_identity=identity,
+        )
+        assert chunks
+        assert metadata["repository_identity"] == identity
+    assert len(set(destinations)) == 2
+
+    legacy_service = RAGServices(
+        repository_root=managed_root,
+        index_dir=tmp_path / "indexes",
+        embedding_model="embedding",
+        ollama_url="http://ollama",
+        ollama_model="model",
+        single_url=url,
+    )
+    (legacy_repository,), legacy, _ = legacy_service.discover()
+    assert legacy
+    assert index_directory(tmp_path / "indexes", legacy_repository, legacy=legacy) == (
+        tmp_path / "indexes"
+    )
 
 
 def test_verify_pinned_answer_rejects_changed_generation(tmp_path: Path, monkeypatch):

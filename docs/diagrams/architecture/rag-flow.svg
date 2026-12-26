@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 850" role="img" aria-labelledby="title description">
   <title id="title">Current implementation architecture: Streamlit, HTTP API, shared core and MCP</title>
-  <desc id="description">The browser uses the Streamlit UI, which calls the authenticated HTTP API. The API uses the shared rag_repo.core library for repository, index and retrieval operations and calls Ollama for model work. An independent read-only MCP adapter uses the same core without calling the API or Ollama. The diagram describes implemented code boundaries, not live Docker Desktop/Docker Engine, Windows credential or real-model deployment verification.</desc>
+  <desc id="description">The browser uses Streamlit, and an optional Avalonia remote display uses Avalonia, to call the authenticated HTTP API. The API owns answer jobs and the unified Agent harness, while using the shared rag_repo.core library for repository, index and retrieval operations and Ollama for model work. Streamlit may persist opt-in chat history separately from answer jobs. An independent read-only MCP adapter uses the same core without calling the API or Ollama. The diagram describes implemented code boundaries, not live Docker Desktop/Docker Engine, Windows credential or real-model deployment verification.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#9fb4ca"/>
@@ -33,8 +33,8 @@
   <rect x="640" y="125" width="300" height="175" class="card" fill="#292044" stroke="#a78bfa"/>
   <text x="790" y="174" text-anchor="middle" class="label">Authenticated HTTP API</text>
   <text x="790" y="213" text-anchor="middle" class="detail">rag_repo.api · /v1</text>
-  <text x="790" y="250" text-anchor="middle" class="small">jobs · validation · orchestration</text>
-  <text x="790" y="278" text-anchor="middle" class="small">repository/index/model operations</text>
+  <text x="790" y="250" text-anchor="middle" class="small">answer jobs · scope validation</text>
+  <text x="790" y="278" text-anchor="middle" class="small">unified Agent harness</text>
 
   <rect x="1030" y="145" width="330" height="145" class="card" fill="#3f1d2e" stroke="#fb7185"/>
   <text x="1195" y="194" text-anchor="middle" class="label">Ollama</text>
@@ -47,6 +47,12 @@
   <path d="M945 213 H1020" class="arrow"/>
   <text x="983" y="194" text-anchor="middle" class="small">model requests</text>
 
+  <rect x="35" y="320" width="245" height="105" class="card" fill="#332b1c" stroke="#fbbf24"/>
+  <text x="157" y="364" text-anchor="middle" class="label">Avalonia desktop</text>
+  <text x="157" y="399" text-anchor="middle" class="detail">partial frontend · repository Agent</text>
+  <path d="M280 372 H610 V213 H630" class="arrow"/>
+  <text x="405" y="353" text-anchor="middle" class="small">optional authenticated HTTP</text>
+
   <rect x="35" y="455" width="280" height="145" class="card" fill="#1e293b" stroke="#2dd4bf"/>
   <text x="175" y="503" text-anchor="middle" class="label">Configured repository</text>
   <text x="175" y="542" text-anchor="middle" class="detail">read-only source</text>
@@ -55,7 +61,7 @@
   <rect x="640" y="390" width="300" height="205" class="card" fill="#292044" stroke="#a78bfa"/>
   <text x="790" y="442" text-anchor="middle" class="label">rag_repo.core</text>
   <text x="790" y="482" text-anchor="middle" class="detail">discovery · scanning · indexing</text>
-  <text x="790" y="519" text-anchor="middle" class="detail">freshness · retrieval · citations</text>
+  <text x="790" y="519" text-anchor="middle" class="detail">retrieval · unified Agent · citations</text>
   <text x="790" y="558" text-anchor="middle" class="small">shared Python library, not a service</text>
 
   <rect x="1030" y="430" width="330" height="155" class="card" fill="#1e293b" stroke="#fbbf24"/>

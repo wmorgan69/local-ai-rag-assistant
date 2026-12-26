@@ -1,7 +1,12 @@
 from contextlib import contextmanager
 
 from rag_ui.api_client import APIClientError
-from rag_ui.mermaid import DiagramPreview, extract_mermaid_blocks, render_mermaid_previews
+from rag_ui.mermaid import (
+    DiagramPreview,
+    PreviewBudget,
+    extract_mermaid_blocks,
+    render_mermaid_previews,
+)
 
 
 def test_extract_mermaid_fences_without_matching_nested_example():
@@ -48,6 +53,30 @@ def test_previews_are_bounded_and_successes_are_reused(monkeypatch):
     render_mermaid_previews(Client(), diagrams, cache)
 
     assert calls == ["graph 0", "graph 1", "graph 2"]
+
+
+def test_shared_preview_budget_bounds_images_and_caches_across_turns(monkeypatch):
+    class Client:
+        def render_mermaid(self, _source):
+            raise AssertionError("Cached previews must not be rendered again.")
+
+    images, notices = [], []
+    monkeypatch.setattr("rag_ui.mermaid.st.subheader", lambda *_args: None)
+    monkeypatch.setattr("rag_ui.mermaid.st.image", lambda image, **_kwargs: images.append(image))
+    monkeypatch.setattr("rag_ui.mermaid.st.caption", notices.append)
+    first_cache = {"first": b"123456"}
+    second_cache = {"second": b"12345"}
+    budget = PreviewBudget(10)
+    render_mermaid_previews(
+        Client(), [DiagramPreview("first", "first")], first_cache, budget=budget
+    )
+    render_mermaid_previews(
+        Client(), [DiagramPreview("second", "second")], second_cache, budget=budget
+    )
+    assert images == [b"123456"]
+    assert budget.remaining == 4
+    assert second_cache == {}
+    assert notices == ["Chat diagram preview memory limit reached; source remains visible."]
 
 
 def test_previews_in_different_sources_share_cache_and_retry_keys(monkeypatch):
@@ -232,9 +261,31 @@ def test_unavailable_mermaid_renderer_is_explicit_and_does_not_fallback(monkeypa
     render_mermaid_previews(Client(), [DiagramPreview("README.md", "flowchart LR")])
 
     assert warnings == [
-        "Mermaid renderer is unavailable. Retrieved source and citations remain visible above."
+        "Mermaid renderer is unavailable. The answer and retrieved sources remain available."
     ]
     assert iframe_calls == []
+
+
+def test_general_mermaid_failure_does_not_claim_retrieved_sources(monkeypatch):
+    warnings = []
+
+    class Client:
+        def render_mermaid(self, _source):
+            raise APIClientError(
+                "renderer_unavailable: The Mermaid preview is unavailable.",
+                code="renderer_unavailable",
+                status=503,
+            )
+
+    monkeypatch.setattr("rag_ui.mermaid.st.warning", warnings.append)
+
+    render_mermaid_previews(
+        Client(),
+        [DiagramPreview("generated diagram", "flowchart LR")],
+        repository_sources_available=False,
+    )
+
+    assert warnings == ["Mermaid renderer is unavailable. The Mermaid source remains available."]
 
 
 def test_other_mermaid_api_errors_are_visible_without_echoing_source(monkeypatch):
@@ -255,6 +306,6 @@ def test_other_mermaid_api_errors_are_visible_without_echoing_source(monkeypatch
 
     assert warnings == [
         "Mermaid preview failed. Retry or inspect the original source. "
-        "Retrieved source and citations remain visible above."
+        "The answer and retrieved sources remain available."
     ]
     assert source not in warnings[0]

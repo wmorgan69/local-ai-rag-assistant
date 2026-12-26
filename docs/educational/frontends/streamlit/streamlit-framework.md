@@ -2,7 +2,7 @@
 
 Streamlit lets a Python script describe an interactive browser interface.
 This project uses it for the repository selector, index controls, question
-form, answer and source display. Start with the
+composer, answer and source display. Start with the
 [application structure](../../languages/python/getting-started.md) before following this guide.
 
 ## How interaction works
@@ -15,9 +15,9 @@ state. A form batches its widget changes until submission.
 ```mermaid
 flowchart TD
 accTitle: Streamlit interaction and session state
-accDescr: Submitting a question form triggers a rerun. Streamlit reads session state and uses its API client to submit or poll a job; the API runs the work and returns status, answer and sources for display.
-    User[User changes controls] --> Form[Submit question form]
-    Form --> Rerun[Streamlit script reruns]
+accDescr: Submitting a question through the composer triggers a rerun. Streamlit reads session state and uses its API client to submit or poll a job; the API runs the work and returns status, answer and sources for display.
+    User[User changes controls] --> Submit[Submit question in composer]
+    Submit --> Rerun[Streamlit reruns]
     Rerun --> State[Read and update session state]
     State --> Client[Streamlit API client]
     Client -->|Authenticated HTTP| API[FastAPI service]
@@ -30,9 +30,9 @@ accDescr: Submitting a question form triggers a rerun. Streamlit reads session s
 ```
 
 This is a conceptual view, not a promise that an answer completes in one
-rerun. In [`question_panel`](../../../../apps/streamlit/src/rag_ui/app.py), the question is a
-`text_area` inside a form, and the submit control changes between Ask and
-Stop according to the answer-job state.
+rerun. In [`question_panel`](../../../../apps/streamlit/src/rag_ui/app.py),
+the question is a `text_area` with a separate button, not an `st.form`.
+The button changes between Ask and Stop according to the answer-job state.
 
 ## A small example
 
@@ -68,7 +68,10 @@ project's persistent index storage.
 
 Try submitting a different name. The stored value changes to the new input.
 An independent browser session has its own session state; it should not be
-treated as shared durable storage.
+treated as shared durable storage. Separately, Streamlit can explicitly save
+chat transcripts in a local SQLite store shared by browser sessions accessing
+the app. Reopening a transcript does not send earlier turns to the model; see
+the [Streamlit technical guide](../../../technical/frontends/streamlit.md).
 
 ## Background work and clear states
 
@@ -126,7 +129,7 @@ the current rendering.
 
 </details>
 
-<details><summary>Where is the application&#x27;s question form defined?</summary>
+<details><summary>Where is the application's question composer defined?</summary>
 
 > In `question_panel` in `apps/streamlit/src/rag_ui/app.py`. Read it alongside
 > the API client to trace how the UI submits and displays work.

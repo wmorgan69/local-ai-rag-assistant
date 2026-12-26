@@ -1,4 +1,4 @@
-# Git Repository local AI and RAG Assistant with MCP
+# Git Repository local AI and RAG Assistant with MCP and Agent Harness
 
 > Local development showcase, not a production or public service. The browser UI must remain loopback-only and is not public authentication. The private RAG API uses separate bearer and session credentials. Answers and citations require human verification.
 
@@ -36,7 +36,8 @@ Avalonia desktop is at `/avalonia/`. Both start by default; use
 opt into loopback-only host Ollama access. See
 [container installation](deploy/readme-docker.md) for engine setup and
 [deployment modes](docs/deployment.md) for direct Compose commands and managed
-Git configuration.
+Git configuration. To query this local checkout alongside a managed GitHub
+repository, configure its URL and start with `--hybrid`.
 
 Compose initializes persistent API verifier and Streamlit token volumes inside
 the Linux container; direct/local use provisions host credentials separately.
@@ -61,6 +62,8 @@ for the current requirements and limitations.
   Podman and noVNC. Visual review is complete for the user-reviewed scope, and
   automated tests cover the API client and UI behavior. Screen-reader access
   and narrow-window usability are deferred for the current noVNC deployment.
+  The experimental repository Agent is available; repository-free context and
+  richer Agent display tools are not yet offered by this frontend.
   See the [Avalonia desktop specification](docs/plans/frontends/dotnet-avalonia-desktop-spec.md)
   and [Avalonia UX specification](docs/ux/frontends/dotnet-avalonia/README.md)
   for remaining validation and limitations.
@@ -105,7 +108,7 @@ and answer generation local.
 See [How RAG works](docs/technical/how-rag-works.md) for the detailed flow and
 limitations.
 
-![How repository RAG works](docs/diagrams/rag-flow.svg)
+![How repository RAG works](docs/diagrams/architecture/rag-flow.svg)
 
 ## MCP Integration
 
@@ -117,7 +120,7 @@ or generate answers; the MCP client decides how to use the excerpts. It shares
 the repository and index with the RAG application and does not connect to
 Ollama.
 
-![Read-only MCP repository search flow](docs/diagrams/mcp-flow.svg)
+![Read-only MCP repository search flow](docs/diagrams/integrations/mcp-flow.svg)
 
 See the [MCP adapter guide](docs/technical/repo_mcp.md) for tool behavior,
 limits and trust boundaries, and [MCP deployment](docs/deployment.md#mcp-retrieval)
@@ -157,7 +160,7 @@ when using Docker, requires Docker Engine 28.0.0 or newer. Windows/Podman
 loopback networking and a local VS Code Ollama chat have been validated;
 verify listener forwarding and model behavior on your own setup.
 
-![Local VS Code access to the project Ollama service](docs/diagrams/vscode-ollama-integration.svg)
+![Local VS Code access to the project Ollama service](docs/diagrams/integrations/vscode-ollama-integration.svg)
 
 ## Explore the project
 
@@ -196,7 +199,7 @@ The presentation and search modes demo contain no index or model data.
 | **LangChain integrations** | Connects Hugging Face embeddings and Ollama models to the RAG pipeline |
 | **Sentence Transformers** | Generates local text embeddings with `all-MiniLM-L6-v2` |
 | **FAISS** | Stores and searches the persistent vector index |
-| **Ollama** | Runs local answer models; `mimo-v2.6:9b` is the default answer model |
+| **Ollama** | Runs local answer models; `mimo-v2.6:9b-q4_K_M` is the default answer model |
 | **Docker Compose** | Runs the application and Ollama privately on the local machine |
 | **Mermaid** | Shared API preview; source remains visible when rendering is unavailable |
 | **Reveal.js** | Builds the slide presentation published through GitHub Pages |
@@ -270,7 +273,7 @@ See the [deployment guide](docs/deployment.md) for configuration, repository
 sync, startup and model setup. For Windows engine installation, see the
 [container installation guide](deploy/readme-docker.md).
 
-![Local Docker Compose architecture](docs/diagrams/docker-compose.svg)
+![Local Docker Compose architecture](docs/diagrams/architecture/docker-compose.svg)
 
 ## Operation
 
@@ -281,9 +284,11 @@ or go directly to `http://localhost:8501/streamlit/`. Replace `8501` with
 ### Repositories and indexes
 
 - Select a repository in the sidebar. A missing index is built automatically
-  for an individual selection.
+  for an individual selection in repository modes.
 - Use **All repositories** to search only when every repository has a valid,
-  current index. All does not build indexes.
+  current index. All does not start builds automatically. In Streamlit, use
+  the affected repository's index action to build or refresh it without leaving
+  All; Avalonia requires selecting the individual repository.
 - Use **Build / refresh index** after repository or scan-content changes.
   Refreshes reuse unchanged text vectors when they remain compatible.
 - Managed Git repositories require an explicit sync before startup. The app
@@ -311,6 +316,7 @@ configuration and Compose commands.
 | **Keyword** | Matches literal terms and identifiers |
 | **Hybrid** | Combines semantic and keyword rankings |
 | **Iterative** | Interprets the question while assessing initial candidates, then searches gaps up to three times (the third search is unassessed) |
+| **Agent (experimental)** | One context-driven harness: display-only code, Mermaid and finish without a repository; add bounded Hybrid RAG search, inspection and evidence-associated displays with one or All repositories and current indexes |
 
 Choose an installed **Answer model**. The adjacent **Load model** button loads
 it into memory without downloading it; this may unload another model and does
@@ -328,15 +334,17 @@ occurs in its cited excerpt and assigns citations beside each claim.
 **Search details** shows cited/not-cited selections and checked quotations. Adjacent
 indexed chunks can complete cut-off lines, but wider context can still be
 missing. Quotation matching does not verify relevance or factual support.
-All methods return up to six chunks. When the seventh-ranked candidate adds a
-missing documentation or code type, it can replace a chunk of the opposite type.
-This preference does not verify relevance or guarantee a mix.
+Repository modes return up to six chunks. Semantic, Keyword, Hybrid and
+Iterative can prefer a missing documentation or code type when selecting
+sources; Agent selects from its own bounded search results. This preference
+does not verify relevance or guarantee a mix.
 Invalid structured responses are errors. Reported
 interpretation, gaps and sufficiency are model assessments, not independently
 verified facts.
 
 While answering, **Ask** changes to **Stop**. Stop requests cancellation and
-discards the interrupted answer. An in-progress local operation may need to
+discards the interrupted answer; Agent tool output remains labeled partial.
+An in-progress local operation may need to
 finish before another question can start; Ollama does not confirm when its
 inference has stopped. Streamlit's own Stop remains available during indexing.
 The app allows up to four answer workers per process; if all are busy, retry
@@ -346,6 +354,46 @@ can trigger this.
 
 See [Iterative search](docs/technical/iterative-search.md) and the
 [search modes specification](docs/plans/search-modes-spec.md).
+
+### Agent model harness
+
+**Agent (experimental)** uses a server-owned, read-only harness to let the
+selected Ollama model choose bounded actions. Without a repository it offers
+`show_code`, `show_mermaid` and `finish`; one or All repositories add `search`
+and `inspect` over current indexes. The single harness validates every
+structured decision, binds source IDs to the submitted scope and snapshot, allows at most four tool
+executions and five model decisions, and uses a 300-second cooperative deadline.
+The model cannot execute repository content, shell commands or arbitrary
+filesystem operations.
+
+![Repository-scoped Agent harness flow](docs/diagrams/agents/application/agent-harness-scoped-answer-flow.svg)
+
+Agent activity appears in an expandable timeline for live runs and completed
+results. Limits, timeouts, cancellation and invalid decisions return explicit
+terminal outcomes rather than a successful answer; a partial trace remains
+incomplete. Source cards and final citations refer only to excerpts supplied
+to final generation, but model relevance and support still require inspection.
+
+Agent defaults to no repository in Streamlit and needs no index in that
+context. One or **All repositories** require current indexes and use vector
+similarity plus keyword retrieval; choosing context does not imply vectors are
+ready. Scoped display actions must identify evidence returned in the job.
+The separate General mode and harnesses are removed without aliases. Validated display
+output appears live and is unverified; it remains marked partial after
+cancellation or failure. Search, inspection and display share four tool
+executions and five model decisions, with at most one final answer-generation
+call and six distinct evidence sources across display and final output. An
+insufficient-evidence finish after a display action fails with partial output
+so provenance is preserved. Code is never executed or saved, and Mermaid
+previews use the isolated renderer.
+
+In Streamlit, **Example prompts** offers general suggestions for repository-free
+Agent and repository suggestions for scoped Agent and other modes.
+Selecting one replaces the draft for editing; it does not
+submit a question.
+
+See the [Agent model harness guide](docs/technical/how-agent-model-harness-work.md)
+and the [read-only Agent harness specification](docs/plans/agent-harness-spec.md).
 
 ### Read-only MCP retrieval
 
@@ -365,13 +413,15 @@ client validation are complete for the tested configurations. See
 
 | Situation | What to do |
 |---|---|
-| **Ask** is unavailable | Check that the selected repository indexes are current and an answer model is available |
-| Evidence is missing or stale | Select the repository and build or refresh its index |
-| All repositories cannot answer | Build and refresh each repository before selecting All |
+| **Ask** is unavailable | Check model availability; for repository modes, also check that the selected indexes are current |
+| Evidence is missing or stale | Build or refresh the affected repository's index |
+| All repositories cannot answer | Check each repository's status and build or refresh the indexes that need attention; Avalonia requires selecting each affected repository |
 | Indexing or model errors appear | Inspect `docker compose ... logs streamlit api ollama` |
 
-The UI reports repository-check, retrieval, model-response and total timing.
-Answer cards include repository, path and line citations.
+The UI reports available repository-check, retrieval, model-response and total
+timing. Repository answers can include repository, path and line citations.
+Repository-free Agent has no repository citations; scoped Agent retains
+evidence associations for validated display actions.
 
 ### Limits and safety
 

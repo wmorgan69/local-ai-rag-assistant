@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1390" viewBox="0 0 1440 1390" role="img" aria-labelledby="title description">
+  <title id="title">Version 2 proposed General agent with optional repository context</title>
+  <desc id="description">Dark desktop and mobile concepts show General with a selected repository and a cited illustrative answer. Additional panels show the default no-repository option and separate missing and stale index states, with Ask disabled until the index is ready. This is a proposal, not a screenshot.</desc>
+  <rect width="1440" height="1390" fill="#081426"/>
+  <g font-family="Segoe UI, sans-serif">
+    <text x="36" y="46" fill="#f2f6ff" font-size="26" font-weight="700">General: optional repository context</text>
+    <text x="36" y="77" fill="#b9c9de" font-size="17">V2 · PROPOSED CONCEPT · Illustrative content · Not implemented</text>
+
+    <text x="36" y="119" fill="#a9d8ff" font-size="18" font-weight="600">DESKTOP · SELECTED REPOSITORY</text>
+    <rect x="36" y="137" width="1000" height="647" rx="14" fill="#0d1b2f" stroke="#41607e" stroke-width="2"/>
+    <path d="M296 137v647" stroke="#34516d" stroke-width="2"/>
+    <text x="58" y="175" fill="#f2f6ff" font-size="20" font-weight="700">Repository Assistant</text>
+    <text x="58" y="218" fill="#a9bbd4" font-size="15">Search &amp; answer mode</text>
+    <rect x="58" y="230" width="216" height="41" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="72" y="256" fill="#f2f6ff" font-size="17">General</text>
+    <text x="58" y="310" fill="#f2f6ff" font-size="17" font-weight="600">Context</text>
+    <circle cx="69" cy="340" r="8" fill="none" stroke="#a9bbd4" stroke-width="2"/>
+    <text x="88" y="346" fill="#dbeafe" font-size="16">No repository</text>
+    <circle cx="69" cy="374" r="8" fill="none" stroke="#71c7ff" stroke-width="2"/>
+    <circle cx="69" cy="374" r="4" fill="#71c7ff"/>
+    <text x="88" y="380" fill="#f2f6ff" font-size="16">Selected repository</text>
+    <text x="58" y="421" fill="#a9bbd4" font-size="15">Repository</text>
+    <rect x="58" y="433" width="216" height="41" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="72" y="459" fill="#f2f6ff" font-size="16">my-project</text>
+    <text x="58" y="505" fill="#a9bbd4" font-size="15">Answer model</text>
+    <rect x="58" y="517" width="216" height="41" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="72" y="543" fill="#f2f6ff" font-size="16">local-model</text>
+    <text x="58" y="586" fill="#a9bbd4" font-size="15">Index</text>
+    <circle cx="67" cy="608" r="6" fill="#55d99a"/>
+    <text x="82" y="614" fill="#c6f4db" font-size="16">Ready</text>
+    <rect x="58" y="632" width="216" height="42" rx="6" fill="#112239" stroke="#69bcff"/>
+    <text x="78" y="658" fill="#a9d8ff" font-size="16">Build / refresh index</text>
+    <text x="324" y="181" fill="#f2f6ff" font-size="24" font-weight="700">Ask a question</text>
+    <rect x="324" y="201" width="680" height="57" rx="7" fill="#142b44" stroke="#41607e"/>
+    <text x="342" y="236" fill="#edf5ff" font-size="17">Explain authentication and draw a sequence diagram.</text>
+    <rect x="904" y="275" width="100" height="43" rx="7" fill="#175b96" stroke="#69bcff"/>
+    <text x="936" y="303" fill="#ffffff" font-size="17" font-weight="600">Ask</text>
+    <rect x="324" y="338" width="680" height="405" rx="9" fill="#112239" stroke="#34516d"/>
+    <text x="345" y="372" fill="#f2f6ff" font-size="21" font-weight="700">Answer</text>
+    <text x="345" y="398" fill="#a9bbd4" font-size="15">local-model · General · my-project · Repository context</text>
+    <text x="345" y="433" fill="#edf5ff" font-size="16">The middleware checks requests before the handler. [1]</text>
+    <text x="345" y="468" fill="#f2f6ff" font-size="17" font-weight="600">Sequence diagram</text>
+    <rect x="345" y="481" width="638" height="77" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="369" y="514" fill="#dbeafe" font-size="16">Client</text>
+    <path d="M435 508h120m-8-5 8 5-8 5M687 508h120m-8-5 8 5-8 5" fill="none" stroke="#71c7ff" stroke-width="2"/>
+    <text x="570" y="514" fill="#dbeafe" font-size="16">Middleware</text>
+    <text x="823" y="514" fill="#dbeafe" font-size="16">Handler</text>
+    <text x="369" y="543" fill="#b9c9de" font-size="14">Generated diagram · unverified</text>
+    <text x="345" y="592" fill="#f2f6ff" font-size="17" font-weight="600">Sources</text>
+    <rect x="345" y="604" width="638" height="43" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="362" y="631" fill="#dbeafe" font-size="15">[1] my-project · auth.py · lines 24–52   ·   View excerpt</text>
+    <text x="345" y="680" fill="#a9d8ff" font-size="15">Agent activity: Search · Inspect · Show Mermaid · Finish</text>
+    <text x="345" y="710" fill="#b9c9de" font-size="14">Inspect sources; citations do not guarantee factual support.</text>
+
+    <text x="1071" y="119" fill="#a9d8ff" font-size="18" font-weight="600">MOBILE · SELECTED</text>
+    <rect x="1071" y="137" width="333" height="647" rx="20" fill="#0d1b2f" stroke="#41607e" stroke-width="2"/>
+    <text x="1092" y="177" fill="#f2f6ff" font-size="19" font-weight="700">Repository Assistant</text>
+    <text x="1092" y="198" fill="#a9bbd4" font-size="14">Search &amp; answer mode</text>
+    <rect x="1092" y="205" width="291" height="34" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="1106" y="228" fill="#f2f6ff" font-size="15">General</text>
+    <text x="1092" y="260" fill="#f2f6ff" font-size="16" font-weight="600">Context</text>
+    <circle cx="1102" cy="279" r="7" fill="none" stroke="#a9bbd4" stroke-width="2"/>
+    <text x="1120" y="285" fill="#dbeafe" font-size="15">No repository</text>
+    <circle cx="1102" cy="305" r="7" fill="none" stroke="#71c7ff" stroke-width="2"/>
+    <circle cx="1102" cy="305" r="3" fill="#71c7ff"/>
+    <text x="1120" y="311" fill="#f2f6ff" font-size="15">Selected repository</text>
+    <rect x="1092" y="320" width="291" height="34" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="1106" y="343" fill="#f2f6ff" font-size="15">my-project</text>
+    <text x="1092" y="375" fill="#a9bbd4" font-size="14">Answer model</text>
+    <rect x="1092" y="383" width="291" height="34" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="1106" y="406" fill="#f2f6ff" font-size="15">local-model</text>
+    <text x="1092" y="442" fill="#c6f4db" font-size="15">Index: Ready</text>
+    <text x="1304" y="442" fill="#a9d8ff" font-size="14">Refresh</text>
+    <text x="1092" y="470" fill="#f2f6ff" font-size="18" font-weight="700">Ask a question</text>
+    <rect x="1092" y="479" width="291" height="39" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="1106" y="495" fill="#edf5ff" font-size="13">Explain authentication and</text>
+    <text x="1106" y="511" fill="#edf5ff" font-size="13">draw a sequence diagram.</text>
+    <rect x="1092" y="527" width="291" height="34" rx="6" fill="#175b96" stroke="#69bcff"/>
+    <text x="1223" y="550" fill="#ffffff" font-size="16" font-weight="600">Ask</text>
+    <rect x="1092" y="570" width="291" height="184" rx="6" fill="#112239" stroke="#34516d"/>
+    <text x="1107" y="597" fill="#f2f6ff" font-size="17" font-weight="700">Answer</text>
+    <text x="1107" y="620" fill="#a9bbd4" font-size="13">local-model · General · my-project</text>
+    <text x="1107" y="647" fill="#edf5ff" font-size="14">Middleware checks requests [1].</text>
+    <rect x="1107" y="660" width="261" height="33" rx="4" fill="#142b44" stroke="#41607e"/>
+    <text x="1117" y="681" fill="#dbeafe" font-size="13">Client → Middleware → Handler</text>
+    <text x="1107" y="710" fill="#a9d8ff" font-size="13">Generated diagram · unverified</text>
+    <text x="1107" y="734" fill="#f2f6ff" font-size="14">Sources: [1] auth.py · 24–52</text>
+
+    <text x="36" y="839" fill="#a9d8ff" font-size="18" font-weight="600">OTHER STATES · DESKTOP DETAIL</text>
+    <rect x="36" y="857" width="430" height="449" rx="12" fill="#0d1b2f" stroke="#41607e" stroke-width="2"/>
+    <text x="58" y="895" fill="#f2f6ff" font-size="19" font-weight="700">No repository · default</text>
+    <text x="58" y="935" fill="#f2f6ff" font-size="16" font-weight="600">General context</text>
+    <circle cx="69" cy="966" r="8" fill="none" stroke="#71c7ff" stroke-width="2"/>
+    <circle cx="69" cy="966" r="4" fill="#71c7ff"/>
+    <text x="88" y="972" fill="#f2f6ff" font-size="16">No repository</text>
+    <circle cx="69" cy="1000" r="8" fill="none" stroke="#a9bbd4" stroke-width="2"/>
+    <text x="88" y="1006" fill="#dbeafe" font-size="16">Selected repository</text>
+    <rect x="58" y="1038" width="386" height="133" rx="8" fill="#112239" stroke="#34516d"/>
+    <text x="76" y="1070" fill="#f2f6ff" font-size="18" font-weight="600">Answer</text>
+    <text x="76" y="1098" fill="#a9bbd4" font-size="15">local-model · General · No repository</text>
+    <text x="76" y="1132" fill="#dbeafe" font-size="15">Unverified, not repository-grounded.</text>
+    <text x="58" y="1210" fill="#b9c9de" font-size="15">No index is needed to ask.</text>
+    <text x="58" y="1240" fill="#b9c9de" font-size="15">Repository context is opt-in.</text>
+
+    <rect x="486" y="857" width="444" height="449" rx="12" fill="#0d1b2f" stroke="#41607e" stroke-width="2"/>
+    <text x="508" y="895" fill="#f2f6ff" font-size="19" font-weight="700">Selected repository · missing index</text>
+    <text x="508" y="933" fill="#dbeafe" font-size="16">my-project</text>
+    <rect x="508" y="951" width="400" height="105" rx="8" fill="#302b25" stroke="#dba354"/>
+    <text x="526" y="983" fill="#ffd28c" font-size="17" font-weight="600">Index missing</text>
+    <text x="526" y="1011" fill="#f6e2c5" font-size="15">Build an index before asking with</text>
+    <text x="526" y="1033" fill="#f6e2c5" font-size="15">repository context.</text>
+    <rect x="508" y="1077" width="189" height="42" rx="6" fill="#175b96" stroke="#69bcff"/>
+    <text x="527" y="1104" fill="#ffffff" font-size="15">Build index</text>
+    <rect x="715" y="1077" width="105" height="42" rx="6" fill="#24354a" stroke="#56677a"/>
+    <text x="748" y="1104" fill="#afbecf" font-size="15">Ask</text>
+    <text x="508" y="1160" fill="#b9c9de" font-size="15">Ask is unavailable until the index is ready.</text>
+    <text x="508" y="1192" fill="#b9c9de" font-size="15">Choose No repository to ask without context.</text>
+
+    <rect x="950" y="857" width="454" height="449" rx="12" fill="#0d1b2f" stroke="#41607e" stroke-width="2"/>
+    <text x="972" y="895" fill="#f2f6ff" font-size="19" font-weight="700">Selected repository · stale index</text>
+    <text x="972" y="933" fill="#dbeafe" font-size="16">my-project</text>
+    <rect x="972" y="951" width="410" height="105" rx="8" fill="#302b25" stroke="#dba354"/>
+    <text x="990" y="983" fill="#ffd28c" font-size="17" font-weight="600">Index out of date</text>
+    <text x="990" y="1011" fill="#f6e2c5" font-size="15">Repository files changed. Refresh the</text>
+    <text x="990" y="1033" fill="#f6e2c5" font-size="15">index before asking with context.</text>
+    <rect x="972" y="1077" width="189" height="42" rx="6" fill="#175b96" stroke="#69bcff"/>
+    <text x="991" y="1104" fill="#ffffff" font-size="15">Refresh index</text>
+    <rect x="1179" y="1077" width="105" height="42" rx="6" fill="#24354a" stroke="#56677a"/>
+    <text x="1212" y="1104" fill="#afbecf" font-size="15">Ask</text>
+    <text x="972" y="1160" fill="#b9c9de" font-size="15">Ask is unavailable until the index is ready.</text>
+    <text x="972" y="1192" fill="#b9c9de" font-size="15">No automatic ungrounded fallback.</text>
+
+    <text x="36" y="1351" fill="#a9bbd4" font-size="15">Proposal only · Source names, line numbers and answer text are illustrative.</text>
+  </g>
+</svg>

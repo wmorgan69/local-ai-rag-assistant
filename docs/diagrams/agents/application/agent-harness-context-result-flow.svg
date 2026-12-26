@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="960" viewBox="0 0 1400 960" role="img" aria-labelledby="title description">
+  <title id="title">Agent answer context, evidence, progress and result data flow</title>
+  <desc id="description">For Agent answer jobs, a frontend sends a question, model and explicit repository scope to the authenticated API. The server validates the request and resolves the selected current index snapshots, or uses no snapshots for repository-free Agent. It creates an immutable AnswerContext containing request attribution, scope, repository IDs, labels and index generations. The worker and harness use the context and local model; repository-scoped runs can search and inspect evidence from the captured index. Context records snapshot metadata, not retrieved excerpts. The worker publishes bounded activity and progress through the session-owned job API and builds a candidate logical result. After result and pinned-generation checks, the API publishes the logical result with captured context, sources and activity. Failure or cancellation can expose partial progress and an error without a published logical result. Streamlit and Avalonia poll the job for progress and terminal state; Avalonia currently exposes repository Agent only. Animation illustrates one possible scoped run from admission through evidence and successful publication.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#60A5FA"/>
+    </marker>
+    <style>
+      .node { fill:#1E293B; stroke:#60A5FA; stroke-width:2; }
+      .decision { fill:#172554; stroke:#F59E0B; stroke-width:2; }
+      .label { fill:#F8FAFC; font-family:Arial,sans-serif; font-size:20px; text-anchor:middle; }
+      .small { font-size:16px; }
+      .heading { font-size:24px; font-weight:bold; }
+      .edge { fill:none; stroke:#60A5FA; stroke-width:2; marker-end:url(#arrow); }
+      .failure { fill:none; stroke:#FBBF24; stroke-width:2; stroke-dasharray:7 5; marker-end:url(#arrow); }
+      .step { fill:none; stroke:#FBBF24; stroke-width:5; stroke-linecap:round; stroke-linejoin:round; opacity:0; animation:highlight .6s linear; }
+      .step2 { animation-delay:.6s; }
+      .step3 { animation-delay:1.2s; }
+      .step4 { animation-delay:1.8s; }
+      .step5 { animation-delay:2.4s; }
+      .step6 { animation-delay:3s; }
+      .step7 { animation-delay:3.6s; }
+      .step8 { animation-delay:4.2s; }
+      .step9 { animation-delay:4.8s; }
+      .step10 { animation-delay:5.4s; }
+      .step11 { animation-delay:6s; }
+      @keyframes highlight {
+        0%, 100% { opacity:0; }
+        16%, 80% { opacity:1; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .step { animation:none; }
+      }
+    </style>
+  </defs>
+  <rect width="1400" height="960" rx="16" fill="#0F172A"/>
+  <text class="label heading" x="700" y="38">Unified Agent context and result data flow</text>
+  <text class="label small" x="220" y="75">REQUEST AND ADMISSION</text>
+  <text class="label small" x="700" y="75">SERVER EXECUTION</text>
+  <text class="label small" x="1180" y="75">SESSION-OWNED JOB OUTPUT</text>
+
+  <path class="edge" d="M 220 205 V 245"/>
+  <path class="edge" d="M 220 355 V 405"/>
+  <path class="edge" d="M 390 470 H 525"/>
+  <path class="edge" d="M 680 405 V 205"/>
+  <path class="edge" d="M 720 205 V 405"/>
+  <path class="edge" d="M 680 535 V 650"/>
+  <path class="edge" d="M 720 650 V 535"/>
+  <path class="edge" d="M 875 445 H 930 V 165 H 1005"/>
+  <path class="edge" d="M 875 465 H 950 V 350 H 1005"/>
+  <path class="edge" d="M 1175 400 V 450"/>
+  <path class="edge" d="M 1175 555 V 605"/>
+  <path class="failure" d="M 875 500 H 925 V 820 H 1005"/>
+
+  <g aria-hidden="true">
+    <path class="step" d="M 220 205 V 245"/>
+    <path class="step step2" d="M 220 355 V 405"/>
+    <path class="step step3" d="M 390 470 H 525"/>
+    <path class="step step4" d="M 680 405 V 205"/>
+    <path class="step step5" d="M 720 205 V 405"/>
+    <path class="step step6" d="M 680 535 V 650"/>
+    <path class="step step7" d="M 720 650 V 535"/>
+    <path class="step step8" d="M 875 445 H 930 V 165 H 1005"/>
+    <path class="step step9" d="M 875 465 H 950 V 350 H 1005"/>
+    <path class="step step10" d="M 1175 400 V 450"/>
+    <path class="step step11" d="M 1175 555 V 605"/>
+  </g>
+
+  <rect class="node" x="50" y="105" width="340" height="100" rx="12"/>
+  <text class="label" x="220" y="137">Frontend request</text>
+  <text class="label small" x="220" y="164">Question, mode, model and scope</text>
+  <text class="label small" x="220" y="188">POST /v1/answer-jobs</text>
+  <rect class="node" x="50" y="245" width="340" height="110" rx="12"/>
+  <text class="label" x="220" y="277">Authenticated API</text>
+  <text class="label small" x="220" y="304">Validate request and scope</text>
+  <text class="label small" x="220" y="328">Resolve current index snapshots</text>
+  <rect class="node" x="50" y="405" width="340" height="130" rx="12"/>
+  <text class="label" x="220" y="437">Immutable AnswerContext</text>
+  <text class="label small" x="220" y="464">Question, mode, model and scope</text>
+  <text class="label small" x="220" y="489">Repository IDs, labels, generations</text>
+  <text class="label small" x="220" y="514">No snapshots for no-repository Agent</text>
+
+  <rect class="node" x="525" y="105" width="350" height="100" rx="12"/>
+  <text class="label" x="700" y="137">Local model</text>
+  <text class="label small" x="700" y="164">Proposes decisions; may generate</text>
+  <text class="label small" x="700" y="188">an answer from selected evidence</text>
+  <rect class="node" x="525" y="405" width="350" height="130" rx="12"/>
+  <text class="label" x="700" y="437">Answer worker and harness</text>
+  <text class="label small" x="700" y="464">Validate actions, apply shared limits</text>
+  <text class="label small" x="700" y="489">Capture activity and terminal outcome</text>
+  <text class="label small" x="700" y="514">No code execution or repository writes</text>
+  <rect class="node" x="525" y="650" width="350" height="115" rx="12"/>
+  <text class="label" x="700" y="682">Retrieved evidence</text>
+  <text class="label small" x="700" y="709">Scoped search and inspection only</text>
+  <text class="label small" x="700" y="734">Job-local IDs, excerpts and provenance</text>
+  <text class="label small" x="700" y="755">Separate from context metadata</text>
+
+  <rect class="node" x="1005" y="105" width="340" height="120" rx="12"/>
+  <text class="label" x="1175" y="137">Live progress</text>
+  <text class="label small" x="1175" y="164">Bounded activity and publication state</text>
+  <text class="label small" x="1175" y="189">Complete, reduced or unavailable</text>
+  <text class="label small" x="1175" y="212">Progress is not a final answer</text>
+  <rect class="node" x="1005" y="300" width="340" height="100" rx="12"/>
+  <text class="label" x="1175" y="332">Candidate logical result</text>
+  <text class="label small" x="1175" y="359">Context, outcome, sources, activity</text>
+  <text class="label small" x="1175" y="383">Not authoritative until publication</text>
+  <rect class="decision" x="1005" y="450" width="340" height="105" rx="12"/>
+  <text class="label" x="1175" y="482">API publication checks</text>
+  <text class="label small" x="1175" y="509">Validate result and size; verify</text>
+  <text class="label small" x="1175" y="534">pinned generations for scoped jobs</text>
+  <rect class="node" x="1005" y="605" width="340" height="120" rx="12"/>
+  <text class="label" x="1175" y="637">Published logical result</text>
+  <text class="label small" x="1175" y="664">result.logical_result.context</text>
+  <text class="label small" x="1175" y="689">Captured context, sources and activity</text>
+  <text class="label small" x="1175" y="712">Only after successful publication</text>
+  <rect class="decision" x="1005" y="775" width="340" height="100" rx="12"/>
+  <text class="label" x="1175" y="807">Failure / cancellation</text>
+  <text class="label small" x="1175" y="834">Error and possible partial activity</text>
+  <text class="label small" x="1175" y="858">No published logical result</text>
+
+  <text class="label small" x="700" y="910">Frontend polls GET /v1/jobs/{job_id} for progress and terminal state; jobs belong to the authenticated session.</text>
+  <text class="label small" x="700" y="936">VS Code integration is a future proposal, not an implemented client.</text>
+  <a href="./agent-harness-overview.svg" aria-label="Back to Agent harness overview">
+    <text class="label small" x="700" y="948">Open the Agent harness overview</text>
+  </a>
+</svg>

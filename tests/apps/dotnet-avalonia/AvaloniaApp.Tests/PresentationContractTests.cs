@@ -355,10 +355,139 @@ public sealed class PresentationContractTests
         var job = new AvaloniaApp.Api.JobResponse("j", "answer", "running",
             new() { ["phase"] = "Retrieval", ["details"] = JsonSerializer.SerializeToElement(new { stage = "Planning", model_calls = 1 }) },
             null, null, null);
-        var progress = AnswerFormatting.Progress(job, true);
+        var progress = AnswerFormatting.Progress(job, "Iterative");
         Assert.Contains("Planning", progress);
         Assert.Contains("Model calls: 1", progress);
         Assert.DoesNotContain("Literal searches: 0", progress);
+    }
+
+    [Fact]
+    public void AgentProgressShowsBoundedDecisionAndToolCounts()
+    {
+        var job = new AvaloniaApp.Api.JobResponse("j", "answer", "running",
+            new()
+            {
+                ["phase"] = "Retrieval",
+                ["details"] = JsonSerializer.SerializeToElement(new
+                {
+                    model_calls = 2,
+                    tool_steps = 3,
+                    activity = Array.Empty<object>(),
+                }),
+            },
+            null, null, null);
+
+        var progress = AnswerFormatting.Progress(job, "Agent");
+
+        Assert.Contains("Agent · Model decisions: 2 of 5 · Tool steps: 3 of 4", progress);
+    }
+
+    [Fact]
+    public void AgentActivityIsReadableAndIncludesRequestResultAndStopReason()
+    {
+        using var doc = JsonDocument.Parse("""
+          {"details":{"stop_reason":"answered","model_calls":3,"tool_steps":2,"activity":[
+            {"sequence":1,"action":"Inspect","status":"complete","request":{"source_id":"S1"},
+             "result":{"source_id":"S1","path":"src/widget.cs","excerpt":"private repository text"}},
+            {"sequence":2,"action":"Finish","status":"answered","request":{"evidence":["S1"]},
+             "result":{"source_ids":["S1"]}}
+          ]}}
+          """);
+
+        var activity = AnswerFormatting.AgentActivity(doc.RootElement);
+
+        Assert.Contains("Stop reason: answered", activity);
+        Assert.Contains("Model decisions: 3 of 5", activity);
+        Assert.Contains("Tool steps: 2 of 4", activity);
+        Assert.Contains("1. Inspect — complete", activity);
+        Assert.Contains("\"path\": \"src/widget.cs\"", activity);
+        Assert.Contains("[source excerpt omitted from activity trace]", activity);
+        Assert.DoesNotContain("private repository text", activity);
+        Assert.Contains("2. Finish — answered", activity);
+        Assert.DoesNotContain("\"activity\"", activity);
+    }
+
+    [Fact]
+    public void MissingAgentProgressCountsRemainUnknown()
+    {
+        var job = new AvaloniaApp.Api.JobResponse("j", "answer", "running",
+            new() { ["details"] = JsonSerializer.SerializeToElement(new { activity = Array.Empty<object>() }) },
+            null, null, null);
+
+        var progress = AnswerFormatting.Progress(job, "Agent");
+
+        Assert.Contains("Model decisions: unknown of 5", progress);
+        Assert.Contains("Tool steps: unknown of 4", progress);
+    }
+
+    [Fact]
+    public void LongAgentActivityFieldsAreBoundedWithAnExplicitMarker()
+    {
+        var privateValue = new string('x', 5_000);
+        var json = JsonSerializer.Serialize(new
+        {
+            details = new
+            {
+                activity = new[]
+                {
+                    new
+                    {
+                        sequence = 1,
+                        action = "Search",
+                        status = "complete",
+                        request = new { query = privateValue },
+                        result = new { sources = Array.Empty<string>() },
+                    },
+                },
+            },
+        });
+        using var doc = JsonDocument.Parse(json);
+
+        var activity = AnswerFormatting.AgentActivity(doc.RootElement);
+
+        Assert.Contains("[activity field truncated after 4,096 characters]", activity);
+        Assert.DoesNotContain(privateValue, activity);
+    }
+
+    [Fact]
+    public void AgentActivityBoundsMetadataAndEventCount()
+    {
+        var oversizedMetadata = new string('m', 300);
+        var json = JsonSerializer.Serialize(new
+        {
+            details = new
+            {
+                stop_reason = oversizedMetadata,
+                activity = Enumerable.Range(1, 40).Select(sequence => new
+                {
+                    sequence,
+                    action = oversizedMetadata,
+                    status = oversizedMetadata,
+                }),
+            },
+        });
+        using var doc = JsonDocument.Parse(json);
+
+        var activity = AnswerFormatting.AgentActivity(doc.RootElement);
+
+        Assert.Contains("[metadata truncated after 256 characters]", activity);
+        Assert.DoesNotContain(oversizedMetadata, activity);
+        Assert.Contains("[additional activity events omitted after 32]", activity);
+        Assert.DoesNotContain("40.", activity);
+    }
+
+    [Fact]
+    public void InvalidAgentActivitySequenceDoesNotExpandTheTrace()
+    {
+        var oversizedSequence = new string('9', 5_000);
+        var json = "{\"details\":{\"activity\":[{\"sequence\":" + oversizedSequence +
+            ",\"action\":\"Search\",\"status\":\"complete\"}]}}";
+        using var doc = JsonDocument.Parse(json);
+
+        var activity = AnswerFormatting.AgentActivity(doc.RootElement);
+
+        Assert.Contains("?. Search — complete", activity);
+        Assert.DoesNotContain(oversizedSequence, activity);
     }
 
     [Fact]
@@ -370,6 +499,13 @@ public sealed class PresentationContractTests
             e => (string?)e.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) == "MainPanel");
         Assert.Contains(main.Descendants(), e => (string?)e.Attribute("Text") == "{Binding AnswerProgress}");
         Assert.Contains(main.Descendants(ui + "Expander"), e => (string?)e.Attribute("Header") == "Search details");
+        Assert.Contains(main.Descendants(ui + "Expander"),
+            e => (string?)e.Attribute("Header") == "Agent activity" &&
+                 (string?)e.Attribute("IsVisible") == "{Binding HasAgentActivity}");
+        Assert.Contains(document.Descendants(ui + "TextBlock"),
+            e => (string?)e.Attribute("Text") ==
+                 "Experimental read-only harness: up to 5 model decisions and 4 tool steps." &&
+                 (string?)e.Attribute("IsVisible") == "{Binding IsAgentSelected}");
         Assert.Contains(main.Descendants(), e => e.Name.LocalName == "SafeAnswerText" &&
             (string?)e.Attribute("Markdown") == "{Binding AnswerText}");
     }

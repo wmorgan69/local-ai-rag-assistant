@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="800" viewBox="0 0 1120 800" role="img" aria-labelledby="title description">
+  <title id="title">Repository-free Agent harness answer and display-tool flow</title>
+  <desc id="description">A frontend sends a question with no-repository Agent context through the authenticated API to the unified Agent harness, limited to five model decisions, four display tools and a 300-second cooperative deadline. The local model proposes a structured decision and the harness validates it. Show code and show Mermaid publish live partial output and feed action history into the next decision. A fenced finish after a display action is rejected and can be corrected within the remaining decision budget; exhausted budgets or other invalid output fail explicitly. Mermaid source may additionally be sent to an isolated preview renderer. The frontend shows collapsed activity steps, stop reason and decision/tool counts alongside separately visible generated content. Finish returns an unverified answer; failure or cancellation preserves partial output. No repository is searched and generated code is never executed or saved. Animation illustrates one possible route: show code, loop back, and finish.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#60A5FA"/>
+    </marker>
+    <style>
+      .node { fill:#1E293B; stroke:#60A5FA; stroke-width:2; }
+      .decision { fill:#172554; stroke:#F59E0B; stroke-width:2; }
+      .label { fill:#F8FAFC; font-family:Arial,sans-serif; font-size:17px; text-anchor:middle; }
+      .small { font-size:13px; }
+      .edge { fill:none; stroke:#60A5FA; stroke-width:2; marker-end:url(#arrow); }
+      .retry { fill:none; stroke:#F59E0B; stroke-width:2; stroke-dasharray:6 4; marker-end:url(#arrow); }
+      .branch { fill:none; stroke:#60A5FA; stroke-width:2; }
+      .step { fill:none; stroke:#FBBF24; stroke-width:5; stroke-linecap:round; stroke-linejoin:round; opacity:0; animation:highlight .6s linear; }
+      .step2 { animation-delay:.6s; }
+      .step3 { animation-delay:1.2s; }
+      .step4 { animation-delay:1.8s; }
+      .step5 { animation-delay:2.4s; }
+      .step6 { animation-delay:3s; }
+      .step7 { animation-delay:3.6s; }
+      .step8 { animation-delay:4.2s; }
+      @keyframes highlight {
+        0%, 100% { opacity:0; }
+        16%, 80% { opacity:1; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .step { animation:none; }
+      }
+    </style>
+  </defs>
+  <rect width="1120" height="800" rx="16" fill="#0F172A"/>
+
+  <path class="edge" d="M 235 85 H 285 M 485 85 H 535 M 735 85 H 785 M 885 120 V 185"/>
+  <path class="branch" d="M 885 255 V 285 H 155 M 885 285 H 965"/>
+  <path class="edge" d="M 155 285 V 340 M 425 285 V 340 M 695 285 V 340 M 965 285 V 340"/>
+  <path class="edge" d="M 155 410 V 470 H 260 V 500 M 425 410 V 500"/>
+  <path class="edge" d="M 480 410 V 450 H 700 V 500"/>
+  <path class="edge" d="M 695 410 V 450 H 955 V 500"/>
+  <path class="edge" d="M 965 410 V 500"/>
+  <path class="edge" d="M 150 535 H 25 V 155 H 635 V 120"/>
+  <path class="retry" d="M 765 220 H 705 M 495 185 V 165 H 635 V 120"/>
+  <path class="edge" d="M 350 570 V 605 M 955 570 V 640 H 550"/>
+
+  <g aria-hidden="true">
+    <path class="step" d="M 235 85 H 285 M 485 85 H 535 M 735 85 H 785"/>
+    <path class="step step2" d="M 885 120 V 185"/>
+    <path class="step step3" d="M 885 255 V 285 H 155 V 340"/>
+    <path class="step step4" d="M 155 410 V 470 H 260 V 500"/>
+    <path class="step step5" d="M 150 535 H 25 V 155 H 635 V 120"/>
+    <path class="step step6" d="M 735 85 H 785 M 885 120 V 185"/>
+    <path class="step step7" d="M 885 255 V 285 H 695 V 340"/>
+    <path class="step step8" d="M 695 410 V 450 H 955 V 500"/>
+  </g>
+
+  <g>
+    <rect class="node" x="35" y="50" width="200" height="70" rx="12"/>
+    <text class="label" x="135" y="80">Frontend</text>
+    <text class="label small" x="135" y="102">No-repository Agent question</text>
+    <rect class="node" x="285" y="50" width="200" height="70" rx="12"/>
+    <text class="label" x="385" y="80">Authenticated API</text>
+    <text class="label small" x="385" y="102">Session-owned job</text>
+    <rect class="node" x="535" y="50" width="200" height="70" rx="12"/>
+    <text class="label" x="635" y="80">Agent harness</text>
+    <text class="label small" x="635" y="102">Budgets and deadline</text>
+    <rect class="node" x="785" y="50" width="200" height="70" rx="12"/>
+    <text class="label" x="885" y="80">Local model</text>
+    <text class="label small" x="885" y="102">Structured decision</text>
+    <rect class="decision" x="765" y="185" width="240" height="70" rx="12"/>
+    <text class="label" x="885" y="214">Validate decision</text>
+    <text class="label small" x="885" y="236">Action, arguments and limits</text>
+    <rect class="decision" x="285" y="185" width="420" height="70" rx="12"/>
+    <text class="label" x="495" y="214">Correct fenced finish after display</text>
+    <text class="label small" x="495" y="236">Remaining decisions only; otherwise fail</text>
+
+    <rect class="node" x="55" y="340" width="200" height="70" rx="12"/>
+    <text class="label" x="155" y="369">Show code</text>
+    <text class="label small" x="155" y="391">Text only; never execute</text>
+    <rect class="node" x="325" y="340" width="200" height="70" rx="12"/>
+    <text class="label" x="425" y="369">Show Mermaid</text>
+    <text class="label small" x="425" y="391">Publish diagram source</text>
+    <rect class="node" x="595" y="340" width="200" height="70" rx="12"/>
+    <text class="label" x="695" y="369">Finish</text>
+    <text class="label small" x="695" y="391">Unfenced final explanation</text>
+    <rect class="decision" x="865" y="340" width="200" height="70" rx="12"/>
+    <text class="label" x="965" y="369">Stop / failure</text>
+    <text class="label small" x="965" y="391">Invalid, limit, timeout, cancelled</text>
+
+    <rect class="node" x="150" y="500" width="400" height="70" rx="12"/>
+    <text class="label" x="350" y="529">Publish live display events</text>
+    <text class="label small" x="350" y="551">Partial until finish; feed history to next decision</text>
+    <rect class="node" x="600" y="500" width="200" height="70" rx="12"/>
+    <text class="label" x="700" y="529">Isolated preview</text>
+    <text class="label small" x="700" y="551">Mermaid source retained</text>
+    <rect class="node" x="855" y="500" width="200" height="70" rx="12"/>
+    <text class="label" x="955" y="529">Terminal result</text>
+    <text class="label small" x="955" y="551">Complete or partial</text>
+    <rect class="node" x="150" y="605" width="400" height="70" rx="12"/>
+    <text class="label" x="350" y="634">Frontend: Agent activity + output</text>
+    <text class="label small" x="350" y="656">Collapsed steps; code and diagrams remain visible</text>
+  </g>
+  <text class="label small" x="560" y="705">5 model decisions | 4 display tools | 300-second cooperative deadline</text>
+  <text class="label small" x="560" y="727">Activity shows stop reason and counts; failed/cancelled output stays partial</text>
+  <text class="label small" x="560" y="749">No repository, index, shell, file writes or code execution</text>
+  <text class="label" x="560" y="775">Model-generated and unverified; not repository-grounded</text>
+  <a href="./agent-harness-overview.svg" aria-label="Back to Agent harness overview">
+    <text class="label small" x="560" y="790">Open the Agent harness overview</text>
+  </a>
+</svg>

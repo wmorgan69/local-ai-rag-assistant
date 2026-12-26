@@ -6,6 +6,7 @@ cd "$root"
 
 engine=docker
 git_mode=false
+hybrid_mode=false
 gpu_mode=false
 setup_gpu=false
 build_mcp=false
@@ -15,13 +16,14 @@ for option in "$@"; do
     case "$option" in
         --podman) engine=podman ;;
         --git) git_mode=true ;;
+        --hybrid) git_mode=true; hybrid_mode=true ;;
         --gpu) gpu_mode=true ;;
         --setup-gpu) setup_gpu=true ;;
         --build-mcp) build_mcp=true ;;
         --host-ollama) publish_ollama=true ;;
         --streamlit-only) streamlit_only=true ;;
         --help)
-            echo 'Usage: docker-dev-start.sh [--podman] [--git] [--gpu] [--build-mcp] [--host-ollama] [--streamlit-only]'
+            echo 'Usage: docker-dev-start.sh [--podman] [--git|--hybrid] [--gpu] [--build-mcp] [--host-ollama] [--streamlit-only]'
             echo '       docker-dev-start.sh --podman --setup-gpu'
             exit 0
             ;;
@@ -81,7 +83,7 @@ nvidia-ctk cdi list
 GPU_SETUP
     "$container_cmd" run --rm --network none --read-only --cap-drop ALL \
         --security-opt no-new-privileges --device nvidia.com/gpu=all \
-        --entrypoint nvidia-smi docker.io/ollama/ollama:0.40.21
+        --entrypoint nvidia-smi docker.io/ollama/ollama:0.40.25
     echo 'Podman GPU access verified. Setup did not start or migrate the application.'
     exit 0
 fi
@@ -91,12 +93,53 @@ if [[ ! -f .env ]]; then
     exit 1
 fi
 
+has_env_value() {
+    local name=$1 line value found=false
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line=${line%$'\r'}
+        [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?${name}[[:space:]]*= ]] || continue
+        value=${line#*=}
+        value="${value%% \#*}"
+        value="${value#"${value%%[![:space:]]*}"}"
+        value="${value%"${value##*[![:space:]]}"}"
+        case "$value" in
+            \"*\") value=${value:1:${#value}-2} ;;
+            \'*\') value=${value:1:${#value}-2} ;;
+        esac
+        found=false
+        [[ -n "${value//[[:space:]]/}" && "$value" != \#* ]] && found=true
+    done < .env
+    $found
+}
+
+if $hybrid_mode; then
+    if ! has_env_value REPOSITORY_PATH; then
+        echo '--hybrid requires a non-empty REPOSITORY_PATH in .env.' >&2
+        exit 1
+    fi
+    single_url=false
+    multiple_urls=false
+    has_env_value REPOSITORY_URL && single_url=true
+    has_env_value REPOSITORY_URLS && multiple_urls=true
+    if $single_url && $multiple_urls; then
+        echo '--hybrid requires only one of REPOSITORY_URL or REPOSITORY_URLS in .env.' >&2
+        exit 1
+    fi
+    if ! $single_url && ! $multiple_urls; then
+        echo '--hybrid requires REPOSITORY_URL or REPOSITORY_URLS in .env.' >&2
+        exit 1
+    fi
+fi
+
 compose=(compose --env-file .env -p repo-rag -f deploy/docker/compose.yaml)
 if $git_mode; then
     compose+=(-f deploy/docker/compose.git.yaml)
 fi
+if $hybrid_mode; then
+    compose+=(-f deploy/docker/compose.hybrid.yaml)
+fi
 if [[ "$engine" == podman ]]; then
-    compose+=(-f deploy/docker/compose.podman-volumes.yaml)
+    compose+=(-f deploy/podman/compose.podman-volumes.yaml)
 fi
 if ! $streamlit_only; then
     compose+=(-f deploy/docker/compose.avalonia.yaml)
@@ -119,7 +162,7 @@ if [[ "$engine" == docker ]]; then
 fi
 if $gpu_mode; then
     if [[ "$engine" == podman ]]; then
-        compose+=(-f deploy/docker/compose.podman-gpu.yaml)
+        compose+=(-f deploy/podman/compose.podman-gpu.yaml)
     else
         compose+=(-f deploy/docker/compose.gpu.yaml)
     fi
@@ -186,7 +229,7 @@ EOF
         fi
     }
 
-    check_model "${OLLAMA_MODEL:-mimo-v2.6:9b}"
+    check_model "${OLLAMA_MODEL:-mimo-v2.6:9b-q4_K_M}"
     remaining="${REPO_RAG_OLLAMA_MODELS:-}"
     if [ -n "$remaining" ]; then
         while :; do

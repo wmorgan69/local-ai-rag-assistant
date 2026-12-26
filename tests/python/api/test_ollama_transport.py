@@ -280,6 +280,42 @@ def test_transport_rejects_conflicting_schema_modes():
         generate("q", "model", "http://ollama", cancellation, intent=True, structured=True)
 
 
+def test_general_agent_uses_its_own_structured_schema():
+    from rag_repo.core.agent_harness import REPOSITORY_FREE_DECISION_SCHEMA
+
+    transport = FakeTransport(FakeStream([frame("{}", True)]))
+    generate(
+        "question",
+        "model",
+        "http://ollama",
+        GenerationCancellation(),
+        agent_decision=True,
+        repository_free_decision=True,
+        transport=transport,
+    )
+    payload = json.loads(transport.request.content)
+    assert payload["format"] == REPOSITORY_FREE_DECISION_SCHEMA
+
+
+def test_agent_finish_only_schema_excludes_tool_actions():
+    import jsonschema
+
+    transport = FakeTransport(FakeStream([frame("{}", True)]))
+    generate(
+        "question",
+        "model",
+        "http://ollama",
+        GenerationCancellation(),
+        agent_decision=True,
+        agent_finish_only=True,
+        transport=transport,
+    )
+    schema = json.loads(transport.request.content)["format"]
+    jsonschema.validate({"action": "finish", "evidence": ["S1"]}, schema)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({"action": "search", "query": "UI"}, schema)
+
+
 @pytest.mark.parametrize(
     ("mode", "schema"),
     [
