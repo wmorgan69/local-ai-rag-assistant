@@ -22,7 +22,7 @@ accDescr: An MCP client discovers configured repositories, searches a listed rep
     linkStyle default stroke:#64748b,stroke-width:2px;
 ```
 
-The project's broader [MCP flow diagram](../../diagrams/mcp-flow.svg) shows
+The project's broader [MCP flow diagram](../../diagrams/integrations/mcp-flow.svg) shows
 additional validation and error boundaries.
 
 ## Request flow

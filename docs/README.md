@@ -1,9 +1,11 @@
 # Documentation
 
 - [Educational guides and deep dives](educational/README.md) (architecture,
-  Python, C#, Streamlit, Avalonia, RAG, MCP and local deployment)
+  Python, C#, Streamlit, Avalonia, RAG, MCP, agent harnesses and local deployment)
+- [Modern AI development types](educational/modern-ai-development/modern-ai-development-types.md)
 - [Application architecture learning guide](educational/architecture/application-architecture.md)
 - [Infrastructure architecture learning guide](educational/architecture/infrastructure-architecture.md)
+- [Agent harness learning guide](educational/architecture/agent-harness.md)
 - [C# fundamentals](educational/languages/csharp/csharp-fundamentals.md)
 - [Avalonia desktop learning guide](educational/frontends/avalonia/avalonia-framework.md)
 - [What is RAG?](educational/rag-and-search/what-is-rag.md)
@@ -17,7 +19,8 @@
 - [How repository agents work](technical/how-agents-work.md)
 - [Iterative search implementation](technical/iterative-search.md)
 - [Plans and specifications](plans/README.md)
-- [Proposed read-only agent harness](plans/agent-harness-spec.md)
+- [Agent harness specification](plans/agent-harness-spec.md) (one context-driven Agent, shared contracts and scoped retrieval)
+- [VS Code agent client specification](plans/vscode-agent-integration-spec.md) (proposed)
 - [Streamlit frontend behavior baseline](plans/frontends/streamlit-behavior-baseline.md)
 - [Partially implemented .NET Avalonia desktop specification](plans/frontends/dotnet-avalonia-desktop-spec.md)
 - [Partial .NET Avalonia implementation](../apps/dotnet-avalonia/)
@@ -26,7 +29,7 @@
 - [UX design references](ux/README.md)
 - [.NET Avalonia desktop UX reference](ux/frontends/dotnet-avalonia/README.md)
 - [Presentation source](../apps/presentation/slides.md)
-- [Shared diagrams](diagrams/)
+- [Shared diagrams](diagrams/README.md)
 - [Recorded demo page](videos/demo.html)
 - [MCP showcase notes and runner](videos/mcp-showcase.md)
 - [VS Code Ollama recording script and scenarios](videos/vs-ollama/README.md)

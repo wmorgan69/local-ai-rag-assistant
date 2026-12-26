@@ -79,6 +79,66 @@ def client_with_transport(handler):
     return client
 
 
+def test_index_build_status_returns_validated_global_progress():
+    seen = []
+
+    def respond(request):
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "index_build_active": True,
+                "progress": {
+                    "state": "running",
+                    "repository_label": "Managed - Repository One",
+                    "phase": "Embedding",
+                    "completed": 2,
+                    "total": 5,
+                    "elapsed": 3.1,
+                },
+            },
+        )
+
+    client = client_with_transport(respond)
+    try:
+        status = client.index_build_status()
+    finally:
+        client.close()
+
+    assert status["index_build_active"]
+    assert status["progress"]["phase"] == "Embedding"
+    assert seen[0].url.path == "/v1/index-build-status"
+    assert seen[0].headers["X-Session-ID"] == "session-id"
+
+
+def test_index_build_status_rejects_invalid_progress():
+    client = client_with_transport(
+        lambda _request: httpx.Response(
+            200,
+            json={
+                "index_build_active": True,
+                "progress": {
+                    "state": "running",
+                    "repository_label": "Repository One",
+                    "phase": "Embedding",
+                    "completed": 6,
+                    "total": 5,
+                    "elapsed": 3.1,
+                },
+            },
+        )
+    )
+    try:
+        try:
+            client.index_build_status()
+        except APIClientError as exc:
+            assert "invalid index-build progress" in str(exc)
+        else:
+            raise AssertionError("Invalid progress must be rejected")
+    finally:
+        client.close()
+
+
 def test_mermaid_render_posts_with_session_auth_and_returns_png():
     image = png_bytes()
     seen = []

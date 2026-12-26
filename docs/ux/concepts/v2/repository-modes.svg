@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1390" viewBox="0 0 1440 1390" role="img" aria-labelledby="title description">
+  <title id="title">Version 2 proposed repository mode screens</title>
+  <desc id="description">Dark desktop and mobile Hybrid screens show a selected repository, ready index, example answer and source. Additional panels describe Semantic, Keyword and Hybrid retrieval, Iterative search details, and experimental Agent activity. This is a proposal, not a screenshot; the example content is illustrative.</desc>
+  <rect width="1440" height="1390" fill="#081426"/>
+  <g font-family="Segoe UI, sans-serif">
+    <text x="36" y="46" fill="#f2f6ff" font-size="26" font-weight="700">Repository search and answer modes</text>
+    <text x="36" y="77" fill="#b9c9de" font-size="17">V2 · PROPOSED CONCEPT · Illustrative content · Not a screenshot</text>
+
+    <text x="36" y="119" fill="#a9d8ff" font-size="18" font-weight="600">DESKTOP · HYBRID</text>
+    <rect x="36" y="137" width="1000" height="647" rx="14" fill="#0d1b2f" stroke="#41607e" stroke-width="2"/>
+    <path d="M296 137v647" stroke="#34516d" stroke-width="2"/>
+    <text x="58" y="175" fill="#f2f6ff" font-size="20" font-weight="700">Repository Assistant</text>
+    <text x="58" y="218" fill="#a9bbd4" font-size="15">Search &amp; answer mode</text>
+    <rect x="58" y="230" width="216" height="41" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="72" y="256" fill="#f2f6ff" font-size="17">Hybrid</text>
+    <text x="58" y="310" fill="#f2f6ff" font-size="17" font-weight="600">Context</text>
+    <text x="58" y="346" fill="#b9c9de" font-size="15">Repository search</text>
+    <text x="58" y="421" fill="#a9bbd4" font-size="15">Repository</text>
+    <rect x="58" y="433" width="216" height="41" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="72" y="459" fill="#f2f6ff" font-size="16">my-project</text>
+    <text x="58" y="505" fill="#a9bbd4" font-size="15">Answer model</text>
+    <rect x="58" y="517" width="216" height="41" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="72" y="543" fill="#f2f6ff" font-size="16">local-model</text>
+    <text x="58" y="586" fill="#a9bbd4" font-size="15">Index</text>
+    <circle cx="67" cy="608" r="6" fill="#55d99a"/>
+    <text x="82" y="614" fill="#c6f4db" font-size="16">Ready</text>
+    <rect x="58" y="632" width="216" height="42" rx="6" fill="#112239" stroke="#69bcff"/>
+    <text x="78" y="658" fill="#a9d8ff" font-size="16">Build / refresh index</text>
+    <text x="324" y="181" fill="#f2f6ff" font-size="24" font-weight="700">Ask your repository</text>
+    <text x="324" y="209" fill="#b9c9de" font-size="15">Inspect sources to verify model-generated answers.</text>
+    <rect x="324" y="228" width="680" height="57" rx="7" fill="#142b44" stroke="#41607e"/>
+    <text x="342" y="263" fill="#edf5ff" font-size="17">How does authentication work?</text>
+    <rect x="904" y="301" width="100" height="43" rx="7" fill="#175b96" stroke="#69bcff"/>
+    <text x="936" y="329" fill="#ffffff" font-size="17" font-weight="600">Ask</text>
+    <rect x="324" y="364" width="680" height="379" rx="9" fill="#112239" stroke="#34516d"/>
+    <text x="345" y="398" fill="#f2f6ff" font-size="21" font-weight="700">Answer</text>
+    <text x="345" y="424" fill="#a9bbd4" font-size="15">local-model · Hybrid · my-project</text>
+    <text x="345" y="458" fill="#edf5ff" font-size="16">The middleware checks requests before the handler. [1]</text>
+    <text x="345" y="490" fill="#b9c9de" font-size="14">Citations do not guarantee factual support.</text>
+    <text x="345" y="535" fill="#f2f6ff" font-size="17" font-weight="600">Sources</text>
+    <rect x="345" y="550" width="638" height="82" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="362" y="578" fill="#edf5ff" font-size="15">[1] my-project · auth.py · lines 24–52</text>
+    <text x="362" y="608" fill="#a9d8ff" font-size="15">View excerpt</text>
+    <text x="345" y="676" fill="#a9d8ff" font-size="15">Timing: Repository check · Retrieval · Model response</text>
+    <text x="345" y="707" fill="#b9c9de" font-size="14">Mode, model and scope describe this captured answer.</text>
+
+    <text x="1071" y="119" fill="#a9d8ff" font-size="18" font-weight="600">MOBILE · HYBRID</text>
+    <rect x="1071" y="137" width="333" height="647" rx="20" fill="#0d1b2f" stroke="#41607e" stroke-width="2"/>
+    <text x="1092" y="177" fill="#f2f6ff" font-size="19" font-weight="700">Repository Assistant</text>
+    <text x="1092" y="198" fill="#a9bbd4" font-size="14">Search &amp; answer mode</text>
+    <rect x="1092" y="205" width="291" height="34" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="1106" y="228" fill="#f2f6ff" font-size="15">Hybrid</text>
+    <text x="1092" y="260" fill="#f2f6ff" font-size="16" font-weight="600">Context</text>
+    <text x="1092" y="285" fill="#b9c9de" font-size="15">Repository search</text>
+    <text x="1092" y="311" fill="#a9bbd4" font-size="14">Repository</text>
+    <rect x="1092" y="320" width="291" height="34" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="1106" y="343" fill="#f2f6ff" font-size="15">my-project</text>
+    <text x="1092" y="375" fill="#a9bbd4" font-size="14">Answer model</text>
+    <rect x="1092" y="383" width="291" height="34" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="1106" y="406" fill="#f2f6ff" font-size="15">local-model</text>
+    <text x="1092" y="442" fill="#c6f4db" font-size="15">Index: Ready</text>
+    <text x="1304" y="442" fill="#a9d8ff" font-size="14">Refresh</text>
+    <text x="1092" y="470" fill="#f2f6ff" font-size="18" font-weight="700">Ask your repository</text>
+    <rect x="1092" y="479" width="291" height="39" rx="6" fill="#142b44" stroke="#41607e"/>
+    <text x="1106" y="504" fill="#edf5ff" font-size="14">How does authentication work?</text>
+    <rect x="1092" y="527" width="291" height="34" rx="6" fill="#175b96" stroke="#69bcff"/>
+    <text x="1223" y="550" fill="#ffffff" font-size="16" font-weight="600">Ask</text>
+    <rect x="1092" y="575" width="291" height="179" rx="6" fill="#112239" stroke="#34516d"/>
+    <text x="1107" y="602" fill="#f2f6ff" font-size="17" font-weight="700">Answer</text>
+    <text x="1107" y="625" fill="#a9bbd4" font-size="13">local-model · Hybrid · my-project</text>
+    <text x="1107" y="653" fill="#edf5ff" font-size="14">Middleware checks requests [1].</text>
+    <text x="1107" y="686" fill="#f2f6ff" font-size="14">Sources: [1] auth.py · 24–52</text>
+    <text x="1107" y="715" fill="#a9d8ff" font-size="14">View excerpt</text>
+    <text x="1107" y="739" fill="#b9c9de" font-size="13">Inspect sources to verify.</text>
+
+    <text x="36" y="839" fill="#a9d8ff" font-size="18" font-weight="600">MODE DETAILS · DESKTOP</text>
+    <rect x="36" y="857" width="430" height="449" rx="12" fill="#0d1b2f" stroke="#41607e" stroke-width="2"/>
+    <text x="58" y="895" fill="#f2f6ff" font-size="19" font-weight="700">Search &amp; answer mode</text>
+    <text x="58" y="927" fill="#b9c9de" font-size="15">Choose the retrieval approach.</text>
+    <text x="58" y="971" fill="#f2f6ff" font-size="16" font-weight="600">Semantic</text>
+    <text x="58" y="995" fill="#b9c9de" font-size="15">Searches for related meaning.</text>
+    <text x="58" y="1037" fill="#f2f6ff" font-size="16" font-weight="600">Keyword</text>
+    <text x="58" y="1061" fill="#b9c9de" font-size="15">Matches literal terms.</text>
+    <text x="58" y="1103" fill="#f2f6ff" font-size="16" font-weight="600">Hybrid</text>
+    <text x="58" y="1127" fill="#b9c9de" font-size="15">Combines semantic and keyword rankings.</text>
+    <text x="58" y="1170" fill="#f2f6ff" font-size="16" font-weight="600">Iterative / Agent (experimental)</text>
+    <text x="58" y="1194" fill="#b9c9de" font-size="15">Bounded search and evidence workflows.</text>
+    <text x="58" y="1250" fill="#b9c9de" font-size="14">General remains available as a separate mode.</text>
+
+    <rect x="486" y="857" width="444" height="449" rx="12" fill="#0d1b2f" stroke="#41607e" stroke-width="2"/>
+    <text x="508" y="895" fill="#f2f6ff" font-size="19" font-weight="700">Iterative · search details</text>
+    <text x="508" y="930" fill="#a9bbd4" font-size="15">local-model · Iterative · my-project</text>
+    <rect x="508" y="954" width="400" height="189" rx="8" fill="#112239" stroke="#34516d"/>
+    <text x="526" y="987" fill="#f2f6ff" font-size="16" font-weight="600">Search and refine</text>
+    <text x="526" y="1020" fill="#dbeafe" font-size="15">1  Hybrid retrieval</text>
+    <text x="526" y="1051" fill="#dbeafe" font-size="15">2  Literal searches and reranking</text>
+    <text x="526" y="1082" fill="#dbeafe" font-size="15">3  Evidence selection</text>
+    <text x="526" y="1119" fill="#b9c9de" font-size="14">Bounded search; inspect selected sources.</text>
+    <text x="508" y="1180" fill="#b9c9de" font-size="15">Show insufficient evidence explicitly.</text>
+    <text x="508" y="1210" fill="#b9c9de" font-size="15">Do not imply evidence is verified.</text>
+
+    <rect x="950" y="857" width="454" height="449" rx="12" fill="#0d1b2f" stroke="#41607e" stroke-width="2"/>
+    <text x="972" y="895" fill="#f2f6ff" font-size="19" font-weight="700">Agent · activity</text>
+    <text x="972" y="930" fill="#a9bbd4" font-size="15">local-model · Agent · my-project</text>
+    <rect x="972" y="954" width="410" height="189" rx="8" fill="#112239" stroke="#34516d"/>
+    <text x="990" y="987" fill="#f2f6ff" font-size="16" font-weight="600">Agent activity · experimental</text>
+    <text x="990" y="1020" fill="#dbeafe" font-size="15">1  Search</text>
+    <text x="990" y="1051" fill="#dbeafe" font-size="15">2  Inspect source</text>
+    <text x="990" y="1082" fill="#dbeafe" font-size="15">3  Finish with selected evidence</text>
+    <text x="990" y="1119" fill="#b9c9de" font-size="14">Activity does not verify the answer.</text>
+    <text x="972" y="1180" fill="#b9c9de" font-size="15">Show missing or stale index states.</text>
+    <text x="972" y="1210" fill="#b9c9de" font-size="15">Warn when an answer has no citation.</text>
+
+    <text x="36" y="1351" fill="#a9bbd4" font-size="15">Proposal only · Source names, line numbers and answer text are illustrative.</text>
+  </g>
+</svg>

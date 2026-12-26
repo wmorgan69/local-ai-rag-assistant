@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PureWindowsPath
 from typing import Callable
 
@@ -58,11 +58,27 @@ def repository_scope(
     *,
     single_url: str = "",
     urls: str = "",
+    local_root: Path | None = None,
     configured_label: str = "",
 ) -> tuple[tuple[Repository, ...], bool, dict[str, str]]:
     """Discover the configured scope and its safe display labels."""
-    repositories = repository_module.discover_repositories(root, single_url=single_url, urls=urls)
-    legacy = not urls and len(repositories) == 1 and repositories[0].path == root.absolute()
+    repositories = repository_module.discover_repositories(
+        root, single_url=single_url, urls=urls, local_root=local_root
+    )
+    if local_root is not None:
+        repositories = tuple(
+            replace(
+                repository,
+                label=f"{'Local' if repository.url is None else 'Managed'} - {repository.label}",
+            )
+            for repository in repositories
+        )
+    legacy = (
+        local_root is None
+        and not urls
+        and len(repositories) == 1
+        and repositories[0].path == root.absolute()
+    )
     labels = repository_labels(
         repositories,
         legacy=legacy,

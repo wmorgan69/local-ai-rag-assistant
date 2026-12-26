@@ -41,6 +41,13 @@ def service(repository, index_root, fake_embeddings):
     )
 
 
+def test_mcp_settings_load_local_repository_root_from_environment(tmp_path, monkeypatch):
+    local = tmp_path / "local"
+    monkeypatch.setenv("LOCAL_REPOSITORY_ROOT", str(local))
+
+    assert MCPSettings.from_environment().local_repository_root == local
+
+
 def run_search(instance, query, repository_id, method="semantic"):
     return asyncio.run(instance.search_repositories(query, repository_id, method))
 
@@ -104,6 +111,35 @@ def test_unsynced_managed_repository_is_unavailable_not_missing(tmp_path, fake_e
     assert item["availability"] == "unavailable"
     assert item["index_status"] == "unavailable"
     assert "sync" in item["message"]
+
+
+def test_mcp_discovers_local_checkout_and_managed_repository(tmp_path, fake_embeddings):
+    local = tmp_path / "local"
+    managed = tmp_path / "managed"
+    local.mkdir()
+    (local / ".git").mkdir()
+    managed.mkdir()
+    instance = MCPService(
+        MCPSettings(
+            repository_root=managed,
+            index_root=tmp_path / "indexes",
+            embedding_model=MODEL,
+            repository_label="Managed repositories",
+            repository_url="https://github.com/example/project.git",
+            local_repository_root=local,
+        ),
+        embedding_factory=lambda model, **kwargs: fake_embeddings,
+    )
+
+    repositories, legacy, labels = instance._discover()
+
+    assert [repository.label for repository in repositories] == [
+        "Local - local",
+        "Managed - example/project",
+    ]
+    assert not legacy
+    assert labels[repositories[0].identity] == "Local - local"
+    assert labels[repositories[1].identity] == "Managed - example/project"
 
 
 def test_broken_current_symlink_is_reported_as_error_not_missing(

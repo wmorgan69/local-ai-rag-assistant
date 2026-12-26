@@ -18,9 +18,10 @@ from urllib.request import HTTPRedirectHandler, build_opener
 
 import requests
 
-from rag_repo.api.answer_worker import AnswerWorker
+from rag_repo.api.answer_worker import AnswerResult, AnswerWorker
 from rag_repo.api.answer_worker import answer as run_answer
 from rag_repo.api.auth import strict_json_loads
+from rag_repo.core.answer_contract import AnswerContext, AnswerScope, RepositorySnapshot
 from rag_repo.core.cpu_tuning import SynchronizedEmbeddings, cpu_tuning_session
 from rag_repo.core.indexing import (
     CHUNK_OVERLAP,
@@ -143,6 +144,7 @@ class PreparedAnswer:
     model: str
     all_repositories: bool = False
     legacy: bool = False
+    context: AnswerContext | None = None
 
 
 class EmbeddingSlot:
@@ -172,6 +174,7 @@ class RAGServices:
         repository_label: str = "",
         single_url: str = "",
         urls: str = "",
+        local_repository_root: Path | None = None,
         embedding_factory=None,
     ) -> None:
         self.repository_root = repository_root
@@ -183,6 +186,7 @@ class RAGServices:
         self.repository_label = repository_label
         self.single_url = single_url
         self.urls = urls
+        self.local_repository_root = local_repository_root
         self.embedding_factory = embedding_factory or create_embeddings
         self.embedding_slot = EmbeddingSlot()
 
@@ -195,6 +199,7 @@ class RAGServices:
                 self.repository_root,
                 single_url=self.single_url,
                 urls=self.urls,
+                local_root=self.local_repository_root,
                 configured_label=self.repository_label,
             )
         except (OSError, ValueError) as exc:
@@ -511,6 +516,27 @@ class RAGServices:
         if normalized not in {normalize_model_name(installed) for installed in status["installed"]}:
             raise APIServiceError("The selected model is not installed.")
 
+    def prepare_answer_model(
+        self, model: str, worker: AnswerWorker, progress: AnswerResult
+    ) -> None:
+        worker.check()
+        allocation, error = self.model_allocation(model)
+        worker.check()
+        if error is not None:
+            LOGGER.error("Could not check answer-model allocation.")
+            raise APIServiceError("Could not check whether the answer model is loaded.")
+        if allocation != "Not loaded":
+            return
+        progress.phase = "Loading model"
+        progress.details["stage"] = "Loading model"
+        progress.phase_started = perf_counter()
+        worker.publish(progress)
+        try:
+            self.load_model(model, cancelled=worker._cancelled)
+            worker.check()
+        finally:
+            progress.timings["Loading model"] = perf_counter() - progress.phase_started
+
     def build_index_job(
         self,
         repository_id: str,
@@ -630,12 +656,48 @@ class RAGServices:
             raise APIServiceError("Enter a question.")
         if len(question) > MAX_QUESTION_CHARS:
             raise APIServiceError(f"Question exceeds the {MAX_QUESTION_CHARS:,}-character limit.")
-        if method not in {"Semantic", "Keyword", "Hybrid", "Iterative"}:
+        if method not in {"Semantic", "Keyword", "Hybrid", "Iterative", "Agent"}:
             raise APIServiceError("Invalid search method.")
         if normalize_model_name(model) not in {
             normalize_model_name(configured) for configured in self.configured_model_names()
         }:
             raise APIServiceError("The model is not configured.")
+
+        if method == "Agent" and repository_scope == "none":
+            context = AnswerContext(
+                question=question,
+                mode="Agent",
+                model=model,
+                scope=AnswerScope(kind="none"),
+                snapshots=(),
+            )
+            worker = AnswerWorker(
+                lambda worker: run_answer(
+                    worker,
+                    question=question,
+                    method=method,
+                    model=model,
+                    context=context,
+                    base_url=self.ollama_url,
+                    loaded=[],
+                    all_repositories=False,
+                    get_embeddings=lambda: self.embeddings(),
+                    prepare_model=lambda worker, progress: self.prepare_answer_model(
+                        model, worker, progress
+                    ),
+                ),
+                lease_timeout_seconds=120,
+            )
+            return PreparedAnswer(
+                worker=worker,
+                loaded=[],
+                generations=[],
+                scope_label="Agent (no repository)",
+                question=question,
+                method=method,
+                model=model,
+                context=context,
+            )
 
         repositories, legacy, labels = self.discover()
         if repository_scope == "all":
@@ -688,16 +750,40 @@ class RAGServices:
             loaded.append((snapshot.repository, snapshot.index, snapshot.chunks, snapshot.metadata))
             generations.append((repository.identity, generation))
 
+        context = None
+        if method == "Agent":
+            context = AnswerContext(
+                question=question,
+                mode=method,
+                model=model,
+                scope=AnswerScope(
+                    kind="all" if all_repositories else "repository",
+                    repository_id=None if all_repositories else scope[0].identity,
+                ),
+                snapshots=tuple(
+                    RepositorySnapshot(
+                        repository_id=repository.identity,
+                        label=labels.get(repository.identity, repository.label),
+                        generation=generation,
+                    )
+                    for repository, (_, generation) in zip(scope, generations)
+                ),
+            )
+
         worker = AnswerWorker(
             lambda worker: run_answer(
                 worker,
                 question=question,
                 method=method,
                 model=model,
+                context=context,
                 base_url=self.ollama_url,
                 loaded=loaded,
                 all_repositories=all_repositories,
                 get_embeddings=lambda: self.embeddings(),
+                prepare_model=lambda worker, progress: self.prepare_answer_model(
+                    model, worker, progress
+                ),
             ),
             lease_timeout_seconds=120,
         )
@@ -711,10 +797,13 @@ class RAGServices:
             model=model,
             all_repositories=all_repositories,
             legacy=legacy,
+            context=context,
         )
 
     def verify_pinned_answer(self, prepared: PreparedAnswer) -> None:
         """Reject a completed answer if a pinned generation or source scope changed."""
+        if prepared.context is not None and prepared.context.scope.kind == "none":
+            return
         repositories, _, _ = self.discover()
         pinned = {repository_id: generation for repository_id, generation in prepared.generations}
         if prepared.all_repositories and {
@@ -804,7 +893,7 @@ class RAGServices:
                     "excerpt": chunk.text,
                 }
             )
-        return {
+        serialized = {
             "attribution": {
                 "question": prepared.question,
                 "model": prepared.model,
@@ -823,3 +912,9 @@ class RAGServices:
             ),
             "timings": dict(answer_result.timings),
         }
+        if prepared.context is not None:
+            logical_result = answer_result.logical_result
+            if logical_result is None or logical_result.context != prepared.context:
+                raise APIServiceError("The logical answer result does not match the submitted job.")
+            serialized["logical_result"] = logical_result.to_dict()
+        return serialized

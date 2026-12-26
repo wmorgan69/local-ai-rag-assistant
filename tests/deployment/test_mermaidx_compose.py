@@ -53,6 +53,29 @@ def test_managed_git_overlay_preserves_read_only_renderer_socket():
     assert "mermaid-socket:/run/mermaid:ro" in compose["services"]["api"]["volumes"]
 
 
+def test_hybrid_overlay_mounts_local_and_managed_repositories_read_only():
+    class ComposeLoader(yaml.SafeLoader):
+        pass
+
+    ComposeLoader.add_constructor(
+        "!override", lambda loader, node: loader.construct_sequence(node, deep=True)
+    )
+    path = ROOT / "deploy/docker/compose.hybrid.yaml"
+    compose = yaml.load(path.read_text(encoding="utf-8"), Loader=ComposeLoader)
+    for name in ("api", "mcp"):
+        service = compose["services"][name]
+        assert service["environment"]["LOCAL_REPOSITORY_ROOT"] == "/local-repository"
+        assert service["environment"]["REPOSITORY_ROOT"] == "/managed-repositories"
+        mounts = service["volumes"]
+        assert mounts[0]["target"] == "/local-repository"
+        assert mounts[0]["read_only"] is True
+        assert mounts[1]["source"] == "repository-data"
+        assert mounts[1]["target"] == "/managed-repositories"
+        assert mounts[1]["read_only"] is True
+    assert "mermaid-socket:/run/mermaid:ro" in compose["services"]["api"]["volumes"]
+    assert "index-data:/data:ro" in compose["services"]["mcp"]["volumes"]
+
+
 def test_seccomp_profile_preserves_default_deny_and_only_unix_sockets():
     path = ROOT / "deploy/docker/mermaidx-renderer/seccomp-unix.json"
     profile = json.loads(path.read_text())

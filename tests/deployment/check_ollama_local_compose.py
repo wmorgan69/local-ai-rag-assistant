@@ -13,10 +13,10 @@ SUPPORTED_OVERRIDES = (
         "deploy/docker/compose.git.yaml",
         "deploy/docker/compose.gpu.yaml",
     ),
-    ("deploy/docker/compose.podman-gpu.yaml",),
+    ("deploy/podman/compose.podman-gpu.yaml",),
     (
         "deploy/docker/compose.git.yaml",
-        "deploy/docker/compose.podman-gpu.yaml",
+        "deploy/podman/compose.podman-gpu.yaml",
     ),
 )
 
@@ -49,6 +49,9 @@ def verify_configuration(overrides: tuple[str, ...]) -> None:
     private = render(*overrides)
     private_services = private["services"]
     ollama = private_services["ollama"]
+    assert ollama["image"] == "ollama/ollama:0.40.25", (
+        f"Unexpected Ollama image: {ollama['image']!r}"
+    )
     assert not ollama.get("ports"), (
         f"Base Ollama configuration must not publish ports: {ollama.get('ports')!r}"
     )

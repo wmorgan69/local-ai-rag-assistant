@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1450" viewBox="0 0 1440 1450" role="img" aria-labelledby="title description">
+  <title id="title">All repositories: refresh a stale repository</title>
+  <desc id="description">Two proposed dark sidebars keep Semantic and All repositories selected above model controls. The wide sidebar shows one stale repository with its own Refresh index button and another ready repository. The narrow sidebar shows the first repository refreshing, with progress and a cancel action. Both explain that asking is unavailable until every repository is ready. This per-repository action from All is proposed, not implemented; names, counts and progress are fictional.</desc>
+  <rect width="1440" height="1450" fill="#081426"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="36" y="46" fill="#f2f6ff" font-size="27" font-weight="700">All repositories: refresh a stale index</text>
+    <text x="36" y="78" fill="#b9c9de" font-size="17">V2 · PROPOSED INTERACTION · Fictional examples · Not a screenshot</text>
+
+    <text x="36" y="123" fill="#a9d8ff" font-size="18" font-weight="600">WIDE SIDEBAR · REFRESH NEEDED</text>
+    <rect x="36" y="142" width="750" height="1230" rx="14" fill="#0d1b2f" stroke="#41607e" stroke-width="2"/>
+    <text x="62" y="178" fill="#f2f6ff" font-size="17">Search &amp; answer mode</text>
+    <rect x="62" y="190" width="698" height="42" rx="7" fill="#142b44" stroke="#52718e"/>
+    <text x="80" y="217" fill="#f2f6ff" font-size="17">Semantic</text>
+    <path d="M731 204l8 8 8-8" fill="none" stroke="#b9c9de" stroke-width="2"/>
+    <text x="62" y="267" fill="#f2f6ff" font-size="22" font-weight="700">Context / repository</text>
+    <text x="62" y="296" fill="#dbeafe" font-size="16">Repository</text>
+    <rect x="62" y="306" width="698" height="44" rx="7" fill="#142b44" stroke="#52718e"/>
+    <text x="80" y="334" fill="#f2f6ff" font-size="17">All repositories</text>
+    <path d="M731 321l8 8 8-8" fill="none" stroke="#b9c9de" stroke-width="2"/>
+    <text x="62" y="389" fill="#f2f6ff" font-size="22" font-weight="700">Model</text>
+    <text x="62" y="417" fill="#dbeafe" font-size="16">Answer model</text>
+    <rect x="62" y="430" width="526" height="50" rx="7" fill="#142b44" stroke="#52718e"/>
+    <text x="80" y="461" fill="#f2f6ff" font-size="17">local-model</text>
+    <path d="M559 448l8 8 8-8" fill="none" stroke="#b9c9de" stroke-width="2"/>
+    <rect x="600" y="430" width="160" height="50" rx="7" fill="#142b44" stroke="#69bcff"/>
+    <text x="624" y="461" fill="#a9d8ff" font-size="16" font-weight="600">Load model</text>
+    <text x="62" y="509" fill="#b9c9de" font-size="15">Model load completed: local-model.</text>
+    <text x="62" y="534" fill="#b9c9de" font-size="15">Model allocation (last checked): GPU</text>
+    <rect x="62" y="551" width="698" height="45" rx="7" fill="#112239" stroke="#69bcff"/>
+    <text x="80" y="579" fill="#a9d8ff" font-size="16" font-weight="600">↻  Recheck model</text>
+
+    <text x="62" y="638" fill="#f2f6ff" font-size="22" font-weight="700">Index</text>
+    <text x="62" y="666" fill="#b9c9de" font-size="16">All repositories · 1 index needs attention</text>
+    <rect x="62" y="687" width="698" height="283" rx="9" fill="#112239" stroke="#dba354" stroke-width="2"/>
+    <text x="82" y="721" fill="#f2f6ff" font-size="19" font-weight="700">Local · project-alpha</text>
+    <rect x="82" y="738" width="168" height="31" rx="6" fill="#49321e"/>
+    <text x="94" y="759" fill="#ffd18a" font-size="15" font-weight="600">⚠ Index out of date</text>
+    <text x="82" y="803" fill="#f6e2c5" font-size="16">Repository files changed since the last index.</text>
+    <text x="82" y="831" fill="#b9c9de" font-size="15">Last indexed: 24 Dec 2026, 20:55 UTC</text>
+    <rect x="82" y="854" width="205" height="47" rx="7" fill="#175b96" stroke="#69bcff"/>
+    <text x="101" y="884" fill="#ffffff" font-size="17" font-weight="600">↻  Refresh index</text>
+    <text x="82" y="936" fill="#b9c9de" font-size="15">Refreshes only project-alpha; selection remains All repositories.</text>
+
+    <rect x="62" y="988" width="698" height="204" rx="9" fill="#112239" stroke="#41607e"/>
+    <text x="82" y="1022" fill="#f2f6ff" font-size="19" font-weight="700">Managed · sample-project</text>
+    <rect x="82" y="1038" width="139" height="31" rx="6" fill="#123d36"/>
+    <text x="94" y="1059" fill="#89efbd" font-size="15" font-weight="600">✓ Index ready</text>
+    <rect x="233" y="1038" width="160" height="31" rx="6" fill="#49321e"/>
+    <text x="245" y="1059" fill="#ffd18a" font-size="15" font-weight="600">⚠ 28 files skipped</text>
+    <text x="82" y="1102" fill="#c6d5e8" font-size="16">Indexed: 24 Dec 2026, 10:21 UTC</text>
+    <rect x="82" y="1120" width="658" height="43" rx="6" fill="#142b44" stroke="#52718e"/>
+    <text x="100" y="1147" fill="#f2f6ff" font-size="16" font-weight="600">›  Skipped files · 28</text>
+    <rect x="62" y="1215" width="698" height="98" rx="8" fill="#302b25" stroke="#dba354"/>
+    <text x="80" y="1247" fill="#ffd28c" font-size="16" font-weight="600">Ask unavailable</text>
+    <text x="80" y="1277" fill="#f6e2c5" font-size="16">Every repository must be available with a current index.</text>
+
+    <text x="825" y="123" fill="#a9d8ff" font-size="18" font-weight="600">NARROW SIDEBAR · REFRESHING</text>
+    <rect x="825" y="142" width="390" height="1230" rx="14" fill="#0d1b2f" stroke="#41607e" stroke-width="2"/>
+    <text x="850" y="178" fill="#f2f6ff" font-size="17">Search &amp; answer mode</text>
+    <rect x="850" y="190" width="340" height="42" rx="7" fill="#142b44" stroke="#52718e"/>
+    <text x="866" y="217" fill="#f2f6ff" font-size="17">Semantic</text>
+    <path d="M1162 204l8 8 8-8" fill="none" stroke="#b9c9de" stroke-width="2"/>
+    <text x="850" y="267" fill="#f2f6ff" font-size="22" font-weight="700">Context / repository</text>
+    <text x="850" y="296" fill="#dbeafe" font-size="16">Repository</text>
+    <rect x="850" y="306" width="340" height="44" rx="7" fill="#142b44" stroke="#52718e"/>
+    <text x="866" y="334" fill="#f2f6ff" font-size="17">All repositories</text>
+    <path d="M1162 321l8 8 8-8" fill="none" stroke="#b9c9de" stroke-width="2"/>
+    <text x="850" y="389" fill="#f2f6ff" font-size="22" font-weight="700">Model</text>
+    <text x="850" y="417" fill="#dbeafe" font-size="16">Answer model</text>
+    <rect x="850" y="430" width="244" height="50" rx="7" fill="#142b44" stroke="#52718e"/>
+    <text x="866" y="461" fill="#f2f6ff" font-size="17">local-model</text>
+    <path d="M1065 448l8 8 8-8" fill="none" stroke="#b9c9de" stroke-width="2"/>
+    <rect x="1106" y="430" width="84" height="50" rx="7" fill="#142b44" stroke="#69bcff"/>
+    <text x="1123" y="461" fill="#a9d8ff" font-size="16" font-weight="600">Load</text>
+    <text x="850" y="509" fill="#b9c9de" font-size="15">Model load completed: local-model.</text>
+    <text x="850" y="534" fill="#b9c9de" font-size="15">Model allocation (last checked): GPU</text>
+    <rect x="850" y="551" width="340" height="45" rx="7" fill="#112239" stroke="#69bcff"/>
+    <text x="866" y="579" fill="#a9d8ff" font-size="16" font-weight="600">↻  Recheck model</text>
+
+    <text x="850" y="638" fill="#f2f6ff" font-size="22" font-weight="700">Index</text>
+    <text x="850" y="666" fill="#b9c9de" font-size="16">All repositories · Refresh in progress</text>
+    <rect x="850" y="687" width="340" height="283" rx="9" fill="#112239" stroke="#69bcff" stroke-width="2"/>
+    <text x="868" y="721" fill="#f2f6ff" font-size="18" font-weight="700">Local · project-alpha</text>
+    <text x="868" y="757" fill="#a9d8ff" font-size="16" font-weight="600">Refreshing index</text>
+    <text x="868" y="787" fill="#dbeafe" font-size="15">Scanning · 52 / 100 · 8s</text>
+    <rect x="868" y="803" width="304" height="10" rx="5" fill="#34516d"/>
+    <rect x="868" y="803" width="158" height="10" rx="5" fill="#69bcff"/>
+    <rect x="868" y="836" width="304" height="47" rx="7" fill="#142b44" stroke="#69bcff"/>
+    <text x="885" y="866" fill="#a9d8ff" font-size="16" font-weight="600">Cancel index build</text>
+    <text x="868" y="917" fill="#b9c9de" font-size="15">Selection remains All repositories.</text>
+    <text x="868" y="941" fill="#b9c9de" font-size="15">Cancellation may take time.</text>
+
+    <rect x="850" y="988" width="340" height="204" rx="9" fill="#112239" stroke="#41607e"/>
+    <text x="868" y="1022" fill="#f2f6ff" font-size="18" font-weight="700">Managed · sample-project</text>
+    <rect x="868" y="1038" width="139" height="31" rx="6" fill="#123d36"/>
+    <text x="880" y="1059" fill="#89efbd" font-size="15" font-weight="600">✓ Index ready</text>
+    <rect x="1019" y="1038" width="160" height="31" rx="6" fill="#49321e"/>
+    <text x="1031" y="1059" fill="#ffd18a" font-size="15" font-weight="600">⚠ 28 files skipped</text>
+    <text x="868" y="1102" fill="#c6d5e8" font-size="15">Indexed: 24 Dec 2026, 10:21 UTC</text>
+    <rect x="868" y="1120" width="304" height="43" rx="6" fill="#142b44" stroke="#52718e"/>
+    <text x="884" y="1147" fill="#f2f6ff" font-size="16" font-weight="600">›  Skipped files · 28</text>
+    <rect x="850" y="1215" width="340" height="98" rx="8" fill="#302b25" stroke="#dba354"/>
+    <text x="868" y="1247" fill="#ffd28c" font-size="16" font-weight="600">Ask unavailable</text>
+    <text x="868" y="1275" fill="#f6e2c5" font-size="15">Wait until every repository is</text>
+    <text x="868" y="1297" fill="#f6e2c5" font-size="15">available with a current index.</text>
+    <text x="36" y="1415" fill="#a9bbd4" font-size="15">Proposal only · No automatic rebuild · Model state, repositories and progress are illustrative.</text>
+  </g>
+</svg>

@@ -27,6 +27,8 @@ public sealed class MainViewModel : BaseViewModel, IDisposable
     private string _capturedContext = "";
     private string _answerDetails = "";
     private string _answerProgress = "";
+    private string _agentActivity = "";
+    private string _agentActivityNotice = "";
     private string _answerTimings = "";
     private string _askButtonText = "Ask";
     private string _headerDetails = "";
@@ -65,7 +67,7 @@ public sealed class MainViewModel : BaseViewModel, IDisposable
     public ObservableCollection<RepositoryItem> Repositories { get; } = [];
     public ObservableCollection<ModelItem> Models { get; } = [];
     public ObservableCollection<string> SearchMethods { get; } =
-        ["Semantic", "Keyword", "Hybrid", "Iterative"];
+        ["Semantic", "Keyword", "Hybrid", "Iterative", "Agent (experimental)"];
     public ObservableCollection<SourceItem> Sources { get; } = [];
 
     public RepositoryItem? SelectedRepository
@@ -82,8 +84,24 @@ public sealed class MainViewModel : BaseViewModel, IDisposable
     private RepositoryItem? _selectedRepository;
     public ModelItem? SelectedModel { get => _selectedModel; set { SetProperty(ref _selectedModel, value); UpdateReadiness(); } }
     private ModelItem? _selectedModel;
-    public string SearchMethod { get => _searchMethod; set { SetProperty(ref _searchMethod, value); } }
+    public string SearchMethod
+    {
+        get => _searchMethod;
+        set
+        {
+            if (_searchMethod == value) return;
+            SetProperty(ref _searchMethod, value);
+            OnPropertyChanged(nameof(SearchMethodSelection));
+            OnPropertyChanged(nameof(IsAgentSelected));
+        }
+    }
     private string _searchMethod = "Semantic";
+    public string SearchMethodSelection
+    {
+        get => SearchMethod == "Agent" ? "Agent (experimental)" : SearchMethod;
+        set => SearchMethod = value == "Agent (experimental)" ? "Agent" : value;
+    }
+    public bool IsAgentSelected => SearchMethod == "Agent";
 
     public string Question { get => _question; set { SetProperty(ref _question, value); RaiseCommands(); } }
     public string ConnectionStatus { get => _connectionStatus; set => SetProperty(ref _connectionStatus, value); }
@@ -95,6 +113,31 @@ public sealed class MainViewModel : BaseViewModel, IDisposable
     public string CapturedContext { get => _capturedContext; set => SetProperty(ref _capturedContext, value); }
     public string AnswerDetails { get => _answerDetails; set => SetProperty(ref _answerDetails, value); }
     public string AnswerProgress { get => _answerProgress; set => SetProperty(ref _answerProgress, value); }
+    public string AgentActivity
+    {
+        get => _agentActivity;
+        set
+        {
+            if (_agentActivity == value) return;
+            SetProperty(ref _agentActivity, value);
+            OnPropertyChanged(nameof(HasAgentActivity));
+            OnPropertyChanged(nameof(ShowAgentActivity));
+        }
+    }
+    public string AgentActivityNotice
+    {
+        get => _agentActivityNotice;
+        set
+        {
+            if (_agentActivityNotice == value) return;
+            SetProperty(ref _agentActivityNotice, value);
+            OnPropertyChanged(nameof(HasAgentActivityNotice));
+            OnPropertyChanged(nameof(ShowAgentActivity));
+        }
+    }
+    public bool HasAgentActivity => !string.IsNullOrWhiteSpace(AgentActivity);
+    public bool HasAgentActivityNotice => !string.IsNullOrWhiteSpace(AgentActivityNotice);
+    public bool ShowAgentActivity => HasAgentActivity || HasAgentActivityNotice;
     public string AnswerTimings { get => _answerTimings; set => SetProperty(ref _answerTimings, value); }
     public bool ShowAnswerProgress => _answerBusy;
     public string AskButtonText { get => _askButtonText; set => SetProperty(ref _askButtonText, value); }
@@ -203,6 +246,8 @@ public sealed class MainViewModel : BaseViewModel, IDisposable
             CapturedContext = "";
             AnswerDetails = "";
             AnswerTimings = "";
+            AgentActivity = "";
+            AgentActivityNotice = "";
             Sources.Clear();
             HasAnswer = false;
             _answerScopeId = null;
@@ -343,6 +388,8 @@ public sealed class MainViewModel : BaseViewModel, IDisposable
                 var previousRepository = SelectedRepository;
                 var repositoryId = previousRepository?.Id;
                 var modelName = SelectedModel?.Name;
+                foreach (var repository in repositories)
+                    if (repository.Ready) _autoIndexAttempted.Remove(repository.Id);
                 Repositories.Clear();
                 if (repositories.Count > 1)
                 {
@@ -466,6 +513,15 @@ public sealed class MainViewModel : BaseViewModel, IDisposable
             _activeJobId = job.Id;
             RaiseCommands();
             await PollJobAsync(job.Id, "Model");
+            try
+            {
+                await RefreshRepositoryAndModelAsync();
+            }
+            catch (Exception ex)
+            {
+                _connected = false;
+                ConnectionStatus = $"Local / {SafeMessage(ex)}";
+            }
         }
         catch (Exception ex)
         {
@@ -511,6 +567,8 @@ public sealed class MainViewModel : BaseViewModel, IDisposable
         _busy = true;
         _answerBusy = true;
         AnswerProgress = "Answering question · Preparing";
+        AgentActivity = "";
+        AgentActivityNotice = "";
         OnPropertyChanged(nameof(ShowAnswerProgress));
         _stopRequested = false;
         _cancelWarning = "";
@@ -595,7 +653,14 @@ public sealed class MainViewModel : BaseViewModel, IDisposable
                 }
                 if (kind == "Model") ModelStatus = $"{update.State}: {Phase(update)}";
                 if (kind == "Answer" && update.State is "queued" or "running" or "cancelling")
-                    AnswerProgress = AnswerFormatting.Progress(update, _capturedMethod == "Iterative");
+                {
+                    AnswerProgress = AnswerFormatting.Progress(update, _capturedMethod);
+                    if (_capturedMethod == "Agent")
+                    {
+                        var progress = JsonSerializer.SerializeToElement(update.Progress);
+                        AgentActivity = AnswerFormatting.AgentActivity(progress);
+                    }
+                }
                 OperationStatus = $"{kind}: {update.State} — {Phase(update)}";
             },
             _pollDelay,
@@ -615,6 +680,16 @@ public sealed class MainViewModel : BaseViewModel, IDisposable
 
     private async Task RenderAnswerAsync(JobResponse job)
     {
+        if (_capturedMethod == "Agent")
+        {
+            var activitySource = job.State == "success" && job.Result is not null
+                ? JsonSerializer.SerializeToElement(job.Result)
+                : JsonSerializer.SerializeToElement(job.Progress);
+            AgentActivity = AnswerFormatting.AgentActivity(activitySource);
+            AgentActivityNotice = job.State == "failure"
+                ? "Agent trace incomplete; no successful answer was returned."
+                : "";
+        }
         if (job.State != "success" || job.Result is null)
         {
             if (job.State == "cancelled") _cancelWarning = "";

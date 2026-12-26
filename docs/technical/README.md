@@ -12,3 +12,5 @@
 - [Docker infrastructure](docker-infrastructure.md)
 - [Git workflows and pull request checks](git-workflows.md)
 - [How repository agents work](how-agents-work.md)
+- [How the context-driven Agent works](how-agent-model-harness-work.md)
+- [Unified Agent application diagrams](../diagrams/agents/application/agent-harness-overview.svg)

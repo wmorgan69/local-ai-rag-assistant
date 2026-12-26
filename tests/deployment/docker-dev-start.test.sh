@@ -221,12 +221,12 @@ expected_models=$(printf '%s\n' 'list' 'list' 'list' \
 [[ $(< "$test_dir/log") == *'Download progress: qwen2.5-coder'* ]]
 [[ $(< "$test_dir/log") == *'Download progress: llama3.2:3b'* ]]
 
-for default_model in 'mimo-v2.6:9b' 'phi4:latest'; do
+for default_model in 'mimo-v2.6:9b-q4_K_M' 'phi4:latest'; do
     : > "$TEST_MODELS"
     TEST_RUN_MODEL=1 OLLAMA_MODEL="$default_model" OLLAMA_MODELS= \
         bash "$test_dir/project/deploy/docker-dev-start.sh" >"$test_dir/log" 2>&1
-    if [[ "$default_model" == mimo-v2.6:9b ]]; then
-        [[ $(< "$TEST_MODELS") == $'list\nlist\npull mimo-v2.6:9b' ]]
+    if [[ "$default_model" == mimo-v2.6:9b-q4_K_M ]]; then
+        [[ $(< "$TEST_MODELS") == $'list\nlist\npull mimo-v2.6:9b-q4_K_M' ]]
     else
         [[ $(< "$TEST_MODELS") == $'list\nlist' ]]
     fi
@@ -238,7 +238,7 @@ done
     TEST_RUN_MODEL=1 OLLAMA_MODELS= \
         bash "$test_dir/project/deploy/docker-dev-start.sh" >"$test_dir/log" 2>&1
 )
-[[ $(< "$TEST_MODELS") == $'list\nlist\npull mimo-v2.6:9b' ]]
+[[ $(< "$TEST_MODELS") == $'list\nlist\npull mimo-v2.6:9b-q4_K_M' ]]
 
 : > "$TEST_MODELS"
 TEST_RUN_MODEL=1 OLLAMA_MODEL=NAME OLLAMA_MODELS= \
@@ -327,6 +327,34 @@ failed_calls=$(< "$TEST_CALLS")
 [[ $failed_calls != *$'up\n--build\n-d'* ]]
 
 : > "$TEST_CALLS"
+if bash "$test_dir/project/deploy/docker-dev-start.sh" --hybrid >"$test_dir/log" 2>&1; then
+    echo 'Expected hybrid mode without repository configuration to fail.' >&2
+    exit 1
+fi
+[[ $(< "$test_dir/log") == *'requires a non-empty REPOSITORY_PATH'* ]]
+[[ ! -s "$TEST_CALLS" ]]
+
+printf '%s\n' 'REPOSITORY_PATH=C:\repos\local' > "$test_dir/project/.env"
+if bash "$test_dir/project/deploy/docker-dev-start.sh" --hybrid >"$test_dir/log" 2>&1; then
+    echo 'Expected hybrid mode without a managed URL to fail.' >&2
+    exit 1
+fi
+[[ $(< "$test_dir/log") == *'requires REPOSITORY_URL or REPOSITORY_URLS'* ]]
+[[ ! -s "$TEST_CALLS" ]]
+
+printf '%s\n' \
+    'REPOSITORY_PATH=C:\repos\local' \
+    'REPOSITORY_URL=https://github.com/example/project.git' \
+    > "$test_dir/project/.env"
+bash "$test_dir/project/deploy/docker-dev-start.sh" --podman --hybrid --streamlit-only
+expected_hybrid=$(printf '%s\n' "$test_dir/project" compose --env-file .env \
+    -p repo-rag -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml \
+    -f deploy/docker/compose.hybrid.yaml -f deploy/podman/compose.podman-volumes.yaml \
+    up --build -d --wait --wait-timeout 30 mermaidx-renderer)
+[[ $(< "$TEST_OUTPUT") == "$expected_hybrid" ]]
+assert_model_setup
+
+: > "$TEST_CALLS"
 bash "$test_dir/project/deploy/docker-dev-start.sh" --git --gpu
 expected_gpu=$(printf '%s\n' "$test_dir/project" compose --env-file .env \
     -p repo-rag -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml \
@@ -346,7 +374,7 @@ fi
 bash "$test_dir/project/deploy/docker-dev-start.sh" --podman
 expected_podman=$(printf '%s\n' "$test_dir/project" compose --env-file .env \
     -p repo-rag -f deploy/docker/compose.yaml \
-    -f deploy/docker/compose.podman-volumes.yaml -f deploy/docker/compose.avalonia.yaml \
+    -f deploy/podman/compose.podman-volumes.yaml -f deploy/docker/compose.avalonia.yaml \
     up --build -d --no-deps avalonia-desktop)
 [[ $(< "$TEST_OUTPUT") == "$expected_podman" ]]
 assert_model_setup
@@ -356,8 +384,8 @@ assert_model_setup
 bash "$test_dir/project/deploy/docker-dev-start.sh" --podman --gpu --git
 expected_podman_gpu=$(printf '%s\n' "$test_dir/project" compose --env-file .env \
     -p repo-rag -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml \
-    -f deploy/docker/compose.podman-volumes.yaml \
-    -f deploy/docker/compose.avalonia.yaml -f deploy/docker/compose.podman-gpu.yaml \
+    -f deploy/podman/compose.podman-volumes.yaml \
+    -f deploy/docker/compose.avalonia.yaml -f deploy/podman/compose.podman-gpu.yaml \
     up --build -d --no-deps avalonia-desktop)
 [[ $(< "$TEST_OUTPUT") == "$expected_podman_gpu" ]]
 assert_model_setup
@@ -366,7 +394,7 @@ assert_model_setup
 bash "$test_dir/project/deploy/docker-dev-start.sh" --podman --git --gpu --build-mcp
 calls=$(< "$TEST_CALLS")
 [[ $calls == *$'--profile\nmcp\nbuild\nmcp\nCALL'* ]]
-[[ $calls == *$'-f\ndeploy/docker/compose.git.yaml\n-f\ndeploy/docker/compose.podman-volumes.yaml\n-f\ndeploy/docker/compose.avalonia.yaml\n-f\ndeploy/docker/compose.podman-gpu.yaml\n--profile\nmcp\nbuild\nmcp'* ]]
+[[ $calls == *$'-f\ndeploy/docker/compose.git.yaml\n-f\ndeploy/podman/compose.podman-volumes.yaml\n-f\ndeploy/docker/compose.avalonia.yaml\n-f\ndeploy/podman/compose.podman-gpu.yaml\n--profile\nmcp\nbuild\nmcp'* ]]
 [[ $calls != *$'run\n'* ]]
 assert_model_setup
 
@@ -383,7 +411,7 @@ fi
 bash "$test_dir/project/deploy/docker-dev-start.sh" --podman --setup-gpu
 expected_probe=$(printf '%s\n' "$test_dir/project" run --rm --network none \
     --read-only --cap-drop ALL --security-opt no-new-privileges \
-    --device nvidia.com/gpu=all --entrypoint nvidia-smi docker.io/ollama/ollama:0.40.21)
+    --device nvidia.com/gpu=all --entrypoint nvidia-smi docker.io/ollama/ollama:0.40.25)
 [[ $(< "$TEST_OUTPUT") == "$expected_probe" ]]
 [[ -s "$TEST_SETUP" ]]
 

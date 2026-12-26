@@ -1,6 +1,6 @@
-# Git Repository local AI and RAG Assistant
+# Git Repository local AI and RAG Assistant with MCP and Agent Harness
 
-Local RAG, read-only MCP and optional VS Code Ollama
+Local RAG, read-only MCP, experimental agent harness and optional VS Code Ollama
 
 ---
 
@@ -14,6 +14,16 @@ I'm sharing it as a practical example for others exploring local AI and RAG.
 
 **Example repository:** `light-controller-simulator`
 
+### Context-driven Agent
+
+One bounded harness adapts to the selected context: without a repository it
+offers display-only code and Mermaid tools; with one or All repositories it
+adds read-only search and inspection over current indexes.
+
+### Multiple UI examples
+
+The project demonstrates multiple UIs: Python with Streamlit and C# with Avalonia.
+
 ---
 
 ## How RAG works
@@ -23,6 +33,29 @@ I'm sharing it as a practical example for others exploring local AI and RAG.
 The browser communicates with Streamlit; the Streamlit app calls the
 authenticated API. The API uses the shared core and its private backend
 connection to Ollama; the independent MCP adapter also uses the shared core.
+
+---
+
+## Repository-scoped Agent
+
+![Agent model harness flow: the server validates each structured model action, limits read-only search and inspect tools, and returns an answer or explicit terminal outcome with ordered activity.](agent-model-harness-flow.svg)
+
+The model proposes bounded Hybrid search, inspection, evidence-associated
+display and finish actions. The server validates them against the captured
+repository scope and index snapshot. Four tool steps, five decisions and a
+300-second deadline bound each run. Verify answers and citations against the
+supplied excerpts.
+
+---
+
+## Repository-free Agent
+
+![Repository-free Agent harness flow: the server validates display-only code and Mermaid actions, publishes partial output and returns an unverified answer or explicit failure.](agent-harness-repository-free-answer-flow.svg)
+
+The same Agent harness needs no repository or index in this context. It offers
+validated code and Mermaid display actions without executing or saving code;
+isolated previews are optional. Output is model-generated, unverified and not
+repository-grounded; it remains partial on failure or cancellation.
 
 ---
 
@@ -70,7 +103,7 @@ Example managed Git configuration:
 ```dotenv
 APP_PORT=8501
 REPOSITORY_URL=https://github.com/wmorgan69/light-controller-simulator.git
-OLLAMA_MODEL=mimo-v2.6:9b
+OLLAMA_MODEL=mimo-v2.6:9b-q4_K_M
 OLLAMA_MODELS=qwen2.5-coder,llama3.1:8b,qwen3.5:9b-q4_K_M,phi4,qwen3:8b,ministral-3:8b
 EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
 # Set to 1 after the embedding model has been cached to force offline model loading.
@@ -109,7 +142,10 @@ Choose Streamlit or Avalonia. Local users can see and control the shared desktop
 
 ## Streamlit UI
 
-![Streamlit screenshot: Sample repository is marked index ready, the model and Semantic method are selected, and the main panel contains a telemetry question. This earlier fixture has illustrative states and an outdated Iterative explanation; it is not an MCP client.](ui-desktop.png)
+![Streamlit Chat screenshot showing a locally saved synthetic conversation, illustrative answer and source excerpt, and the pinned question composer. The displayed answer and source are not live-model evidence.](ui-desktop.png)
+
+Synthetic fixture: the repository, answer and source excerpt are illustrative,
+not live-model output or verified repository evidence.
 
 Web application deployed with Docker and accessed in your browser.
 

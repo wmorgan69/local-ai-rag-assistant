@@ -32,7 +32,7 @@ Model loading and embedding details are simplified.
 
 | Part | Responsibility |
 |---|---|
-| Streamlit | Presents the interface and sends requests to the API. The browser does not call the API directly. |
+| Streamlit | Presents the interface, sends requests to the API, and can save chat transcripts in a local SQLite store. The browser does not call the API directly. |
 | Avalonia | Partial C# desktop frontend that calls the same API; the optional browser connection controls a shared remote desktop. |
 | API | Authenticates requests and coordinates repository operations, indexing, retrieval and answer jobs. |
 | Shared core | Discovers and reads repositories, creates indexes, retrieves excerpts and retains source locations. |
@@ -88,9 +88,12 @@ In the base Compose configuration, the API reads the configured repository
 through a read-only mount. It writes published index generations to the
 `index-data` volume and uses the `embedding-models` cache; Ollama model files
 live separately in `ollama-models`. The optional MCP service mounts the
-repository, index and embedding cache read-only. Streamlit does not mount these
-data volumes. Indexes can contain repository text, so protect them as you would
-the source. Other deployment modes can use different locations; see
+repository, index and embedding cache read-only. Streamlit mounts a dedicated
+`chat-history` volume for opt-in saved transcripts and does not mount the
+repository, index or embedding-cache volumes. Saved history is presentation
+context only; the API receives the latest turn and captured scope, not prior
+turns. Indexes can contain repository text, so protect them as you would the
+source. Other deployment modes can use different locations; see
 [Docker infrastructure](../../technical/docker-infrastructure.md) and
 [deployment modes](../../deployment.md).
 

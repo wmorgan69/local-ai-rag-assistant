@@ -19,6 +19,13 @@ provision only Streamlit. A local Podman smoke check connected noVNC to the
 running desktop and displayed the app. An additional isolated synthetic desktop
 reconnected after a browser reload; complete reconnection, actual network
 isolation and accessibility remain unverified.
+On 2026-12-23, the existing Windows `repo-rag` Podman Compose project rebuilt
+and recreated the API, Streamlit and Avalonia desktop services without changing
+named volumes. The API and desktop reported healthy; the gateway served both
+frontend routes with HTTP 200, was bound to `127.0.0.1:8501`, and rejected an
+untrusted HTTP Host with 403. This deployment smoke check did not exercise a
+real-model answer, WebSocket Origin rejection, reconnect behavior or visual
+accessibility. Recreating the API ended its active sessions and jobs.
 The desktop shares a session between browser connections; loopback is not user
 authentication. Mermaid preview uses the shared API and an isolated
 renderer included in default Compose; source is retained when a preview fails.
@@ -111,6 +118,16 @@ inspected. This does not verify a manual retry against the real renderer.
 
 ### Outstanding work
 
+- Match Streamlit's chronological question/answer history for every mode,
+  captured per-turn model/scope/index attribution, sources, activity and timings.
+  Add **New chat**, disabled during answer/index operations, that clears only the
+  transcript and draft. Streamlit retains the latest 20 terminal turns with a
+  removal notice and does not send history to the model; any desktop difference
+  must be explicit. Keep a bottom-accessible composer on wide and narrow layouts.
+  Streamlit places model selection below the prompt, with model status and
+  loading in the sidebar; desktop parity remains outstanding.
+  These chat features are not implemented in the current desktop.
+
 - Remaining lifecycle, parity, error and real-model scenarios are not fully
   validated. Comprehensive end-to-end acceptance is deferred for the current
   noVNC workflow; synthetic checks do not complete that acceptance.
@@ -124,8 +141,13 @@ inspected. This does not verify a manual retry against the real renderer.
 
 The current workspace adds a main-panel answer progress message using the
 polled phase and elapsed time, plus Iterative model-call, literal-search and
-stage details when supplied. Completed answers separate attribution, formatted
-text, timings and expandable search details. Native formatting supports a
+stage details when supplied. The experimental Agent method shows its bounded
+model-decision and tool-step counts and expandable action requests/results
+during progress and after completion; inspected source text is omitted from the
+trace to avoid surfacing evidence outside the final source list. Each displayed
+request/result field is capped at 4,096 characters with a truncation marker. A
+failure retains the last available trace and marks it incomplete. Completed
+answers separate attribution, formatted text, timings and expandable search details. Native formatting supports a
 limited Markdown subset; unsupported syntax remains text, and links, images
 and HTML are inactive. An isolated Windows/Podman noVNC fixture detected the
 progress label, Retrieval phase, answer text and source using OCR. It did not
@@ -133,8 +155,8 @@ verify rendered formatting, real-model behavior or screen-reader access.
 Existing screenshots and earlier deployment observations do not validate this
 new presentation.
 
-The [answer progress](../../ux/concepts/answer-progress.svg) and
-[answer results](../../ux/concepts/answer-results.svg) concepts are illustrative
+The [answer progress](../../ux/concepts/v1/answer-progress.svg) and
+[answer results](../../ux/concepts/v1/answer-results.svg) concepts are illustrative
 proposals, not screenshots or evidence of implementation.
 
 ## Goal and scope
@@ -222,6 +244,34 @@ Implement the workflows and safeguards in the
 [.NET Avalonia UX specification](../../ux/frontends/dotnet-avalonia/README.md) for
 desktop-specific presentation. Preserve the existing embedding model when
 changing answer models.
+
+### Current workspace and remaining Streamlit parity
+
+The table distinguishes current desktop code from proposed work. It does not
+claim that the remaining behavior is implemented or validated through noVNC.
+See the [example prompts](../example-prompts-spec.md) and
+[agent harness](../agent-harness-spec.md) specifications for the exact lists,
+scope contracts and server-side limits.
+
+| Area | Desktop status and parity requirement |
+|---|---|
+| Modes | The current selector offers Semantic, Keyword, Hybrid, Iterative and experimental Agent, with Semantic as the default. Keep one Agent; do not add General or a compatibility alias. Keep Iterative distinct. The shared backend now uses one context-derived Agent harness. |
+| Multiple-repository indexes | Streamlit groups each repository's index details and supports an explicit build or refresh of the affected repository while All remains selected. The current desktop requires selecting an individual repository to build. Add equivalent per-repository actions and grouped states for parity without automatically building All or weakening readiness, progress, cancellation or error handling. |
+| Agent context and indexing | Desktop currently requires repository context. For parity, default Agent to no repository and offer one or All repositories. Repository-free Agent needs a ready model but no discovery or index. Scoped Agent needs current indexes and explicit builds if missing. Track selected context separately from retrieval readiness; never silently fall back. Add explicit discovery refresh and allow a return to no repository during status outages while independently monitoring owned index jobs and queued refreshes. |
+| Example prompts | Add a labeled, keyboard-operable control near the question input. Scoped Agent and other modes use repository examples; repository-free Agent uses general examples. Opening, dismissing or changing mode/context preserves the draft. Selection replaces it without submitting or indexing. Disable example selection and editing during active/cancelling answers. |
+| Question and job | Preserve the nonblank 2,000-character limit, model and scope readiness, captured question/model/mode/scope, phase and elapsed progress, and cooperative Stop with unconfirmed backend termination. The shared API now preloads an installed, unloaded model within the answer job; show its **Loading model** phase with elapsed time and indeterminate progress, then continue the captured question without a separate load click. Streamlit implements this presentation; equivalent desktop presentation remains to be verified. Provide an equivalent disclosed keyboard submission shortcut without activating Stop. A scope or index-generation change during a repository-backed job must request cancellation and discard the affected result. |
+| Agent activity | The current desktop shows bounded Agent decisions, tool steps and a single expandable trace during progress and after completion. Inspect excerpts are omitted from the trace, and displayed fields are capped; failures retain an incomplete trace when available. Preserve these safeguards while showing action/status, bounded request/result, stop reason when available and truthful incomplete states. Do not present activity as verified facts or private reasoning. |
+| Agent display activity and evidence | Extend the existing Agent activity UI with validated code and Mermaid source as display-only, unverified output. Mark it partial during a run and retain that label after failure/cancellation. Scoped displays carry evidence associations within the shared four-tool/five-decision budget. Never execute or save generated code. |
+| Answers and sources | Repository-free Agent must be labeled model-generated, unverified and not repository-grounded, without repository citations or the uncited-answer warning. Scoped Agent identifies the captured repository and shows returned sources and applicable citation warnings. Preserve a previous answer after failure or cancellation, and label prior, changed or unknown scope and unconfirmed index freshness rather than attributing it to current controls. |
+| Mermaid | The desktop currently previews up to three complete fences in retrieved excerpts only, not model-answer diagrams. Add isolated previews for generated Agent answer fences, with generated diagrams first in the shared three-preview answer/source budget. Separately support up to three Agent `show_mermaid` display-action previews. Retain visible source, report failure or limit, and label generated diagrams unverified. |
+
+Keep the controls and output usable at native desktop and narrow widths, with
+visible focus, accessible names and keyboard access. Streamlit's app-wide
+Ctrl+Enter is its current shortcut; any desktop-specific shortcut and any
+intentional difference from that behavior must be disclosed and tested.
+Repository-free Agent may use cached discovery data until refreshed; label
+the freshness of earlier repository-backed answers as unconfirmed when
+current repository status has not been checked.
 
 Mermaid previews must provide isolation and network restrictions at least
 equivalent to the current renderer. If that cannot be demonstrated, treat
@@ -317,3 +367,14 @@ Linux-container host and explicitly record each tested host/engine; do not
 claim Windows, macOS, Podman, GPU or mobile support without testing it.
 Record exact commands and results, independent code/security/UX reviews,
 desktop/narrow evidence, unverified states and residual risks in the handoff.
+
+For the remaining parity work, add deterministic desktop and API-client tests
+for both Agent contexts and their readiness/error states, explicit index
+builds, discovery refresh and identity attribution; test no fallback or All
+scope. Cover draft preservation, selecting and editing examples, no implicit
+submission, disabled controls and keyboard submission. Exercise live,
+completed, failed and cancelled activity, partial display outputs, evidence
+associations, prior-answer preservation and scope/generation changes. Test
+both Mermaid preview budgets, source retention, renderer failure and untrusted
+output. Verify desktop and narrow layouts, focus and keyboard operation with
+separate real-model checks before claiming full parity.

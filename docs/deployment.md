@@ -208,7 +208,7 @@ The base Compose file does not publish Ollama's API. For a local VS Code
 session, the separate
 [`compose.ollama-local.yaml`](../deploy/docker/compose.ollama-local.yaml)
 override is an explicit opt-in that binds only `127.0.0.1:11434`. Append it
-after the same base, Git and GPU files already selected; keep the project name,
+after the same base, Git, hybrid and GPU files already selected; keep the project name,
 engine and override order. It does not change model/index volumes, the app's
 private `http://ollama:11434` URL, or MCP's isolated network. Recreating the
 Ollama container interrupts requests, so obtain approval first. Do not use
@@ -235,11 +235,25 @@ or `REPOSITORY_URLS` to a comma-separated list, not both. For example:
 REPOSITORY_URLS=https://github.com/example/alpha.git,https://github.com/example/beta.git
 ```
 
-In Git mode `REPOSITORY_PATH` is not used. Configure at most 32 unique
-repositories. Only public GitHub HTTPS repository URLs without
-credentials, query strings or fragments are accepted. Private repositories,
-other hosts, SSH and local paths are not supported.
+In Git mode `REPOSITORY_PATH` is not used. To combine a local checkout with
+managed repositories, keep `REPOSITORY_PATH` configured, set `REPOSITORY_URL`
+or `REPOSITORY_URLS`, and start with `--hybrid`. For example:
+
+```dotenv
+REPOSITORY_PATH=C:\path\to\local-ai-rag-assistant
+REPOSITORY_URL=https://github.com/wmorgan69/light-controller-simulator.git
+```
+
+Hybrid mode mounts the local checkout and managed clone separately, both
+read-only. Managed clones must still be explicitly synced before startup. The
+32-repository limit applies to the combined local and managed scope. Managed
+repositories accept only public GitHub HTTPS URLs without credentials, query
+strings or fragments. Private repositories, other hosts, SSH, and local paths
+used as repository URLs are not supported.
 Redirects are disabled; use the repository's current canonical URL.
+The startup helper rejects hybrid configuration without a non-empty local path
+and at least one managed URL. Hybrid selector entries and citations are
+prefixed `Local -` or `Managed -` to distinguish their origins.
 
 Select **one** of these command configurations:
 
@@ -255,9 +269,15 @@ $compose = @('--env-file', '.env', '-f', 'deploy\docker\compose.yaml', '-f', 'de
 
 # Managed Git repository, NVIDIA Ollama
 $compose = @('--env-file', '.env', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\docker\compose.git.yaml', '-f', 'deploy\docker\compose.gpu.yaml')
+
+# Local checkout plus managed Git repository, CPU
+$compose = @('--env-file', '.env', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\docker\compose.git.yaml', '-f', 'deploy\docker\compose.hybrid.yaml')
+
+# Local checkout plus managed Git repository, NVIDIA Ollama
+$compose = @('--env-file', '.env', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\docker\compose.git.yaml', '-f', 'deploy\docker\compose.hybrid.yaml', '-f', 'deploy\docker\compose.gpu.yaml')
 ```
 
-In Git mode explicitly create or update clones **before** starting the app.
+In Git and hybrid modes explicitly create or update clones **before** starting the app.
 For the single `REPOSITORY_URL` configuration:
 
 ```powershell
@@ -282,8 +302,8 @@ Then for either mode:
 ```powershell
 docker compose @compose up -d --build
 # Direct Compose use does not run the startup helper's model check.
-# Replace mimo-v2.6:9b with the value of OLLAMA_MODEL in .env.
-docker compose @compose exec ollama ollama pull mimo-v2.6:9b
+# Replace mimo-v2.6:9b-q4_K_M with the value of OLLAMA_MODEL in .env.
+docker compose @compose exec ollama ollama pull mimo-v2.6:9b-q4_K_M
 docker compose @compose exec ollama ollama list
 ```
 
@@ -312,11 +332,11 @@ with `--setup-gpu`.
 For example, set the following in `.env` (no spaces in the list):
 
 ```dotenv
-OLLAMA_MODEL=mimo-v2.6:9b
+OLLAMA_MODEL=mimo-v2.6:9b-q4_K_M
 OLLAMA_MODELS=phi4,llama3.2:3b
 ```
 
-The app initially selects `OLLAMA_MODEL` (default `mimo-v2.6:9b`) and lists
+The app initially selects `OLLAMA_MODEL` (default `mimo-v2.6:9b-q4_K_M`) and lists
 only models configured by `OLLAMA_MODEL` and `OLLAMA_MODELS`. Configured models
 must still be installed; unavailable choices are shown as such. `OLLAMA_MODELS`
 both prepares additional models for the helper and makes them available in the
@@ -367,20 +387,24 @@ environment. This adds initial CPU work and affects PyTorch threads in the app
 process during the build. Other embedding requests wait for that build to
 finish. Set it to `0` to disable tuning.
 
-Git mode uses `/data/git-index`, separate from the local-mount mode's
+Git and hybrid modes use `/data/git-index`, separate from the local-mount mode's
 `/data/index`. Direct local roots and legacy single-URL mode retain their
-respective original index roots. Parent-directory and URL-list modes use
+respective original index roots. Hybrid local and managed repositories each use
+their own index within the Git index root. Parent-directory and URL-list modes use
 separate per-repository indexes; URL-list mode also uses stable separate clone
 directories. Switching from `REPOSITORY_URL` to `REPOSITORY_URLS`, even with
 the same single URL, may require a new sync and index build rather than reusing
-the legacy clone and index. Switching local/Git modes also requires a fresh
-index in the new mode; existing data is not automatically migrated or deleted.
+the legacy clone and index. Switching local/Git modes or enabling hybrid mode
+may require fresh per-repository index builds; existing data is not automatically
+migrated or deleted.
 
 With more than one repository, **All repositories** is offered alongside the
-individual choices. It does not build indexes: every configured repository must
-be synced where applicable and have a valid, current index before answering.
-Select each repository to build its missing index automatically, or use
-**Build / refresh index** for retries and stale indexes. Results from the
+individual choices. It does not build indexes automatically: every configured
+repository must be synced where applicable and have a valid, current index
+before answering. In repository modes, selecting one repository attempts to
+build its missing index automatically. Streamlit also offers explicit actions
+for an affected repository from its index group without leaving All; Avalonia
+requires selecting the individual repository. Results from the
 separate indexes use the shared embedding model and are merged globally by
 normalized similarity; citations identify repository, path and line range.
 Scanning refuses more than 20,000 candidate files or 50,000,000 bytes read per
@@ -397,10 +421,12 @@ exceeded. Inspect old index generations before deliberately removing any.
 These limits reduce but do not eliminate memory and disk exhaustion risks.
 Managed Git synchronization itself has no clone-disk or Git-output quota. Use
 only repositories whose size you trust and monitor available space. The scanner
-does not pin every parent directory while opening files. A host process that
-replaces an ancestor with a symlink or reparse point during a scan could cause
-an out-of-tree file to be read before the final consistency check. Do not allow
-untrusted concurrent writers to the mounted repository.
+opens POSIX files through descriptor-relative, no-follow directory traversal.
+On Windows it compares the opened file handle's resolved path with the expected
+repository path. Multiply linked files are rejected, and descriptor identity is
+checked before and after reading. A final repository-state check aborts a scan
+when it detects concurrent changes; do not allow untrusted concurrent writers
+to the mounted repository.
 Managed Git config validation also cannot prevent a local writer from changing
 `.git/config` between validation and a Git subprocess. The application mount is
 read-only, but do not grant untrusted concurrent writers access to the managed
@@ -806,7 +832,7 @@ new image was built separately, the previous image was retained as
 recreated:
 
 ```powershell
-$compose = @('--env-file', '.env', '-p', 'repo-rag', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\docker\compose.git.yaml', '-f', 'deploy\docker\compose.podman-volumes.yaml', '-f', 'deploy\docker\compose.avalonia.yaml', '-f', 'deploy\docker\compose.podman-gpu.yaml')
+$compose = @('--env-file', '.env', '-p', 'repo-rag', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\docker\compose.git.yaml', '-f', 'deploy\podman\compose.podman-volumes.yaml', '-f', 'deploy\docker\compose.avalonia.yaml', '-f', 'deploy\podman\compose.podman-gpu.yaml')
 podman compose @compose config --quiet
 podman compose @compose up -d --no-deps --force-recreate --no-build avalonia-desktop
 ```
@@ -933,7 +959,7 @@ On 2026-12-21, the answer-progress and presentation changes were deployed to
 the existing Windows/Podman project using the same Compose files listed above:
 
 ```powershell
-$compose = @('--env-file', '.env', '-p', 'repo-rag', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\docker\compose.git.yaml', '-f', 'deploy\docker\compose.podman-volumes.yaml', '-f', 'deploy\docker\compose.avalonia.yaml', '-f', 'deploy\docker\compose.podman-gpu.yaml')
+$compose = @('--env-file', '.env', '-p', 'repo-rag', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\docker\compose.git.yaml', '-f', 'deploy\podman\compose.podman-volumes.yaml', '-f', 'deploy\docker\compose.avalonia.yaml', '-f', 'deploy\podman\compose.podman-gpu.yaml')
 podman compose @compose config --quiet
 podman build --pull=never --network=none --cpu-period=100000 --cpu-quota=200000 --memory=2g -t localhost/repo-rag-avalonia:local -f deploy\docker\avalonia\Dockerfile .
 podman compose @compose up -d --no-deps --force-recreate --no-build avalonia-desktop
@@ -999,7 +1025,7 @@ docker compose @compose up -d --build
 Podman, using the same volume override as the startup helper:
 
 ```powershell
-$compose = @('--env-file', '.env', '-p', 'repo-rag', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\docker\compose.podman-volumes.yaml', '-f', 'deploy\docker\compose.avalonia.yaml')
+$compose = @('--env-file', '.env', '-p', 'repo-rag', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\podman\compose.podman-volumes.yaml', '-f', 'deploy\docker\compose.avalonia.yaml')
 podman compose @compose config --quiet
 podman compose @compose up -d --build
 ```
@@ -1016,7 +1042,7 @@ reconnection and isolation remain unverified; see the
 
 ## MCP retrieval
 
-![Read-only MCP request flow](diagrams/mcp-flow.svg)
+![Read-only MCP request flow](diagrams/integrations/mcp-flow.svg)
 
 The optional `mcp` Compose profile exposes two read-only MCP tools over the
 client's stdio connection:
@@ -1178,10 +1204,11 @@ inference consider a smaller compatible model such as `phi3:mini` or
 same model. NPU acceleration is not implemented.
 
 The development host's RTX 2000 Ada laptop GPU was visible to `nvidia-smi`,
-but its currently installed Docker engine rejected GPU device requests. GPU
-container inference has not been hardware-validated there; use a compatible
-Docker Desktop WSL 2 backend. Other Kiri builds may support GPU access; the
-fork's Linux CDI approach has not been verified on this host.
+but an earlier Docker engine rejected GPU device requests. On 2026-12-25,
+Kiri 0.3.4 on WSL 2 exposed that GPU to the existing Ollama container. A
+local `qwen3.5:4b` test returned a response and `ollama ps` reported 100% GPU.
+This confirms that test model and host only, not GPU allocation for every model
+or Kiri installation. The Linux CDI approach remains unverified on this host.
 
 ## Container runtime verification status
 
@@ -1242,13 +1269,13 @@ Do not combine the two GPU overrides.
 For example, managed clone plus Podman NVIDIA:
 
 ```powershell
-$compose = @('--env-file', '.env', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\docker\compose.git.yaml', '-f', 'deploy\docker\compose.podman-volumes.yaml', '-f', 'deploy\docker\compose.podman-gpu.yaml')
+$compose = @('--env-file', '.env', '-f', 'deploy\docker\compose.yaml', '-f', 'deploy\docker\compose.git.yaml', '-f', 'deploy\podman\compose.podman-volumes.yaml', '-f', 'deploy\podman\compose.podman-gpu.yaml')
 podman compose @compose config --quiet
 podman compose @compose build repository-sync
 podman compose @compose run --rm --no-deps repository-sync
 podman compose @compose up -d --build
 # Direct Compose use requires an explicit model pull if it is missing.
-podman compose @compose exec ollama ollama pull mimo-v2.6:9b
+podman compose @compose exec ollama ollama pull mimo-v2.6:9b-q4_K_M
 podman compose @compose exec ollama ollama ps
 ```
 
@@ -1276,8 +1303,9 @@ base Compose configuration provides the loopback-published UI gateway for both
 Docker and Podman. It forwards HTTP and WebSocket traffic to
 the app without publishing the API or Ollama.
 For later `stop`, sync, `up`, `exec` and `down` commands, use `podman compose`
-with that same configuration. The Bash helper accepts `--podman --git --gpu`
-after explicit clone sync; `--podman --setup-gpu` performs setup only.
+with that same configuration. The Bash helper accepts `--podman --git --gpu` for managed-only mode or
+`--podman --hybrid --gpu` for local-plus-managed mode after explicit clone sync;
+`--podman --setup-gpu` performs setup only.
 
 NVIDIA device access inside an Ollama container has been verified on the
 development laptop with Podman WSL2. Model GPU offload and end-to-end inference

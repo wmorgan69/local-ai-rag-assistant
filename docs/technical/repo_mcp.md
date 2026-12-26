@@ -10,7 +10,7 @@ images and install different dependencies; both use the same pinned
 `requirements-core.txt`. This is one application repository, not a separately
 published MCP package.
 
-![Read-only MCP repository search flow](../diagrams/mcp-flow.svg)
+![Read-only MCP repository search flow](../diagrams/integrations/mcp-flow.svg)
 
 ```mermaid
 flowchart LR

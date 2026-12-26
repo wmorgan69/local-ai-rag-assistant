@@ -47,15 +47,25 @@
 
 .reveal .slides section.learning-introduction h2 {
   max-width: 60rem;
-  margin: 0 auto 0.75em;
+  margin: 0 auto 0.5em;
   font-size: 1.5em;
+}
+
+.reveal .slides section.learning-introduction h3 {
+  max-width: 60rem;
+  margin: 0.35em auto 0.1em;
+  font-size: 0.95em;
+}
+
+.reveal .slides section.learning-introduction p + h3 {
+  margin-top: 0.8em;
 }
 
 .reveal .slides section.learning-introduction p {
   max-width: 60rem;
-  margin: 0.65em auto;
-  font-size: 1.05em;
-  line-height: 1.45;
+  margin: 0.35em auto;
+  font-size: 0.88em;
+  line-height: 1.25;
 }
 
 .reveal .slides section p code {

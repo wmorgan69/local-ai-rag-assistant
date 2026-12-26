@@ -92,18 +92,21 @@ def configured_urls(single_url: str = "", urls: str = "") -> tuple[str, ...]:
 
 
 def discover_repositories(
-    root: Path, *, single_url: str = "", urls: str = ""
+    root: Path, *, single_url: str = "", urls: str = "", local_root: Path | None = None
 ) -> tuple[Repository, ...]:
-    """Discover one local root or its immediate Git children, or configured managed clones.
+    """Discover local repositories, configured managed clones, or both.
 
-    Managed list mode always uses child directories, even for one URL. Discovery is
-    read-only and reports missing or locally incompatible managed clones with
-    ``available=False``; it does not fetch remote changes.
+    Managed list mode always uses child directories, even for one URL. When
+    ``local_root`` is set, it is discovered alongside configured managed clones.
+    Discovery is read-only and reports missing or locally incompatible managed
+    clones with ``available=False``; it does not fetch remote changes.
     """
     root = _safe_directory(root)
     configured = configured_urls(single_url, urls)
+    if local_root is not None and not configured:
+        raise ValueError("Hybrid repository mode requires REPOSITORY_URL or REPOSITORY_URLS.")
+    result = []
     if configured:
-        result = []
         for url in configured:
             canonical = _validate_url(url)
             path = root if single_url else root / _identity(canonical)
@@ -120,26 +123,33 @@ def discover_repositories(
                     available=_managed_repository_available(path, url),
                 )
             )
-        return tuple(result)
-    if (root / ".git").exists() and not (root / ".git").is_symlink():
-        paths = [root]
-    else:
-        paths = []
-        for path in root.iterdir():
-            if (
-                not path.is_symlink()
-                and path.is_dir()
-                and (path / ".git").exists()
-                and not (path / ".git").is_symlink()
-            ):
-                paths.append(path)
-                if len(paths) > MAX_REPOSITORIES:
-                    raise ValueError(f"Discover at most {MAX_REPOSITORIES} repositories.")
-        paths.sort(key=lambda item: item.name)
-    return tuple(
-        Repository(identity=_identity(os.path.normcase(str(path))), label=path.name, path=path)
-        for path in paths
-    )
+    elif local_root is None:
+        if (root / ".git").exists() and not (root / ".git").is_symlink():
+            paths = [root]
+        else:
+            paths = []
+            for path in root.iterdir():
+                if (
+                    not path.is_symlink()
+                    and path.is_dir()
+                    and (path / ".git").exists()
+                    and not (path / ".git").is_symlink()
+                ):
+                    paths.append(path)
+                    if len(paths) > MAX_REPOSITORIES:
+                        raise ValueError(f"Discover at most {MAX_REPOSITORIES} repositories.")
+            paths.sort(key=lambda item: item.name)
+        result.extend(
+            Repository(identity=_identity(os.path.normcase(str(path))), label=path.name, path=path)
+            for path in paths
+        )
+    if local_root is not None:
+        result = [*discover_repositories(local_root), *result]
+    if len(result) > MAX_REPOSITORIES:
+        raise ValueError(f"Discover at most {MAX_REPOSITORIES} repositories.")
+    if len({repository.identity for repository in result}) != len(result):
+        raise ValueError("Discovered repository identities must be unique.")
+    return tuple(result)
 
 
 def sync_configured_repository(

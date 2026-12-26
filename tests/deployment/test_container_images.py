@@ -307,7 +307,7 @@ def test_compose_streamlit_service_is_api_only_and_ollama_isolated():
 
 
 def test_podman_override_maps_fresh_volumes_and_named_credentials():
-    compose = (ROOT / "deploy/docker/compose.podman-volumes.yaml").read_text(encoding="utf-8")
+    compose = (ROOT / "deploy/podman/compose.podman-volumes.yaml").read_text(encoding="utf-8")
     assert "index-data:/data" in compose
     assert "embedding-models:/models" in compose
     assert "api-secrets:/run/secrets:ro" in compose
@@ -326,7 +326,7 @@ def test_managed_sync_has_dedicated_core_image():
 
 def test_volume_initializer_and_podman_volume_mapping_are_defined():
     compose = (ROOT / "deploy/docker/compose.yaml").read_text(encoding="utf-8")
-    podman = (ROOT / "deploy/docker/compose.podman-volumes.yaml").read_text(encoding="utf-8")
+    podman = (ROOT / "deploy/podman/compose.podman-volumes.yaml").read_text(encoding="utf-8")
     assert "volume-init:" in compose
     assert "api-secrets:/run/secrets:ro" in compose
     assert "streamlit-secrets:/run/secrets:ro" in compose
@@ -336,7 +336,7 @@ def test_volume_initializer_and_podman_volume_mapping_are_defined():
 
 def test_avalonia_overlay_uses_isolated_token_and_shared_loopback_gateway():
     compose = (ROOT / "deploy/docker/compose.yaml").read_text(encoding="utf-8")
-    podman = (ROOT / "deploy/docker/compose.podman-volumes.yaml").read_text(encoding="utf-8")
+    podman = (ROOT / "deploy/podman/compose.podman-volumes.yaml").read_text(encoding="utf-8")
     overlay = (ROOT / "deploy/docker/compose.avalonia.yaml").read_text(encoding="utf-8")
     gateway = (ROOT / "deploy/docker/gateway/nginx.conf").read_text(encoding="utf-8")
     assert "desktop-secrets" not in compose
@@ -627,7 +627,7 @@ def test_compose_publishes_only_a_localhost_ui_gateway(engine):
         pytest.skip(f"{engine} is unavailable.")
     overlays = []
     if engine == "podman":
-        overlays = ["-f", "deploy/docker/compose.podman-volumes.yaml"]
+        overlays = ["-f", "deploy/podman/compose.podman-volumes.yaml"]
     result = subprocess.run(
         [
             engine,

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using AvaloniaApp.Api;
 using AvaloniaApp.ViewModels;
 
@@ -179,6 +180,20 @@ public sealed class IndexWorkflowTests
     }
 
     [Fact]
+    public async Task SuccessfulModelLoadRefreshesReportedAllocation()
+    {
+        var fixture = new Fixture { CompleteModelLoad = true };
+        using var api = fixture.Client();
+        using var viewModel = fixture.ViewModel(api);
+        await viewModel.RefreshRepositoryAndModelAsync();
+
+        await viewModel.LoadModelAsync();
+
+        Assert.Equal("100% GPU", viewModel.SelectedModel!.Allocation);
+        Assert.Equal("Last observed allocation: 100% GPU", viewModel.ModelStatus);
+    }
+
+    [Fact]
     public async Task CancellingJobRemainsAnOwnedIndexUntilTerminal()
     {
         var fixture = new Fixture { ReportCancelling = true };
@@ -264,6 +279,63 @@ public sealed class IndexWorkflowTests
         Assert.Contains("2.7s", progress);
         Assert.Contains("Model calls: 1", progress);
         Assert.Contains("Literal searches: 1", progress);
+    }
+
+    [Fact]
+    public async Task AgentSelectionSendsCanonicalMethodAndRetainsFailureTrace()
+    {
+        var fixture = new Fixture { RepositoryBReady = true, AnswerFails = true };
+        using var api = fixture.Client();
+        using var viewModel = fixture.ViewModel(api);
+        await viewModel.RefreshRepositoryAndModelAsync();
+        viewModel.SelectedRepository = viewModel.Repositories.Single(x => x.Id == "b");
+        viewModel.Question = "Synthetic question";
+        viewModel.SearchMethodSelection = "Agent (experimental)";
+
+        Assert.Equal("Agent", viewModel.SearchMethod);
+        var answer = viewModel.AskAsync();
+        await fixture.AnswerPoll.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Contains("Model decisions: 2 of 5", viewModel.AnswerProgress);
+        Assert.Contains("Tool steps: 1 of 4", viewModel.AnswerProgress);
+        Assert.Contains("1. Search — complete", viewModel.AgentActivity);
+
+        fixture.ReleaseAnswerPoll.SetResult();
+        await answer.WaitAsync(TimeSpan.FromSeconds(5));
+
+        using var submitted = JsonDocument.Parse(fixture.SubmittedAnswerBody!);
+        Assert.Equal("Agent", submitted.RootElement.GetProperty("method").GetString());
+        Assert.Contains("Stop reason: tool_step_limit", viewModel.AgentActivity);
+        Assert.Contains("\"query\": \"find widget\"", viewModel.AgentActivity);
+        Assert.Equal("Agent trace incomplete; no successful answer was returned.",
+            viewModel.AgentActivityNotice);
+    }
+
+    [Fact]
+    public async Task SuccessfulAgentAnswerRetainsFinalTraceAndRenderedSources()
+    {
+        var fixture = new Fixture { RepositoryBReady = true, CompleteAgentSuccessfully = true };
+        using var api = fixture.Client();
+        using var viewModel = fixture.ViewModel(api);
+        await viewModel.RefreshRepositoryAndModelAsync();
+        viewModel.SelectedRepository = viewModel.Repositories.Single(x => x.Id == "b");
+        viewModel.Question = "Synthetic question";
+        viewModel.SearchMethodSelection = "Agent (experimental)";
+
+        var answer = viewModel.AskAsync();
+        await fixture.AnswerPoll.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        fixture.ReleaseAnswerPoll.SetResult();
+        await answer.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(viewModel.HasAnswer);
+        Assert.Equal("Agent answer [1]", viewModel.AnswerText);
+        Assert.Single(viewModel.Sources);
+        Assert.Contains("Stop reason: answered", viewModel.AgentActivity);
+        Assert.Contains("Model decisions: 3 of 5", viewModel.AgentActivity);
+        Assert.Contains("Tool steps: 2 of 4", viewModel.AgentActivity);
+        Assert.Contains("1. Inspect — complete", viewModel.AgentActivity);
+        Assert.DoesNotContain("unreturned inspected text", viewModel.AgentActivity);
+        Assert.Empty(viewModel.AgentActivityNotice);
     }
 
     [Fact]
@@ -382,11 +454,30 @@ public sealed class IndexWorkflowTests
         Assert.Single(fixture.Posted);
     }
 
+    [Fact]
+    public async Task AutomaticIndexCanRetryAfterRepositoryBecomesMissingAgain()
+    {
+        var fixture = new Fixture();
+        using var api = fixture.Client();
+        using var viewModel = fixture.ViewModel(api);
+
+        await viewModel.RefreshRepositoryAndModelAsync();
+        Assert.Single(fixture.Posted);
+
+        fixture.RepositoryAReady = true;
+        await viewModel.RefreshRepositoryAndModelAsync();
+        fixture.RepositoryAReady = false;
+        await viewModel.RefreshRepositoryAndModelAsync();
+
+        Assert.Equal(2, fixture.Posted.Count);
+    }
+
     private sealed class Fixture
     {
         public bool GlobalActive { get; set; }
         public bool FailCancel { get; set; }
         public bool CompleteSuccessfully { get; set; }
+        public bool CompleteModelLoad { get; set; }
         public bool ExpireJob { get; set; }
         public bool RemoveA { get; set; }
         public bool RemoveAll { get; set; }
@@ -396,11 +487,15 @@ public sealed class IndexWorkflowTests
         public bool RepositoryBReady { get; set; }
         public bool AnswerHasMalformedCompleteness { get; set; }
         public bool AnswerFails { get; set; }
+        public bool CompleteAgentSuccessfully { get; set; }
         public bool FailModels { get; set; }
-        private bool _repositoryAReady;
+        public bool RepositoryAReady { get; set; }
+        private bool _modelLoaded;
         private bool _answerActive;
         public List<Action> Posted { get; } = [];
         public List<string> SubmittedPaths { get; } = [];
+        public string? SubmittedAnswerBody { get; private set; }
+        private string? SubmittedAnswerMethod { get; set; }
         public string? CancelPath { get; private set; }
         public TaskCompletionSource FirstPoll { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource ReleasePoll { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -445,7 +540,7 @@ public sealed class IndexWorkflowTests
                     """ : RemoveA ? """
                     {"repositories":[
                     {"id":"b","label":"Repository B","available":true,"index":{"state":"missing","current":false}}]}
-                    """ : _repositoryAReady ? """
+                    """ : RepositoryAReady ? """
                     {"repositories":[
                     {"id":"a","label":"Repository A","available":true,"index":{"state":"ready","current":true,"generation":"g"}},
                     {"id":"b","label":"Repository B","available":true,"index":{"state":"missing","current":false}}]}
@@ -459,31 +554,62 @@ public sealed class IndexWorkflowTests
                 if (FailModels)
                     return Reply(HttpStatusCode.ServiceUnavailable,
                         """{"error":{"code":"unavailable","message":"Unavailable"}}""");
-                return Reply(HttpStatusCode.OK,
-                    """{"configured":["model"],"installed":["model"],"allocations":{}}""");
+                return Reply(HttpStatusCode.OK, _modelLoaded
+                    ? """{"configured":["model"],"installed":["model"],"allocations":{"model":{"allocation":"100% GPU"}}}"""
+                    : """{"configured":["model"],"installed":["model"],"allocations":{}}""");
             }
             if (path == "/v1/index-build-status")
                 return Reply(HttpStatusCode.OK, GlobalActive
                     ? """{"index_build_active":true}""" : """{"index_build_active":false}""");
-            if (path == "/v1/model-load-jobs" && FailModelSubmission)
-                return Reply(HttpStatusCode.InternalServerError,
-                    """{"error":{"code":"server_error","message":"Unknown outcome."}}""");
-            if (path == "/v1/answer-jobs")
+            if (path == "/v1/model-load-jobs")
+                return FailModelSubmission
+                    ? Reply(HttpStatusCode.InternalServerError,
+                        """{"error":{"code":"server_error","message":"Unknown outcome."}}""")
+                    : Reply(HttpStatusCode.Accepted,
+                        """{"id":"model-job","operation":"model-load","state":"running"}""");
+            if (path == "/v1/jobs/model-job" && CompleteModelLoad)
             {
-                _answerActive = true;
-                return Reply(HttpStatusCode.Accepted,
-                    """{"id":"answer-id","operation":"answer","state":"running"}""");
+                _modelLoaded = true;
+                return Reply(HttpStatusCode.OK,
+                    """{"id":"model-job","operation":"model-load","state":"success"}""");
             }
+            if (path == "/v1/answer-jobs") return SubmitAnswerAsync(request);
             if (path == "/v1/jobs/answer-id")
                 return Reply(HttpStatusCode.OK, ReleaseAnswerPoll.Task.IsCompleted
-                    ? AnswerFails ? """{"id":"answer-id","operation":"answer","state":"failure","error":{"message":"Synthetic failure"}}"""
+                    ? AnswerFails ? SubmittedAnswerMethod == "Agent" ? """
+                        {"id":"answer-id","operation":"answer","state":"failure",
+                         "progress":{"details":{"model_calls":2,"tool_steps":1,"stop_reason":"tool_step_limit",
+                          "activity":[{"sequence":1,"action":"Search","status":"complete",
+                           "request":{"query":"find widget"},"result":{"sources":["S1"]}}]}},
+                         "error":{"message":"Synthetic failure"}}
+                        """ : """{"id":"answer-id","operation":"answer","state":"failure","error":{"message":"Synthetic failure"}}"""
+                    : CompleteAgentSuccessfully ? """
+                        {"id":"answer-id","operation":"answer","state":"success","result":{
+                         "answer":"Agent answer [1]",
+                         "attribution":{"question":"Synthetic question","model":"model","method":"Agent","repository_scope":"b"},
+                         "sources":[{"repository":"b","path":"src/widget.cs","start_line":4,"end_line":8,"excerpt":"selected source"}],
+                         "warnings":[],"evidence_numbers":[1],"incomplete_source_numbers":[],
+                         "details":{"model_calls":3,"tool_steps":2,"stop_reason":"answered",
+                          "activity":[{"sequence":1,"action":"Inspect","status":"complete",
+                           "request":{"source_id":"S1"},
+                           "result":{"source_id":"S1","path":"src/widget.cs","excerpt":"unreturned inspected text"}},
+                           {"sequence":2,"action":"Finish","status":"answered",
+                            "request":{"evidence":["S1"]},"result":{"source_ids":["S1"]}}]},
+                         "timings":{"Total":1.0}}}
+                        """
                     : AnswerHasMalformedCompleteness ? """
                         {"id":"answer-id","operation":"answer","state":"success","result":{
                          "answer":"Answer [1]","attribution":{"question":"q","model":"model","method":"Semantic","repository_scope":"b"},
                          "sources":[{"repository":"b","path":"a.cs","start_line":1,"end_line":2,"excerpt":"source text"}],
                          "warnings":[],"evidence_numbers":[],"incomplete_source_numbers":["1"],"details":{},"timings":{}}}
                         """ : """{"id":"answer-id","operation":"answer","state":"cancelled"}"""
-                    : """{"id":"answer-id","operation":"answer","state":"running","progress":{"phase":"Model response","elapsed":2.7,"details":{"model_calls":1,"rounds":[[1,["ui"]]],"stage":"Searching"}}}""");
+                    : SubmittedAnswerMethod == "Agent" ? """
+                        {"id":"answer-id","operation":"answer","state":"running","progress":{
+                         "phase":"Model response","elapsed":2.7,
+                         "details":{"model_calls":2,"tool_steps":1,
+                          "activity":[{"sequence":1,"action":"Search","status":"complete",
+                           "request":{"query":"find widget"},"result":{"sources":["S1"]}}]}}}
+                        """ : """{"id":"answer-id","operation":"answer","state":"running","progress":{"phase":"Model response","elapsed":2.7,"details":{"model_calls":1,"rounds":[[1,["ui"]]],"stage":"Searching"}}}""");
             if (path.EndsWith("/index-jobs", StringComparison.Ordinal))
             {
                 SubmittedPaths.Add(path);
@@ -524,7 +650,7 @@ public sealed class IndexWorkflowTests
                         """);
                 if (CompleteSuccessfully)
                 {
-                    _repositoryAReady = true;
+                    RepositoryAReady = true;
                     return Reply(HttpStatusCode.OK,
                         """{"id":"job-a","operation":"index-build","state":"success"}""");
                 }
@@ -532,6 +658,16 @@ public sealed class IndexWorkflowTests
                     """{"id":"job-a","operation":"index-build","state":"cancelled"}""");
             }
             throw new InvalidOperationException($"Unexpected fixture path {path}");
+        }
+
+        private async Task<HttpResponseMessage> SubmitAnswerAsync(HttpRequestMessage request)
+        {
+            SubmittedAnswerBody = await request.Content!.ReadAsStringAsync();
+            using var body = JsonDocument.Parse(SubmittedAnswerBody);
+            SubmittedAnswerMethod = body.RootElement.GetProperty("method").GetString();
+            _answerActive = true;
+            return await Reply(HttpStatusCode.Accepted,
+                """{"id":"answer-id","operation":"answer","state":"running"}""");
         }
 
         private static Task<HttpResponseMessage> Reply(HttpStatusCode status, string body) =>

@@ -15,7 +15,9 @@ and verification status.
 - **2026-12-15:** [MCP HTTP transport](mcp-http-transport-spec.md) (proposed)
 - **2026-12-16:** [VS Code Ollama integration](vscode-ollama-integration-spec.md) (validated on Windows/Podman and with local VS Code chat)
 - **2026-12-18:** [UI and RAG API separation](ui-api-separation-spec.md) (partially implemented; container runtime, browser, real-model and benchmark verification incomplete)
-- **2026-12-22:** [Read-only agent harness](agent-harness-spec.md) (proposed)
+- **2026-12-25:** [Read-only Agent harness](agent-harness-spec.md) (unified context-driven Agent in Streamlit/API; repository-only Avalonia; real-model and visual verification gaps remain)
+- **2026-12-23:** [Mode-specific example prompts](example-prompts-spec.md) (implemented in Streamlit; browser checked with a stubbed API)
+- **2026-12-24:** [VS Code agent client](vscode-agent-integration-spec.md) (proposed; depends on shared harness contracts)
 
 ## Frontends
 

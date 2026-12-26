@@ -12,6 +12,12 @@ from typing import Any
 import httpx
 
 from rag_repo.api.auth import strict_json_loads
+from rag_repo.core.agent_harness import (
+    AGENT_DECISION_SCHEMA,
+    AGENT_FINISH_DECISION_SCHEMA,
+    REPOSITORY_FREE_DECISION_SCHEMA,
+    REPOSITORY_FREE_FINISH_SCHEMA,
+)
 from rag_repo.core.retrieval import (
     EVIDENCE_EVALUATION_SCHEMA,
     EVIDENCE_EXPLANATION_SCHEMA,
@@ -200,6 +206,9 @@ def generate(
     evidence_selection: bool = False,
     evidence_explanation: bool = False,
     evidence_evaluation: bool = False,
+    agent_decision: bool = False,
+    agent_finish_only: bool = False,
+    repository_free_decision: bool = False,
     initial_planning: bool = False,
     overall_timeout_seconds: float | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
@@ -209,10 +218,26 @@ def generate(
     The optional transport is owned and closed by this request's HTTP client.
     HTTP, timeout, protocol and JSON errors propagate to the caller.
     """
-    if sum((structured, intent, evidence_selection, evidence_explanation, evidence_evaluation)) > 1:
+    if (
+        sum(
+            (
+                structured,
+                intent,
+                evidence_selection,
+                evidence_explanation,
+                evidence_evaluation,
+                agent_decision,
+            )
+        )
+        > 1
+    ):
         raise ValueError("Choose only one structured response mode.")
     if initial_planning and not structured:
         raise ValueError("Initial planning requires the iterative response schema.")
+    if agent_finish_only and not agent_decision:
+        raise ValueError("Finish-only decisions require agent decision mode.")
+    if repository_free_decision and not agent_decision:
+        raise ValueError("Repository-free decisions require agent decision mode.")
     if overall_timeout_seconds is not None and overall_timeout_seconds <= 0:
         raise ValueError("The total model timeout must be positive.")
     cancellation._start()
@@ -230,14 +255,21 @@ def generate(
                 else MAX_EVIDENCE_TOKENS
                 if evidence_selection or evidence_explanation
                 else MAX_ITERATIVE_FOLLOWUP_TOKENS
-                if structured or intent
+                if structured or intent or agent_decision
                 else MAX_ANSWER_TOKENS
             ),
         },
     }
     thinking = (
         initial_planning
-        if structured or intent or evidence_selection or evidence_explanation or evidence_evaluation
+        if (
+            structured
+            or intent
+            or evidence_selection
+            or evidence_explanation
+            or evidence_evaluation
+            or agent_decision
+        )
         else None
     )
     if structured:
@@ -250,6 +282,17 @@ def generate(
         payload["format"] = EVIDENCE_EXPLANATION_SCHEMA
     elif evidence_evaluation:
         payload["format"] = EVIDENCE_EVALUATION_SCHEMA
+    elif agent_decision:
+        if repository_free_decision:
+            payload["format"] = (
+                REPOSITORY_FREE_FINISH_SCHEMA
+                if agent_finish_only
+                else REPOSITORY_FREE_DECISION_SCHEMA
+            )
+        else:
+            payload["format"] = (
+                AGENT_FINISH_DECISION_SCHEMA if agent_finish_only else AGENT_DECISION_SCHEMA
+            )
     try:
 
         async def run_with_deadline() -> str:

@@ -1,22 +1,46 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AvaloniaApp.Api;
 
 namespace AvaloniaApp.ViewModels;
 
 internal static class AnswerFormatting
 {
+    private const int MaxAgentActivityFieldCharacters = 4_096;
+    private const int MaxAgentActivityMetadataCharacters = 256;
+    private const int MaxAgentActivityEvents = 32;
+
     private static JsonElement Property(JsonElement value, string name) =>
         value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var item) ? item : default;
 
     private static string Text(JsonElement value) =>
         value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
 
+    private static string BoundedActivityText(JsonElement value, string fallback)
+    {
+        var text = Text(value).Replace('\r', ' ').Replace('\n', ' ');
+        if (string.IsNullOrWhiteSpace(text))
+            return fallback;
+        return Truncate(text, MaxAgentActivityMetadataCharacters,
+            " [metadata truncated after 256 characters]");
+    }
+
+    private static string Truncate(string value, int maximum, string marker)
+    {
+        if (value.Length <= maximum)
+            return value;
+        var length = maximum;
+        if (length > 0 && char.IsHighSurrogate(value[length - 1]))
+            length--;
+        return value[..length] + marker;
+    }
+
     private static string List(JsonElement value) => value.ValueKind == JsonValueKind.Array
         ? string.Join("; ", value.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(Text))
         : "";
 
-    public static string Progress(JobResponse job, bool iterative)
+    public static string Progress(JobResponse job, string method)
     {
         var progress = JsonSerializer.SerializeToElement(job.Progress);
         var phase = Text(Property(progress, "phase"));
@@ -34,8 +58,16 @@ internal static class AnswerFormatting
         if (calls.TryGetInt32Safe(out var count)) iterativeParts.Add($"Model calls: {count}");
         if (rounds.ValueKind == JsonValueKind.Array) iterativeParts.Add($"Literal searches: {rounds.GetArrayLength()}");
         if (!string.IsNullOrWhiteSpace(stage)) iterativeParts.Add(stage);
-        if (iterative && iterativeParts.Count > 0)
+        if (method == "Iterative" && iterativeParts.Count > 0)
             result += "\nIterative · " + string.Join(" · ", iterativeParts);
+        if (method == "Agent")
+        {
+            var modelCalls = calls.TryGetInt32Safe(out count) ? count.ToString(CultureInfo.InvariantCulture) : "unknown";
+            var toolStepCount = Property(details, "tool_steps").TryGetInt32Safe(out var steps)
+                ? steps.ToString(CultureInfo.InvariantCulture)
+                : "unknown";
+            result += $"\nAgent · Model decisions: {modelCalls} of 5 · Tool steps: {toolStepCount} of 4";
+        }
         return result;
     }
 
@@ -82,6 +114,70 @@ internal static class AnswerFormatting
             Add("Model-selected sources", string.Join(" ", evidence.EnumerateArray()
                 .Where(x => x.ValueKind == JsonValueKind.Number).Select(x => $"[{x}]")));
         return string.Join("\n", lines);
+    }
+
+    public static string AgentActivity(JsonElement root)
+    {
+        var details = Property(root, "details");
+        var activity = Property(details, "activity");
+        if (activity.ValueKind != JsonValueKind.Array)
+            return "";
+
+        var events = activity.EnumerateArray()
+            .Take(MaxAgentActivityEvents)
+            .Where(item => item.ValueKind == JsonValueKind.Object)
+            .ToList();
+        if (events.Count == 0)
+            return "";
+
+        var lines = new List<string> { "Agent activity" };
+        var stopReason = BoundedActivityText(Property(details, "stop_reason"), "");
+        if (!string.IsNullOrWhiteSpace(stopReason))
+            lines.Add($"Stop reason: {stopReason}");
+        if (Property(details, "model_calls").TryGetInt32Safe(out var modelCalls))
+            lines.Add($"Model decisions: {modelCalls} of 5");
+        if (Property(details, "tool_steps").TryGetInt32Safe(out var toolSteps))
+            lines.Add($"Tool steps: {toolSteps} of 4");
+
+        foreach (var item in events)
+        {
+            var sequence = Property(item, "sequence");
+            var number = sequence.ValueKind == JsonValueKind.Number &&
+                sequence.TryGetInt32(out var sequenceNumber) && sequenceNumber > 0
+                    ? sequenceNumber.ToString(CultureInfo.InvariantCulture)
+                    : "?";
+            var action = BoundedActivityText(Property(item, "action"), "Unknown");
+            var status = BoundedActivityText(Property(item, "status"), "unknown");
+            lines.Add($"{number}. {action} — {status}");
+            AddJson("Request", Property(item, "request"), false);
+            AddJson("Result", Property(item, "result"), action == "Inspect");
+        }
+        if (activity.GetArrayLength() > MaxAgentActivityEvents)
+            lines.Add("[additional activity events omitted after 32]");
+        return string.Join("\n", lines);
+
+        void AddJson(string label, JsonElement value, bool redactExcerpt)
+        {
+            if (value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+                return;
+            lines.Add($"{label}:");
+            var options = new JsonSerializerOptions { WriteIndented = true };
+            string formatted;
+            if (redactExcerpt && value.ValueKind == JsonValueKind.Object)
+            {
+                var safeValue = JsonNode.Parse(value.GetRawText());
+                if (safeValue is JsonObject result && result.ContainsKey("excerpt"))
+                    result["excerpt"] = "[source excerpt omitted from activity trace]";
+                formatted = safeValue?.ToJsonString(options) ?? "null";
+            }
+            else
+            {
+                formatted = JsonSerializer.Serialize(value, options);
+            }
+            formatted = Truncate(formatted, MaxAgentActivityFieldCharacters,
+                "\n[activity field truncated after 4,096 characters]");
+            lines.AddRange(formatted.Split('\n').Select(line => $"  {line}"));
+        }
     }
 
     public static string Timings(JsonElement root)

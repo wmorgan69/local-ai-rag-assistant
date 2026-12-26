@@ -205,12 +205,12 @@ projects.
 ## Proposed architecture and scope
 
 The implemented code architecture is shown in the
-[current Streamlit/API/core/MCP diagram](../diagrams/rag-flow.svg). The
+[current Streamlit/API/core/MCP diagram](../diagrams/architecture/rag-flow.svg). The
 following image remains a proposal; its future desktop client is not
 implemented.
 
 ![Illustration of the proposed UI, local API and storage layers, with the
-existing MCP adapter connecting independently to the shared RAG core.](../diagrams/ui-api-separation-proposed.png)
+existing MCP adapter connecting independently to the shared RAG core.](../diagrams/proposals/ui-api-separation-proposed.png)
 
 The illustration is a visual overview. The diagram and requirements below
 define the proposed boundaries; native desktop access is future or opt-in.
@@ -277,7 +277,8 @@ assume an active MCP read is invalidated when a new generation is published.
   checks. A failed build must not replace the last usable published index.
 - Preserve the Streamlit behavior of starting a missing index build when an
   individual repository is selected. This is a frontend action calling the
-  API, not a side effect of a status request. All does not build indexes.
+  API, not a side effect of a status request. All starts no automatic builds;
+  Streamlit can explicitly build or refresh an individual repository from All.
 - Preserve pinned-generation behavior during an answer and the current
   treatment of changed scope or generations: request cancellation and discard
   an obsolete result rather than presenting it for a different selection.

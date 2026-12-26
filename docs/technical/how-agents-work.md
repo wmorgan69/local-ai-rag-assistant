@@ -30,7 +30,7 @@ asked to re-review. Missing reviews and evidence are reported, not assumed.
 
 ## Agent workflow
 
-![Agent workflow: plan, build, validate and review; address actionable findings before reporting and a human decision.](../diagrams/agent-review-workflow.svg)
+![Agent workflow: plan, build, validate and review; address actionable findings before reporting and a human decision.](../diagrams/agents/development/agent-review-workflow.svg)
 
 The following reference diagram shows the review and publishing stages in more
 detail. It does not show the test-first cycle described below. Its PR step
@@ -38,7 +38,7 @@ applies only when publication is explicitly authorized, and its validation
 list is illustrative: run the checks applicable to the change. Use this
 repository's agent and testing instructions for the current workflow.
 
-![Agentic workflow: plan, implement, validate, review and address findings before a human merge decision.](../diagrams/agentic-workflow.svg)
+![Agentic workflow: plan, implement, validate, review and address findings before a human merge decision.](../diagrams/agents/development/agentic-workflow.svg)
 
 ## Test-first development
 
@@ -52,7 +52,7 @@ red-green-refactor cycle:
 4. **Refactor:** Improve the code without changing the behavior, keeping tests
    passing. Repeat for other relevant cases.
 
-![Test-first cycle: specify, test for an expected failure, implement, refactor and repeat for additional cases.](../diagrams/test-first-workflow.svg)
+![Test-first cycle: specify, test for an expected failure, implement, refactor and repeat for additional cases.](../diagrams/agents/development/test-first-workflow.svg)
 
 For example, a request to reject an invalid configuration should first produce a
 test asserting the expected error at the relevant boundary. A failure caused

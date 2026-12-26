@@ -466,6 +466,23 @@ def test_answer_request_rejects_unknown_fields():
     assert response.json()["error"]["code"] == "invalid_input"
 
 
+def test_answer_request_rejects_removed_general_mode():
+    client = TestClient(create_app(FakeService(), client_tokens={"test-token"}))
+    headers = _authorized_headers(client)
+    response = client.post(
+        "/v1/answer-jobs",
+        headers={**headers, "Idempotency-Key": "removed-general"},
+        json={
+            "question": "Hello",
+            "repository_scope": "none",
+            "model": "qwen2.5-coder:latest",
+            "method": "General",
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_input"
+
+
 def test_host_and_origin_rejection():
     app = create_app(FakeService(), client_tokens={"test-token"})
     client = TestClient(app)
@@ -1014,7 +1031,7 @@ def test_index_build_status_reports_global_activity_without_repository_scan():
     headers = _authorized_headers(client)
     inactive = client.get("/v1/index-build-status", headers=headers)
     assert inactive.status_code == 200
-    assert inactive.json() == {"index_build_active": False}
+    assert inactive.json() == {"index_build_active": False, "progress": None}
 
     job_id, _ = app.state.jobs.admit(
         operation="index-build",
@@ -1023,9 +1040,30 @@ def test_index_build_status_reports_global_activity_without_repository_scan():
         idempotency_key="global-index-status",
         request={"repository_id": "repository-one"},
     )
+    app.state.jobs.set_progress(
+        job_id,
+        {
+            "repository_label": "Managed - Repository One",
+            "phase": "Embedding",
+            "completed": 2,
+            "total": 5,
+            "elapsed": 3.1,
+            "skipped": ["private/path.txt"],
+        },
+    )
     active = client.get("/v1/index-build-status", headers=headers)
     assert active.status_code == 200
-    assert active.json() == {"index_build_active": True}
+    assert active.json() == {
+        "index_build_active": True,
+        "progress": {
+            "state": "running",
+            "repository_label": "Managed - Repository One",
+            "phase": "Embedding",
+            "completed": 2,
+            "total": 5,
+            "elapsed": 3.1,
+        },
+    }
     app.state.jobs.complete(job_id, state="success", result={"generation": "unchanged"})
 
     unauthorized = client.get("/v1/index-build-status")

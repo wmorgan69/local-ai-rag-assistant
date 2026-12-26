@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="850" viewBox="0 0 1400 850" role="img" aria-labelledby="title description">
+  <title id="title">Scoped Agent harness flow</title>
+  <desc id="description">A frontend submits an Agent question with one discovered repository ID or All repositories to the authenticated answer-job API. The server validates the scope and every required current index and creates an immutable answer context. The worker asks the local model for structured decisions, validates each action, and may search, inspect a previously returned source, display code or Mermaid associated with returned evidence, or finish. Search, inspection and display share four tool executions and five model decisions within a 300-second cooperative deadline. Tool results and live partial display events feed the next decision; actions may repeat. The finish selects evidence for a final answer or reports insufficient evidence after a search. After a display, an insufficient-evidence finish fails instead of discarding its provenance. Displayed and final evidence together are limited to six sources. Failure or cancellation can leave partial activity and output. Generated content is unverified and is never executed or saved. Animation illustrates one possible route: search, display with evidence, and finish.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#60A5FA"/>
+    </marker>
+    <style>
+      .node { fill:#1E293B; stroke:#60A5FA; stroke-width:2; }
+      .decision { fill:#172554; stroke:#F59E0B; stroke-width:2; }
+      .label { fill:#F8FAFC; font-family:Arial,sans-serif; font-size:20px; text-anchor:middle; }
+      .small { font-size:16px; }
+      .heading { font-size:24px; font-weight:bold; }
+      .edge { fill:none; stroke:#60A5FA; stroke-width:2; marker-end:url(#arrow); }
+      .branch { fill:none; stroke:#60A5FA; stroke-width:2; }
+      .loop { fill:none; stroke:#FBBF24; stroke-width:2; stroke-dasharray:7 5; marker-end:url(#arrow); }
+      .step { fill:none; stroke:#FBBF24; stroke-width:5; stroke-linecap:round; stroke-linejoin:round; opacity:0; animation:highlight .6s linear; }
+      .step2 { animation-delay:.6s; }
+      .step3 { animation-delay:1.2s; }
+      .step4 { animation-delay:1.8s; }
+      .step5 { animation-delay:2.4s; }
+      .step6 { animation-delay:3s; }
+      .step7 { animation-delay:3.6s; }
+      .step8 { animation-delay:4.2s; }
+      .step9 { animation-delay:4.8s; }
+      .step10 { animation-delay:5.4s; }
+      .step11 { animation-delay:6s; }
+      .step12 { animation-delay:6.6s; }
+      @keyframes highlight {
+        0%, 100% { opacity:0; }
+        16%, 80% { opacity:1; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .step { animation:none; }
+      }
+    </style>
+  </defs>
+  <rect width="1400" height="850" rx="16" fill="#0F172A"/>
+  <text class="label heading" x="700" y="38">Scoped Agent: bounded one-repository or All flow</text>
+
+  <path class="edge" d="M 315 115 H 365"/>
+  <path class="edge" d="M 650 115 H 700"/>
+  <path class="edge" d="M 985 115 H 1035"/>
+  <path class="edge" d="M 1180 155 V 205"/>
+  <path class="branch" d="M 1180 275 V 305 H 170 M 1180 305 H 1240"/>
+  <path class="edge" d="M 170 305 V 340"/>
+  <path class="edge" d="M 520 305 V 340"/>
+  <path class="edge" d="M 870 305 V 340"/>
+  <path class="edge" d="M 1220 305 V 340"/>
+  <path class="edge" d="M 170 440 V 490 H 350 V 510"/>
+  <path class="edge" d="M 520 440 V 510"/>
+  <path class="edge" d="M 870 440 V 490 H 700 V 510"/>
+  <path class="edge" d="M 1220 440 V 510"/>
+  <path class="loop" d="M 70 560 H 20 V 190 H 840 V 155"/>
+
+  <g aria-hidden="true">
+    <path class="step" d="M 315 115 H 365 M 650 115 H 700 M 985 115 H 1035"/>
+    <path class="step step2" d="M 1180 155 V 205"/>
+    <path class="step step3" d="M 1180 275 V 305 H 170 V 340"/>
+    <path class="step step4" d="M 170 440 V 490 H 350 V 510"/>
+    <path class="step step5" d="M 70 560 H 20 V 190 H 840 V 155"/>
+    <path class="step step6" d="M 985 115 H 1035 M 1180 155 V 205"/>
+    <path class="step step7" d="M 1180 275 V 305 H 870 V 340"/>
+    <path class="step step8" d="M 870 440 V 490 H 700 V 510"/>
+    <path class="step step9" d="M 70 560 H 20 V 190 H 840 V 155"/>
+    <path class="step step10" d="M 985 115 H 1035 M 1180 155 V 205"/>
+    <path class="step step11" d="M 1180 275 V 305 H 1220 V 340"/>
+    <path class="step step12" d="M 1220 440 V 510"/>
+  </g>
+
+  <rect class="node" x="30" y="75" width="285" height="80" rx="12"/>
+  <text class="label" x="172" y="108">Frontend</text>
+  <text class="label small" x="172" y="134">Question + one ID or All</text>
+  <rect class="node" x="365" y="75" width="285" height="80" rx="12"/>
+  <text class="label" x="507" y="108">Authenticated API</text>
+  <text class="label small" x="507" y="134">Validate scope and current index</text>
+  <rect class="node" x="700" y="75" width="285" height="80" rx="12"/>
+  <text class="label" x="842" y="108">Worker and harness</text>
+  <text class="label small" x="842" y="134">Captured context and budgets</text>
+  <rect class="node" x="1035" y="75" width="285" height="80" rx="12"/>
+  <text class="label" x="1177" y="108">Local model</text>
+  <text class="label small" x="1177" y="134">Proposes structured decision</text>
+
+  <rect class="decision" x="1040" y="205" width="280" height="70" rx="12"/>
+  <text class="label" x="1180" y="234">Validate decision</text>
+  <text class="label small" x="1180" y="257">Action, arguments and limits</text>
+
+  <rect class="node" x="30" y="340" width="280" height="100" rx="12"/>
+  <text class="label" x="170" y="371">Search</text>
+  <text class="label small" x="170" y="397">Hybrid search in captured index</text>
+  <text class="label small" x="170" y="421">Return job-local source IDs</text>
+  <rect class="node" x="380" y="340" width="280" height="100" rx="12"/>
+  <text class="label" x="520" y="371">Inspect</text>
+  <text class="label small" x="520" y="397">Previously returned source ID</text>
+  <text class="label small" x="520" y="421">Return bounded excerpt</text>
+  <rect class="node" x="730" y="340" width="280" height="100" rx="12"/>
+  <text class="label" x="870" y="371">Show code / Mermaid</text>
+  <text class="label small" x="870" y="397">Validate content and language</text>
+  <text class="label small" x="870" y="421">Require returned evidence IDs</text>
+  <rect class="node" x="1080" y="340" width="280" height="100" rx="12"/>
+  <text class="label" x="1220" y="371">Finish</text>
+  <text class="label small" x="1220" y="397">Select evidence, or report</text>
+  <text class="label small" x="1220" y="421">insufficient evidence after search</text>
+
+  <rect class="node" x="70" y="510" width="870" height="100" rx="12"/>
+  <text class="label" x="505" y="542">Publish activity and feed tool results into the next decision</text>
+  <text class="label small" x="505" y="568">Actions may repeat; code and Mermaid are visible as partial output</text>
+  <text class="label small" x="505" y="592">Mermaid source may use the isolated preview renderer</text>
+  <rect class="node" x="1035" y="510" width="330" height="100" rx="12"/>
+  <text class="label" x="1200" y="542">Terminal result</text>
+  <text class="label small" x="1200" y="568">Evidence-based answer or</text>
+  <text class="label small" x="1200" y="592">insufficient evidence</text>
+
+  <rect class="decision" x="70" y="650" width="1295" height="90" rx="12"/>
+  <text class="label" x="717" y="681">Shared budget: 5 model decisions, 4 search / inspect / display tools, 300-second cooperative deadline</text>
+  <text class="label small" x="717" y="709">Display and final evidence together: at most 6 sources. An insufficient-evidence finish after display fails with partial output.</text>
+  <text class="label small" x="700" y="778">Invalid actions, limits, timeout or cancellation are explicit; completed activity may remain partial.</text>
+  <text class="label small" x="700" y="805">Model-generated content remains unverified. No shell, arbitrary file access or code execution.</text>
+  <text class="label small" x="700" y="828">Agent accepts no repository, one repository or All repositories.</text>
+  <a href="./agent-harness-overview.svg" aria-label="Back to Agent harness overview">
+    <text class="label small" x="700" y="842">Open the Agent harness overview</text>
+  </a>
+</svg>

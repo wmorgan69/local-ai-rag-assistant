@@ -7,7 +7,7 @@ MCP server are separate adapters over that core. The Streamlit UI is a third,
 presentation-only adapter: it calls the API and does not import the core for
 RAG operations.
 
-![Current implementation architecture: Streamlit calls the authenticated API; the API uses shared core and Ollama; independent MCP uses shared core.](../diagrams/rag-flow.svg)
+![Current implementation architecture: Streamlit calls the authenticated API; the API uses shared core and Ollama; independent MCP uses shared core.](../diagrams/architecture/rag-flow.svg)
 
 This diagram describes implemented code boundaries. It is not the proposed
 future desktop architecture in
@@ -19,7 +19,7 @@ answer quality has been verified.
 
 | Package | Responsibility |
 |---|---|
-| [`rag_repo.core`](../../packages/python/src/rag_repo/core/) | Shared repository discovery, scanning, chunking, indexing, freshness, retrieval and citations |
+| [`rag_repo.core`](../../packages/python/src/rag_repo/core/) | Shared repository discovery, scanning, chunking, indexing, freshness, retrieval, citations and the unified Agent harness |
 | [`rag_repo.api`](../../packages/python/src/rag_repo/api/) | FastAPI routes, authentication, process-local sessions/jobs, UI-independent services, answer workers and Ollama transport |
 | [`rag_repo.mcp`](../../packages/python/src/rag_repo/mcp/) | Independent, read-only stdio retrieval adapter |
 | [`rag_ui`](../../apps/streamlit/src/rag_ui/) | Streamlit UI, API client and local Mermaid source preview |
@@ -90,7 +90,7 @@ Detailed ranking and Iterative limits are in
 
 ## Cross-adapter boundaries
 
-- The Streamlit application talks to the authenticated API only. It has no
+- The Streamlit and Avalonia applications talk to the authenticated API only. They have no
   direct repository, index, embedding or Ollama path.
 - The API owns UI-side repository/index/model/answer orchestration and uses
   the shared core. API sessions and jobs are process-local; they are not

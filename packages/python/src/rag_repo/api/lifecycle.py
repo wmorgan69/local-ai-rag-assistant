@@ -5,6 +5,7 @@ from __future__ import annotations
 import hmac
 from copy import deepcopy
 from dataclasses import dataclass, field
+from math import isfinite
 from secrets import token_bytes, token_urlsafe
 from threading import Lock
 from time import monotonic
@@ -62,6 +63,7 @@ class JobRecord:
     operation: str
     state: str = "running"
     progress: dict[str, Any] = field(default_factory=dict)
+    progress_revision: int = -1
     result: dict[str, Any] | None = None
     error: dict[str, str] | None = None
     created_at: float = field(default_factory=monotonic)
@@ -175,6 +177,7 @@ class JobManager:
             operation=job.operation,
             state=job.state,
             progress=deepcopy(job.progress),
+            progress_revision=job.progress_revision,
             result=deepcopy(job.result),
             error=deepcopy(job.error),
             created_at=job.created_at,
@@ -335,11 +338,19 @@ class JobManager:
                         recorded.cancellation_requested = True
         return job
 
-    def set_progress(self, job_id: str, progress: dict[str, Any]) -> None:
+    def set_progress(
+        self, job_id: str, progress: dict[str, Any], *, revision: int | None = None
+    ) -> None:
         with self._lock:
             job = self._jobs.get(job_id)
-            if job is not None:
-                job.progress = dict(progress)
+            if (
+                job is not None
+                and (job.operation != "answer" or job.completed_at is None)
+                and (revision is None or revision > job.progress_revision)
+            ):
+                job.progress = deepcopy(progress)
+                if revision is not None:
+                    job.progress_revision = revision
 
     def attach_answer_worker(
         self,
@@ -375,6 +386,34 @@ class JobManager:
     def index_build_active(self) -> bool:
         with self._lock:
             return self._index_count > 0
+
+    def index_build_progress(self) -> dict[str, Any] | None:
+        with self._lock:
+            for job in self._jobs.values():
+                if job.operation != "index-build" or job.state not in {"running", "cancelling"}:
+                    continue
+                progress = deepcopy(job.progress)
+                completed = progress.get("completed")
+                total = progress.get("total")
+                elapsed = progress.get("elapsed")
+                return {
+                    "state": job.state,
+                    "repository_label": progress.get("repository_label")
+                    if isinstance(progress.get("repository_label"), str)
+                    and progress.get("repository_label")
+                    else None,
+                    "phase": progress.get("phase")
+                    if isinstance(progress.get("phase"), str) and progress.get("phase")
+                    else "Starting",
+                    "completed": completed if type(completed) is int and completed >= 0 else 0,
+                    "total": total if type(total) is int and total >= 0 else 1,
+                    "elapsed": (
+                        float(elapsed)
+                        if type(elapsed) in {int, float} and isfinite(elapsed) and elapsed >= 0
+                        else 0.0
+                    ),
+                }
+        return None
 
     def get(self, job_id: str) -> JobRecord:
         with self._lock:
@@ -467,11 +506,12 @@ class JobManager:
         error: dict[str, str] | None = None,
         allow_completed_success: bool = False,
         allow_failure_after_cancellation: bool = False,
+        progress: dict[str, Any] | None = None,
     ) -> None:
         now = monotonic()
         with self._lock:
             job = self._jobs.get(job_id)
-            if job is None:
+            if job is None or (job.operation == "answer" and job.completed_at is not None):
                 return
             if (
                 job.cancellation_requested
@@ -489,6 +529,8 @@ class JobManager:
             job.completed_at = now
             job.result = deepcopy(result)
             job.error = deepcopy(error)
+            if progress is not None:
+                job.progress = deepcopy(progress)
             if job.operation == "answer":
                 self._answer_count = max(0, self._answer_count - 1)
             elif job.operation == "index-build":

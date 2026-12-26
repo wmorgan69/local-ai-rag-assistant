@@ -99,9 +99,9 @@ jobs:
       - name: Validate managed Git Compose configuration
         run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml config --quiet
       - name: Validate Podman volume configuration
-        run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.podman-volumes.yaml config --quiet
+        run: docker compose -f deploy/docker/compose.yaml -f deploy/podman/compose.podman-volumes.yaml config --quiet
       - name: Validate managed Git Podman volume configuration
-        run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml -f deploy/docker/compose.podman-volumes.yaml config --quiet
+        run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml -f deploy/podman/compose.podman-volumes.yaml config --quiet
       - name: Validate MCP local Compose configuration
         run: docker compose --profile mcp -f deploy/docker/compose.yaml config --quiet
       - name: Validate MCP managed Git Compose configuration
@@ -111,9 +111,9 @@ jobs:
       - name: Validate managed Git NVIDIA Compose configuration
         run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml -f deploy/docker/compose.gpu.yaml config --quiet
       - name: Validate Podman NVIDIA Compose configuration
-        run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.podman-gpu.yaml config --quiet
+        run: docker compose -f deploy/docker/compose.yaml -f deploy/podman/compose.podman-gpu.yaml config --quiet
       - name: Validate managed Git Podman NVIDIA Compose configuration
-        run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml -f deploy/docker/compose.podman-gpu.yaml config --quiet
+        run: docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.git.yaml -f deploy/podman/compose.podman-gpu.yaml config --quiet
       - name: Build application image
         run: docker compose -p repo-rag-ci-smoke -f deploy/docker/compose.yaml build api streamlit ui-gateway
       - name: Build separate MCP image

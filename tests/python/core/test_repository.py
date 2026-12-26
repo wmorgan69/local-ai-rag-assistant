@@ -219,6 +219,45 @@ def test_discover_local_direct_and_immediate_children(tmp_path):
     assert direct[0].url is None
 
 
+def test_discover_hybrid_combines_local_and_unavailable_managed_repository(tmp_path):
+    local = tmp_path / "local"
+    managed = tmp_path / "managed"
+    local.mkdir()
+    managed.mkdir()
+    git(local, "init")
+
+    repositories = repository.discover_repositories(managed, single_url=URL, local_root=local)
+
+    assert [item.label for item in repositories] == ["local", "example/project"]
+    assert repositories[0].url is None
+    assert repositories[0].path == local
+    assert repositories[1].url == URL
+    assert repositories[1].path == managed
+    assert not repositories[1].available
+
+
+def test_discover_hybrid_enforces_combined_repository_limit(tmp_path):
+    local = tmp_path / "local"
+    managed = tmp_path / "managed"
+    local.mkdir()
+    managed.mkdir()
+    for index in range(repository.MAX_REPOSITORIES):
+        (local / f"repo-{index}" / ".git").mkdir(parents=True)
+
+    with pytest.raises(ValueError, match=f"at most {repository.MAX_REPOSITORIES}"):
+        repository.discover_repositories(managed, single_url=URL, local_root=local)
+
+
+def test_discover_hybrid_requires_a_managed_url(tmp_path):
+    local = tmp_path / "local"
+    managed = tmp_path / "managed"
+    local.mkdir()
+    managed.mkdir()
+
+    with pytest.raises(ValueError, match="Hybrid repository mode requires"):
+        repository.discover_repositories(managed, local_root=local)
+
+
 def test_discover_managed_is_read_only_and_stable(tmp_path, monkeypatch):
     other = "https://github.com/other/project.git"
     monkeypatch.setattr(repository, "_git", lambda *args: pytest.fail("unexpected git"))

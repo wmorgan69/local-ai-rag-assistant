@@ -116,7 +116,7 @@ services:
       EMBEDDING_CPU_TUNE: ${EMBEDDING_CPU_TUNE:-0}
       EMBEDDING_REUSE: ${EMBEDDING_REUSE:-1}
       OLLAMA_URL: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-mimo-v2.6:9b}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-mimo-v2.6:9b-q4_K_M}
       OLLAMA_MODELS: ${OLLAMA_MODELS:-}
       RAG_API_ALLOWED_HOSTS: api,127.0.0.1
       RAG_API_ALLOWED_ORIGINS: http://streamlit:8501,http://localhost:${APP_PORT:-8501},http://127.0.0.1:${APP_PORT:-8501}
@@ -162,8 +162,10 @@ services:
       RAG_API_URL: http://api:8000
       RAG_API_TOKEN_FILE: /run/secrets/streamlit_api_token
       RAG_API_CONTAINER_SECRETS: "1"
+      RAG_CHAT_HISTORY_PATH: /data/chat-history/chat-history.sqlite3
     volumes:
       - streamlit-secrets:/run/secrets:ro
+      - chat-history:/data/chat-history
     depends_on:
       api:
         condition: service_healthy
@@ -228,9 +230,9 @@ services:
   ollama:
     networks:
       - backend
-    image: ollama/ollama:0.40.21
+    image: ollama/ollama:0.40.25
     environment:
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-mimo-v2.6:9b}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-mimo-v2.6:9b-q4_K_M}
       REPO_RAG_OLLAMA_MODELS: ${OLLAMA_MODELS:-}
     volumes:
       - ollama-models:/root/.ollama
@@ -241,6 +243,7 @@ volumes:
   ollama-models:
   api-secrets:
   streamlit-secrets:
+  chat-history:
   mermaid-socket:
 
 networks:

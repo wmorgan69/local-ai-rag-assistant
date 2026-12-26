@@ -24,7 +24,8 @@ jobs:
       - uses: pypa/gh-action-pip-audit@1220774d901786e6f652ae159f7b6bc8fea6d266 # v1.1.0
         with:
           inputs: requirements-dev.txt
-          # Temporary: remove when a fixed Pillow release is available and validated.
+          # No fix version is currently reported. The CVE affects ImageMath integer
+          # division/modulo; application code does not call ImageMath.
           ignore-vulns: CVE-2026-137940
       - uses: pypa/gh-action-pip-audit@1220774d901786e6f652ae159f7b6bc8fea6d266 # v1.1.0
         with:

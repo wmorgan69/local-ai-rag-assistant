@@ -95,6 +95,8 @@ relative names. The build currently publishes this set:
 - `landing-page.png`
 - `avalonia-ui-desktop.png`
 - `rag-flow.svg`
+- `agent-model-harness-flow.svg`
+- `agent-harness-repository-free-answer-flow.svg` (repository-free Agent)
 - `docker-compose.svg`
 - `compose-frontend-ingress.svg`
 - `compose-backend-infrastructure.svg`
@@ -104,20 +106,24 @@ relative names. The build currently publishes this set:
 - `compose-flow.html`
 - `presentation.css`
 
-The sources for all six diagrams live in
-[docs/diagrams/](../diagrams/). The landing page screenshot lives in
+The diagram sources are grouped by subject in
+[docs/diagrams/](../diagrams/README.md). The landing page screenshot lives in
 [docs/screenshots/](../screenshots/). The Streamlit and Avalonia screenshots
-live in their respective subdirectories; the build publishes them as
-`ui-desktop.png` and `avalonia-ui-desktop.png` to avoid a filename collision.
-The Streamlit question-panel image is not included in the current site output.
-Add it to both the output allowlist and copy step before referencing it in a
-slide. Slide image references and published asset URLs remain local.
+live in their respective subdirectories. The build publishes the Streamlit
+desktop and Avalonia desktop captures as `ui-desktop.png` and
+`avalonia-ui-desktop.png` to avoid a filename collision. `ui-mobile.png` and
+`ui-question-panel.png` remain documentation-only; the question-panel image is
+not included in the current site output. Add an asset to both the output
+allowlist and copy step before referencing it in a slide. Slide image
+references and published asset URLs remain local.
 `presentation.css` remains in `apps/presentation`.
-The Streamlit screenshot is an earlier fixture with illustrative index and
-model states; its Iterative explanation is outdated and it is not an MCP
-client. The Avalonia screenshot is a user-provided capture of the running UI,
-not a model answer or proof of feature parity. The container display uses
-noVNC; mobile and screen-reader access are unverified.
+The Streamlit desktop screenshot shows the current conversation-first UI and a
+locally saved synthetic example. Its answer and source excerpt are illustrative,
+not a live-model result; the question-panel screenshot is a crop of the empty
+composer. Neither screenshot is an MCP client. The Avalonia screenshot is a
+user-provided capture of the running UI, not a model answer or proof of feature
+parity. The container display uses noVNC; mobile and screen-reader access are
+unverified.
 The Compose presentation uses separate frontend/ingress and backend/
 infrastructure slides; the combined Compose diagram remains available as a
 local asset. Each slide links to a text description of its topology.

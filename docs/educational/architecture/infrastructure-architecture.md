@@ -10,7 +10,7 @@ engine, host or model has been validated. For operational details and current
 limitations, see [Docker infrastructure](../../technical/docker-infrastructure.md)
 and [deployment modes](../../deployment.md).
 
-The [combined overview](../../diagrams/docker-compose.svg) connects the
+The [combined overview](../../diagrams/architecture/docker-compose.svg) connects the
 frontend and infrastructure layers. The following diagrams show each layer
 separately. They describe the implemented Compose configuration, including
 the optional Avalonia overlay; full runtime validation remains
@@ -18,9 +18,9 @@ unverified. A [local Podman smoke check](../../deployment.md#optional-avalonia-d
 covered the gateway and frontend entry points. Future UIs are proposed and are
 not present in Compose.
 
-![Frontend ingress: one localhost gateway serves the landing page and routes /streamlit/ and optional /avalonia/ to their respective frontends.](../../diagrams/compose-frontend-ingress.svg)
+![Frontend ingress: one localhost gateway serves the landing page and routes /streamlit/ and optional /avalonia/ to their respective frontends.](../../diagrams/architecture/compose-frontend-ingress.svg)
 
-![Shared backend and infrastructure used by Streamlit and the optional Avalonia desktop frontend.](../../diagrams/compose-backend-infrastructure.svg)
+![Shared backend and infrastructure used by Streamlit and the optional Avalonia desktop frontend.](../../diagrams/architecture/compose-backend-infrastructure.svg)
 
 ## Services and connections
 
@@ -106,15 +106,18 @@ configuration. An explicit Ollama opt-in changes host exposure; see the
 ## Storage and credentials
 
 In local repository mode, the API reads a configured repository through a
-read-only mount. Streamlit does not mount the repository, indexes or embedding
-cache. The optional MCP service mounts those three read-only; it does not build
-indexes.
+read-only mount. Streamlit mounts its dedicated chat-history volume and its
+read-only API credential; it does not mount the repository, indexes or embedding
+cache. The optional MCP
+service mounts the repository, indexes and embedding cache read-only; it does
+not build indexes.
 
 | Named volume | Purpose |
 |---|---|
 | `index-data` | Published index generations and metadata; these can contain source text. |
 | `embedding-models` | Embedding model cache. |
 | `ollama-models` | Ollama model files. |
+| `chat-history` | Streamlit's opt-in saved SQLite chat transcripts. |
 | `api-secrets` | API verifier material. |
 | `streamlit-secrets` | Streamlit API bearer token. |
 | `avalonia-api-secrets` | Optional overlay's combined API verifier material. |
@@ -163,7 +166,7 @@ on a particular setup.
    [base Compose](../../../deploy/docker/compose.yaml).
 2. Inspect the [gateway configuration](../../../deploy/docker/gateway/nginx.conf)
    and compare the [Avalonia overlay](../../../deploy/docker/compose.avalonia.yaml)
-   and [Podman credential-volume override](../../../deploy/docker/compose.podman-volumes.yaml).
+   and [Podman credential-volume override](../../../deploy/podman/compose.podman-volumes.yaml).
 3. Find the read-only application mount and the explicit sync service in the
    [managed Git override](../../../deploy/docker/compose.git.yaml).
 4. Follow credential and data-volume initialization in

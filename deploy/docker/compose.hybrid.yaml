@@ -1,0 +1,37 @@
+services:
+  api:
+    environment:
+      REPOSITORY_ROOT: /managed-repositories
+      LOCAL_REPOSITORY_ROOT: /local-repository
+    volumes: !override
+      - type: bind
+        source: ${REPOSITORY_PATH:-/repository-path-not-configured}
+        target: /local-repository
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: volume
+        source: repository-data
+        target: /managed-repositories
+        read_only: true
+      - index-data:/data
+      - embedding-models:/models
+      - api-secrets:/run/secrets:ro
+      - mermaid-socket:/run/mermaid:ro
+  mcp:
+    environment:
+      REPOSITORY_ROOT: /managed-repositories
+      LOCAL_REPOSITORY_ROOT: /local-repository
+    volumes: !override
+      - type: bind
+        source: ${REPOSITORY_PATH:-/repository-path-not-configured}
+        target: /local-repository
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: volume
+        source: repository-data
+        target: /managed-repositories
+        read_only: true
+      - index-data:/data:ro
+      - embedding-models:/models:ro

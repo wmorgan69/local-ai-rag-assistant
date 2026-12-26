@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 from copy import deepcopy
 from dataclasses import dataclass, field
 from math import isfinite
@@ -11,6 +12,16 @@ from time import monotonic, perf_counter
 from typing import Any, Callable
 
 from rag_repo.api.ollama_transport import GenerationCancellation, GenerationCancelled, generate
+from rag_repo.core.agent_harness import AgentHarnessError, run_agent_harness
+from rag_repo.core.answer_contract import (
+    AnswerActivity,
+    AnswerContext,
+    AnswerSource,
+    FrozenFields,
+    LogicalAnswerProgress,
+    LogicalAnswerResult,
+    normalize_activity,
+)
 from rag_repo.core.chunking import expand_chunk_lines
 from rag_repo.core.indexing import (
     hybrid_search,
@@ -64,6 +75,7 @@ class AnswerWorker:
     _start_token: object | None = field(default=None, init=False)
     _worker_claimed: bool = field(default=False, init=False)
     _snapshot: AnswerResult | None = field(default=None, init=False)
+    _revision: int = field(default=0, init=False)
     _lease_deadline: float | None = field(default=None, init=False)
     _done_callbacks: list[Callable[[], None]] = field(default_factory=list, init=False)
 
@@ -249,6 +261,8 @@ class AnswerWorker:
         """Publish from the worker thread; readers only access snapshots."""
         with self._lock:
             self._snapshot = deepcopy(result)
+            self._revision += 1
+            self._snapshot.revision = self._revision
 
     def snapshot(self) -> AnswerResult | None:
         with self._lock:
@@ -267,6 +281,22 @@ class AnswerResult:
     phase: str = "Repository check"
     phase_started: float = 0.0
     started: float = 0.0
+    logical_result: LogicalAnswerResult | None = None
+    logical_progress_enabled: bool = False
+    revision: int = 0
+
+    @property
+    def logical_activity(self) -> tuple[AnswerActivity, ...]:
+        return normalize_activity(self.details.get("activity", []))
+
+    @property
+    def logical_progress(self) -> LogicalAnswerProgress | None:
+        if not self.logical_progress_enabled:
+            return None
+        return LogicalAnswerProgress(
+            completeness="complete",
+            activity=self.logical_activity,
+        )
 
 
 class CancellableBudget(IterativeSearchBudget):
@@ -289,9 +319,18 @@ def answer(
     loaded: list[tuple[Any, Any, Any, Any]],
     all_repositories: bool,
     get_embeddings: Callable[[], Any],
+    context: AnswerContext | None = None,
+    prepare_model: Callable[[AnswerWorker, AnswerResult], None] | None = None,
 ) -> AnswerResult:
     """Run retrieval and generation against the immutable submitted scope."""
-    result = AnswerResult()
+    if context is not None and (
+        (question, method, model) != (context.question, context.mode, context.model)
+        or tuple(repo.identity for repo, _, _, _ in loaded)
+        != tuple(snapshot.repository_id for snapshot in context.snapshots)
+        or all_repositories != (context.scope.kind == "all")
+    ):
+        raise ValueError("Answer context does not match the captured execution scope.")
+    result = AnswerResult(logical_progress_enabled=context is not None)
     details = result.details = {
         "model_calls": 0,
         "stage": "Checking repositories",
@@ -301,10 +340,14 @@ def answer(
         "rounds": [],
         "gaps": None,
         "candidate_assessments": [],
+        "activity": [],
+        "stop_reason": None,
+        "tool_steps": 0,
     }
     started = perf_counter()
     phase = perf_counter()
     budget: CancellableBudget | None = None
+    agent_deadline: float | None = None
     result.started = started
     result.phase_started = phase
     worker.publish(result)
@@ -318,10 +361,26 @@ def answer(
                 )
             details["model_calls"] += 1
             worker.publish(result)
+        elif method == "Agent" and mode.get("agent_decision"):
+            if details["model_calls"] >= 5:
+                raise AgentHarnessError(
+                    "The agent reached its five-model-decision limit.",
+                    stop_reason="tool_step_limit",
+                )
+            details["model_calls"] += 1
+            details["stage"] = "Waiting for validated model action"
+            worker.publish(result)
         remaining = None
         if budget is not None:
             remaining = budget.deadline - monotonic()
             budget.check()
+        elif method == "Agent" and agent_deadline is not None:
+            remaining = agent_deadline - monotonic()
+            if remaining <= 0:
+                raise AgentHarnessError(
+                    "The agent job reached its 300-second deadline.",
+                    stop_reason="timed_out",
+                )
         try:
             return worker.generate(
                 prompt,
@@ -337,6 +396,51 @@ def answer(
             raise
 
     try:
+        if prepare_model is not None:
+            worker.check()
+            prepare_model(worker, result)
+            worker.check()
+            phase = perf_counter()
+            result.phase = "Repository check"
+            result.details["stage"] = "Checking repositories"
+            result.phase_started = phase
+            worker.publish(result)
+        if method == "Agent" and not loaded:
+            result.details["stage"] = "Agent choosing display actions"
+            result.phase = "Model response"
+            result.phase_started = perf_counter()
+            agent_deadline = monotonic() + 300
+            worker.publish(result)
+
+            def publish_general(events: list[dict[str, Any]]) -> None:
+                details["activity"] = events
+                details["tool_steps"] = sum(
+                    1 for event in events if event["action"] in {"Show code", "Show Mermaid"}
+                )
+                worker.publish(result)
+
+            agent = run_agent_harness(
+                question=question,
+                model_decision=lambda prompt: model_call(
+                    prompt, agent_decision=True, repository_free_decision=True
+                ),
+                finish_decision=lambda prompt: model_call(
+                    prompt,
+                    agent_decision=True,
+                    repository_free_decision=True,
+                    agent_finish_only=True,
+                ),
+                check=worker.check,
+                event_callback=publish_general,
+            )
+            result.answer = agent.answer
+            details["activity"] = agent.activity
+            details["stop_reason"] = agent.stop_reason
+            worker.check()
+            result.timings["Model response"] = perf_counter() - phase
+            result.phase = ""
+            return result
+
         for repository, _, _, metadata in loaded:
             worker.check()
             try:
@@ -359,7 +463,87 @@ def answer(
         result.phase_started = phase
         worker.publish(result)
         indexes = [(repository, index, chunks) for repository, index, chunks, _ in loaded]
-        if method != "Iterative":
+        if method == "Agent":
+            details["stage"] = "Agent choosing bounded read-only actions"
+            worker.publish(result)
+            agent_deadline = monotonic() + 300
+            embedding_model = get_embeddings()
+            worker.check()
+
+            def agent_search(query: str) -> list[Any]:
+                worker.check()
+                if all_repositories:
+                    matches = hybrid_search_all(
+                        indexes,
+                        embedding_model,
+                        query,
+                        limit=MAX_EVIDENCE_SOURCES,
+                        check=worker.check,
+                    )
+                else:
+                    repository, index, chunks = indexes[0]
+                    matches = [
+                        Source(repository.label, chunk)
+                        for chunk in hybrid_search(
+                            index,
+                            chunks,
+                            embedding_model,
+                            query,
+                            limit=MAX_EVIDENCE_SOURCES,
+                            check=worker.check,
+                        )
+                    ]
+                worker.check()
+                return matches
+
+            def agent_decision(prompt: str) -> str:
+                return model_call(prompt, agent_decision=True)
+
+            def agent_finish_decision(prompt: str) -> str:
+                return model_call(
+                    prompt,
+                    agent_decision=True,
+                    agent_finish_only=True,
+                )
+
+            def agent_final(prompt: str) -> str:
+                return model_call(prompt)
+
+            agent = run_agent_harness(
+                question=question,
+                model_decision=agent_decision,
+                finish_decision=agent_finish_decision,
+                final_answer=agent_final,
+                search=agent_search,
+                check=worker.check,
+                event_callback=lambda events: (
+                    result.details.update(
+                        activity=list(events),
+                        tool_steps=sum(
+                            1
+                            for item in events
+                            if item["action"] in {"Search", "Inspect", "Show code", "Show Mermaid"}
+                        ),
+                    )
+                    or worker.publish(result)
+                ),
+            )
+            sources = agent.sources
+            result.answer = agent.answer
+            result.details["activity"] = agent.activity
+            result.details["stop_reason"] = agent.stop_reason
+            result.details["tool_steps"] = sum(
+                1
+                for item in agent.activity
+                if item["action"] in {"Search", "Inspect", "Show code", "Show Mermaid"}
+            )
+            details["stage"] = (
+                "Agent answered with bounded evidence"
+                if agent.stop_reason == "answered"
+                else f"Agent stopped: {agent.stop_reason}"
+            )
+            worker.publish(result)
+        elif method != "Iterative":
             embedding_model = get_embeddings()
             worker.check()
             sources = retrieve_sources(
@@ -535,16 +719,81 @@ def answer(
                 ]
                 sources = evaluation_sources
             details["stage"] = stop_stage
-        else:
+        elif method != "Agent":
             result.answer = answer_question(question, sources, model_call)
         worker.check()
         result.sources = sources
         result.timings["Model response"] = perf_counter() - phase
         result.phase = ""
         return result
+    except AgentHarnessError as exc:
+        result.details["stop_reason"] = exc.stop_reason
+        result.details["activity"] = result.details.get("activity", [])
+        details["stage"] = f"Agent stopped: {exc.stop_reason}"
+        raise
     finally:
         if result.phase:
             result.timings[result.phase] = perf_counter() - phase
         result.phase = ""
         result.timings["Total"] = perf_counter() - started
+        if context is not None:
+            error = sys.exc_info()[1]
+            stop_reason = details["stop_reason"]
+            if isinstance(error, GenerationCancelled) or worker.cancelled():
+                outcome = "cancelled"
+            elif isinstance(error, AgentHarnessError):
+                outcome = error.stop_reason
+            elif isinstance(error, TimeoutError):
+                outcome = "timed_out"
+            elif error is not None or result.stale:
+                outcome = "failed"
+            else:
+                outcome = stop_reason or "failed"
+            activity = normalize_activity(details["activity"])
+            sources = []
+            if outcome == "answered" and result.sources:
+                finish = next(
+                    (
+                        event
+                        for event in reversed(details["activity"])
+                        if event["action"] == "Finish"
+                    ),
+                    None,
+                )
+                ids = list(dict.fromkeys(finish["result"]["source_ids"])) if finish else []
+                by_label = {repo.label: repo.identity for repo, _, _, _ in loaded}
+                if len(ids) != len(result.sources):
+                    raise ValueError("Answer evidence attribution is incomplete.")
+                snapshots = {snapshot.repository_id: snapshot for snapshot in context.snapshots}
+                for number, (source_id, source) in enumerate(zip(ids, result.sources), 1):
+                    repository_id = source.identity or by_label.get(source.repository)
+                    if repository_id not in snapshots:
+                        raise ValueError("Answer source is outside the captured scope.")
+                    chunk = source.chunk
+                    sources.append(
+                        AnswerSource(
+                            evidence_id=source_id,
+                            citation_number=number,
+                            repository_id=repository_id,
+                            repository=snapshots[repository_id].label,
+                            path=chunk.path,
+                            start_line=chunk.start_line,
+                            end_line=chunk.end_line,
+                            excerpt=chunk.text,
+                        )
+                    )
+            result.logical_result = LogicalAnswerResult(
+                context=context,
+                outcome=outcome,
+                answer=result.answer if outcome == "answered" else None,
+                sources=tuple(sources),
+                activity=activity,
+                timings=FrozenFields(tuple(result.timings.items())),
+                partial=outcome not in {"answered", "insufficient_evidence"} and bool(activity),
+                error=(
+                    FrozenFields((("code", outcome), ("message", "The agent did not complete.")))
+                    if outcome not in {"answered", "insufficient_evidence"}
+                    else None
+                ),
+            )
         worker.publish(result)
